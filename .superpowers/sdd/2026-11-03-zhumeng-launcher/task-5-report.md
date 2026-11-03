@@ -43,3 +43,15 @@ src/main/services/archive.ts, packs.ts, loaders.ts; src/main/pack-router.ts; src
 ## Self-review and limitations
 
 Self-review changed extraction from buffering potentially large overrides to bounded streams, added automatic local-file SHA1 helper for usable supplied mappings, and preserved original source manifest metadata. No real paid/authenticated CurseForge or full internet Minecraft/Forge install was attempted; adapter/network integration is shared with already-tested Task 3, while Task 5 transaction fixtures stub base and loader artifact installation. CurseForge optional files are omitted; required files are exact and mandatory. Export uses a conservative fixed allowlist rather than a custom override-selection UI. User-controlled config files cannot be semantically inspected for every possible secret; well-known sensitive path names are excluded. Existing development audit findings remain outside this task.
+
+## Review round 1 fixes
+
+Addressed both important findings and the supplied-file boundary finding. CurseForge destinations are now resolved completely before any file writes or base installation. A case-insensitive destination set rejects duplicate basenames across supplied mappings and API files; failure leaves existing sources/instances intact. Official API resolution now requests project metadata, maps classId 6 to mods, 12 to resourcepacks and 6552 to shaderpacks, and rejects unsupported project types. API-provided filenames cannot contain separators.
+
+Updated suppliedFiles entry type adds target?: "mods" | "resourcepacks" | "shaderpacks". Runtime IPC and service boundaries validate it. JAR input may omit target and defaults to mods; ZIP and other ambiguous input must specify target explicitly. No API key is required for supplied mapping. Installation itself now checks a regular non-symlink source and a 2 GiB maximum, then streams into staging using exclusive creation, AbortSignal, bounded bytes and SHA1 verification. SHA mismatch rolls back the entire unpublished instance.
+
+RED: npx vitest run tests/packs.test.ts tests/archive.test.ts before fixes: 2 failed / 16 passed. Case-colliding required mappings incorrectly resolved to a ready instance; API resourcepack lookup failed ENOENT because old code put textures.zip into mods. Both failures reproduced review findings.
+
+GREEN: same focused command after fixes and added positive/boundary tests: 19/19 passed, output pristine. Coverage includes positive official resourcepack API completion; unsupported API classes; successful supplied resourcepack without key; ambiguous ZIP rejection; directory source rejection; sparse file over 2 GiB rejection; actual-copy SHA mismatch; and case-colliding required supplied mappings rejected before base install, with original source bytes unchanged. Existing transaction/export/cancellation/archive tests still pass.
+
+npm run typecheck: exit 0. npm run build: TypeScript/Vite success. API fixtures mock official response shapes; live authenticated validation remains outside this test claim.

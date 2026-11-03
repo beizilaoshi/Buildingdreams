@@ -11,6 +11,7 @@ import {
 import { createReadStream, createWriteStream } from "node:fs";
 import { join, dirname, basename } from "node:path";
 import { pipeline } from "node:stream/promises";
+import { Transform } from "node:stream";
 import { ZipFile } from "yazl";
 import type { Instance, LoaderKind } from "../../shared/types";
 import type {
@@ -144,7 +145,7 @@ export class PackService {
     readonly secret: () => Promise<string | undefined> = async () =>
       process.env.CURSEFORGE_API_KEY,
   ) {}
-  async hashSupplied(file: string): Promise<string> {
+  private async validateSupplied(file: string): Promise<void> {
     const info = await lstat(file);
     if (
       !info.isFile() ||
@@ -152,7 +153,41 @@ export class PackService {
       info.size > 2 * 1024 * 1024 * 1024
     )
       throw new Error("无效补齐文件");
+  }
+  async hashSupplied(file: string): Promise<string> {
+    await this.validateSupplied(file);
     return sha1(file);
+  }
+  private async copySupplied(
+    source: string,
+    root: string,
+    path: string,
+    expected: string,
+    context: TaskContext,
+  ) {
+    await this.validateSupplied(source);
+    const target = await safeDestination(root, path);
+    await mkdir(dirname(target), { recursive: true });
+    const hash = createHash("sha1");
+    let size = 0;
+    const guard = new Transform({
+      transform(chunk, _encoding, done) {
+        size += chunk.length;
+        hash.update(chunk);
+        done(
+          size > 2 * 1024 * 1024 * 1024 ? new Error("补齐文件过大") : null,
+          chunk,
+        );
+      },
+    });
+    await pipeline(
+      createReadStream(source),
+      guard,
+      createWriteStream(target, { flags: "wx" }),
+      { signal: context.signal },
+    );
+    if (hash.digest("hex") !== expected.toLowerCase())
+      throw new Error("补齐文件 SHA1 不匹配");
   }
   async inspect(file: string): Promise<PackPreview> {
     const zip = await readArchive(file);
@@ -200,6 +235,7 @@ export class PackService {
     const zip = await readArchive(file);
     try {
       const downloads: PackFile[] = [...preview.files];
+      const localFiles: { source: string; path: string; sha1: string }[] = [];
       for (const missing of preview.missingFiles) {
         context.signal.throwIfAborted();
         const supplied = options.suppliedFiles?.find(
@@ -207,18 +243,22 @@ export class PackService {
             f.projectID === missing.projectID && f.fileID === missing.fileID,
         );
         if (supplied) {
+          const target =
+            supplied.target ??
+            (/\.jar$/i.test(supplied.path) ? "mods" : undefined);
           if (
-            !/^[a-f0-9]{40}$/i.test(supplied.sha1) ||
-            (await sha1(supplied.path)) !== supplied.sha1.toLowerCase()
+            !target ||
+            !["mods", "resourcepacks", "shaderpacks"].includes(target)
           )
-            throw new Error("补齐文件 SHA1 不匹配");
-          const path = "mods/" + basename(supplied.path);
-          archivePath(path);
-          await mkdir(join(gameDir, "mods"), { recursive: true });
-          await writeFile(
-            contained(gameDir, path),
-            await readFile(supplied.path),
-          );
+            throw new Error("补齐文件需要明确目标类型");
+          await this.validateSupplied(supplied.path);
+          if (!/^[a-f0-9]{40}$/i.test(supplied.sha1))
+            throw new Error("无效补齐文件 SHA1");
+          localFiles.push({
+            source: supplied.path,
+            path: target + "/" + basename(supplied.path),
+            sha1: supplied.sha1,
+          });
           continue;
         }
         const key = options.curseForgeKey ?? (await this.secret());
@@ -254,14 +294,49 @@ export class PackService {
           !hash
         )
           throw new Error("CurseForge 文件不可下载或缺少 SHA1");
+        const projectResponse = await fetch(
+          `https://api.curseforge.com/v1/mods/${missing.projectID}`,
+          {
+            headers: { "x-api-key": key },
+            signal: context.signal,
+            redirect: "error",
+          },
+        );
+        if (!projectResponse.ok) throw new Error("CurseForge 项目信息请求失败");
+        const { data: project } = (await projectResponse.json()) as any;
+        const target = (
+          { 6: "mods", 12: "resourcepacks", 6552: "shaderpacks" } as Record<
+            number,
+            string
+          >
+        )[project?.classId];
+        if (project?.id !== missing.projectID || !target)
+          throw new Error("不支持的 CurseForge 项目类型");
+        if (typeof data.fileName !== "string" || /[\\/]/.test(data.fileName))
+          throw new Error("无效 CurseForge 文件名");
         downloads.push({
-          path: "mods/" + data.fileName,
+          path: target + "/" + data.fileName,
           downloads: [data.downloadUrl],
           hashes: { sha1: hash },
           fileSize: data.fileLength,
         });
       }
+      const destinations = new Set<string>();
+      for (const entry of [...downloads, ...localFiles]) {
+        archivePath(entry.path);
+        const canonical = entry.path.toLowerCase();
+        if (destinations.has(canonical)) throw new Error("整合包文件路径碰撞");
+        destinations.add(canonical);
+      }
       await mkdir(gameDir, { recursive: true });
+      for (const file of localFiles)
+        await this.copySupplied(
+          file.source,
+          gameDir,
+          file.path,
+          file.sha1,
+          context,
+        );
       await service.installInto(root, preview.minecraft, context);
       let item: Instance = {
         id,

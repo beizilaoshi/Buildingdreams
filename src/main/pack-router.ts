@@ -34,7 +34,7 @@ function options(v: unknown): PackInstallOptions {
     if (!Array.isArray(d.suppliedFiles) || d.suppliedFiles.length > 20000)
       throw new Error("无效补齐文件");
     result.suppliedFiles = d.suppliedFiles.map((v) => {
-      const f = object(v, ["projectID", "fileID", "path", "sha1"]);
+      const f = object(v, ["projectID", "fileID", "path", "sha1", "target"]);
       if (
         !Number.isSafeInteger(f.projectID) ||
         Number(f.projectID) <= 0 ||
@@ -44,7 +44,14 @@ function options(v: unknown): PackInstallOptions {
         !/^[a-f0-9]{40}$/i.test(f.sha1)
       )
         throw new Error("无效文件标识或 SHA1");
+      if (
+        f.target !== undefined &&
+        !["mods", "resourcepacks", "shaderpacks"].includes(String(f.target))
+      )
+        throw new Error("无效补齐文件类型");
       return {
+        target: f.target as
+          "mods" | "resourcepacks" | "shaderpacks" | undefined,
         projectID: f.projectID as number,
         fileID: f.fileID as number,
         path: text(f.path),

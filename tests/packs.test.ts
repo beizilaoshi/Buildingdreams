@@ -213,3 +213,205 @@ it("skips unsupported/optional clients, verifies file hashes and supports retry 
     await rm(root, { recursive: true, force: true });
   }
 });
+it("rejects supplied case collisions before installing base and requires explicit ZIP target", async () => {
+  const root = await mkdtemp(join(tmpdir(), "cf-safe-"));
+  try {
+    const file = join(root, "cf.zip");
+    await fixture(file, {
+      "manifest.json": JSON.stringify({
+        manifestType: "minecraftModpack",
+        manifestVersion: 1,
+        name: "CF",
+        minecraft: { version: "1.20.1", modLoaders: [] },
+        files: [
+          { projectID: 1, fileID: 1 },
+          { projectID: 2, fileID: 2 },
+        ],
+      }),
+    });
+    await mkdir(join(root, "one"));
+    await mkdir(join(root, "two"));
+    const a = join(root, "one/a.jar"),
+      b = join(root, "two/A.jar");
+    await writeFile(a, "first");
+    await writeFile(b, "second");
+    const instances = new InstanceService(),
+      tasks = new TaskService(),
+      install = new InstallService(
+        instances,
+        tasks,
+        new NetworkService(),
+        join(root, "instances"),
+      ),
+      base = vi.spyOn(install, "installInto").mockResolvedValue({} as any),
+      packs = new PackService(
+        install,
+        {} as any,
+        undefined,
+        async () => undefined,
+      );
+    const suppliedFiles = await Promise.all(
+      [a, b].map(async (path, i) => ({
+        projectID: i + 1,
+        fileID: i + 1,
+        path,
+        sha1: await packs.hashSupplied(path),
+      })),
+    );
+    await expect(
+      tasks.wait(packs.install(file, "CF", { suppliedFiles })),
+    ).rejects.toThrow(/碰撞/);
+    expect(base).not.toHaveBeenCalled();
+    expect(await instances.list()).toEqual([]);
+    expect(await readFile(a, "utf8")).toBe("first");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+it("routes official CurseForge resourcepack metadata and rejects unsupported classes", async () => {
+  const root = await mkdtemp(join(tmpdir(), "cf-api-"));
+  try {
+    const file = join(root, "cf.zip");
+    await fixture(file, {
+      "manifest.json": JSON.stringify({
+        manifestType: "minecraftModpack",
+        manifestVersion: 1,
+        name: "CF",
+        minecraft: { version: "1.20.1", modLoaders: [] },
+        files: [{ projectID: 1, fileID: 2 }],
+      }),
+    });
+    const hash = (await import("node:crypto"))
+      .createHash("sha1")
+      .update("pack")
+      .digest("hex");
+    let classId = 12;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async (url: string) =>
+          new Response(
+            JSON.stringify({
+              data: url.endsWith("/files/2")
+                ? {
+                    id: 2,
+                    modId: 1,
+                    fileName: "textures.zip",
+                    fileLength: 4,
+                    downloadUrl: "https://example.org/pack",
+                    hashes: [{ algo: 1, value: hash }],
+                  }
+                : { id: 1, classId },
+            }),
+          ),
+      ),
+    );
+    const instances = new InstanceService(),
+      tasks = new TaskService(),
+      install = new InstallService(
+        instances,
+        tasks,
+        new NetworkService({
+          fetch: vi.fn(async () => new Response("pack")) as any,
+        }),
+        join(root, "instances"),
+      );
+    vi.spyOn(install, "installInto").mockResolvedValue({} as any);
+    const packs = new PackService(
+      install,
+      {} as any,
+      undefined,
+      async () => "key",
+    );
+    const item = await tasks.wait<any>(packs.install(file, "CF"));
+    expect(
+      await readFile(join(item.gameDir, "resourcepacks/textures.zip"), "utf8"),
+    ).toBe("pack");
+    classId = 999;
+    await expect(tasks.wait(packs.install(file, "Bad"))).rejects.toThrow(
+      /类型/,
+    );
+    expect(await instances.list()).toHaveLength(1);
+  } finally {
+    vi.unstubAllGlobals();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+it("completes supplied resourcepack mapping and rejects ambiguous ZIP, nonregular and oversized sources", async () => {
+  const root = await mkdtemp(join(tmpdir(), "cf-local-"));
+  try {
+    const file = join(root, "cf.zip");
+    await fixture(file, {
+      "manifest.json": JSON.stringify({
+        manifestType: "minecraftModpack",
+        manifestVersion: 1,
+        name: "CF",
+        minecraft: { version: "1.20.1", modLoaders: [] },
+        files: [{ projectID: 1, fileID: 2 }],
+      }),
+    });
+    const source = join(root, "texture.zip");
+    await writeFile(source, "texture");
+    const instances = new InstanceService(),
+      tasks = new TaskService(),
+      install = new InstallService(
+        instances,
+        tasks,
+        new NetworkService(),
+        join(root, "instances"),
+      );
+    vi.spyOn(install, "installInto").mockResolvedValue({} as any);
+    const packs = new PackService(
+        install,
+        {} as any,
+        undefined,
+        async () => undefined,
+      ),
+      sha = await packs.hashSupplied(source);
+    const supplied = { projectID: 1, fileID: 2, path: source, sha1: sha };
+    await expect(
+      tasks.wait(
+        packs.install(file, "Ambiguous", { suppliedFiles: [supplied] }),
+      ),
+    ).rejects.toThrow(/类型/);
+    const item = await tasks.wait<any>(
+      packs.install(file, "Ready", {
+        suppliedFiles: [{ ...supplied, target: "resourcepacks" }],
+      }),
+    );
+    expect(
+      await readFile(join(item.gameDir, "resourcepacks/texture.zip"), "utf8"),
+    ).toBe("texture");
+    await expect(
+      tasks.wait(
+        packs.install(file, "Directory", {
+          suppliedFiles: [{ ...supplied, path: root, target: "mods" }],
+        }),
+      ),
+    ).rejects.toThrow(/补齐文件/);
+    const fs = await import("node:fs/promises");
+    const oversized = join(root, "large.jar");
+    const handle = await fs.open(oversized, "w");
+    await handle.truncate(2 * 1024 * 1024 * 1024 + 1);
+    await handle.close();
+    await expect(
+      tasks.wait(
+        packs.install(file, "Large", {
+          suppliedFiles: [{ ...supplied, path: oversized }],
+        }),
+      ),
+    ).rejects.toThrow(/补齐文件/);
+    await expect(
+      tasks.wait(
+        packs.install(file, "HashBad", {
+          suppliedFiles: [
+            { ...supplied, target: "resourcepacks", sha1: "0".repeat(40) },
+          ],
+        }),
+      ),
+    ).rejects.toThrow(/SHA1/);
+    expect(await instances.list()).toHaveLength(1);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

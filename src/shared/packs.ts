@@ -25,6 +25,7 @@ export interface PackInstallOptions {
     fileID: number;
     path: string;
     sha1: string;
+    target?: "mods" | "resourcepacks" | "shaderpacks";
   }[];
   includeOptional?: boolean;
   curseForgeKey?: string;
