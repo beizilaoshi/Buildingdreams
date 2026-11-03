@@ -73,6 +73,17 @@ export interface AccountSummary {
   status: "ready" | "expired" | "unlicensed";
   uuid: string;
 }
+export interface DeviceLogin {
+  loginId: string;
+  userCode: string;
+  verificationUri: string;
+  expiresAt: number;
+  interval: number;
+}
+export type DevicePoll =
+  | { status: "pending"; interval: number }
+  | { status: "completed"; account: AccountSummary }
+  | { status: "expired" | "cancelled" | "declined" | "unlicensed" };
 export interface TaskSnapshot {
   id: string;
   label: string;
@@ -83,6 +94,12 @@ export interface TaskSnapshot {
 }
 /** Extend this map and register a runtime validator when adding a capability. */
 export interface CommandMap {
+  "accounts.list": { payload: undefined; result: AccountSummary[] };
+  "accounts.addLocal": { payload: string; result: AccountSummary };
+  "accounts.beginMicrosoftLogin": { payload: undefined; result: DeviceLogin };
+  "accounts.pollMicrosoftLogin": { payload: string; result: DevicePoll };
+  "accounts.cancelMicrosoftLogin": { payload: string; result: void };
+  "accounts.remove": { payload: string; result: void };
   "packs.hashSupplied": { payload: string; result: string };
   "packs.inspect": { payload: string; result: import("./packs").PackPreview };
   "packs.install": {

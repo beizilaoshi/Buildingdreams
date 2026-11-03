@@ -1,7 +1,17 @@
+import { AccountService } from "./services/accounts";
+import { registerAccountCommands } from "./account-router";
 import { registerPackCommands } from "./pack-router";
 import { registerModCommands } from "./mod-router";
 import { registerGameCommands } from "./game-router";
-import { app, BrowserWindow, ipcMain, session, shell, dialog } from "electron";
+import {
+  app,
+  BrowserWindow,
+  ipcMain,
+  session,
+  shell,
+  dialog,
+  safeStorage,
+} from "electron";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { SettingsStore } from "./services/settings";
@@ -18,9 +28,16 @@ async function createWindow(): Promise<void> {
   );
   await store.read();
   const router = new CommandRouter();
+  const accounts = new AccountService(
+    join(app.getPath("userData"), "accounts.vault"),
+    safeStorage,
+    async () => (await store.read()).microsoftClientId,
+  );
+  registerAccountCommands(router, accounts);
   const game = registerGameCommands(
     router,
     join(app.getPath("userData"), "instances.json"),
+    (id) => accounts.getLaunchIdentity(id),
   );
   const content = registerModCommands(router, game);
   registerPackCommands(router, game, content.modrinth);

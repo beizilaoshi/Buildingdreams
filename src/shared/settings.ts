@@ -35,7 +35,7 @@ export function validateSettingsPatch(input: unknown, clamp = false): Partial<Se
       if (typeof value !== typeof DEFAULT_SETTINGS[field]) throw new Error(`无效类型: ${key}`);
       if (typeof value === 'string' && (value.length > 4096 || value.includes('\0'))) throw new Error(`文本过长或包含空字符: ${key}`);
       if (field === 'accentColor' && !/^#[0-9a-f]{6}$/i.test(value as string)) throw new Error('无效强调色');
-      if (field === 'microsoftClientId' && value !== '' && !/^[0-9a-f-]{36}$/i.test(value as string)) throw new Error('无效微软客户端 ID');
+      if (field === 'microsoftClientId' && value !== '' && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value as string)) throw new Error('无效微软客户端 ID');
       result[key] = value;
     }
   }
