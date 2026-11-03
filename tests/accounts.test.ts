@@ -219,3 +219,74 @@ test("cancelling an in-flight token poll prevents account insertion", async () =
   expect(await poll).toEqual({ status: "cancelled" });
   expect(await s.list()).toEqual([]);
 });
+import { vi } from "vitest";
+import { rename } from "node:fs/promises";
+vi.mock("node:fs/promises", async (original) => {
+  const actual = await original<typeof import("node:fs/promises")>();
+  return { ...actual, rename: vi.fn(actual.rename) };
+});
+test("commit boundary rejects cancellation while persisted rename is paused", async () => {
+  const actual =
+    await vi.importActual<typeof import("node:fs/promises")>(
+      "node:fs/promises",
+    );
+  let entered!: () => void, release!: () => void;
+  const paused = new Promise<void>((r) => (entered = r)),
+    gate = new Promise<void>((r) => (release = r));
+  vi.mocked(rename).mockImplementationOnce(async (from, to) => {
+    entered();
+    await gate;
+    await actual.rename(from, to);
+  });
+  const s = service();
+  replies = [device, ...success()];
+  const d = await s.beginMicrosoftLogin();
+  now += 5000;
+  const poll = s.pollMicrosoftLogin(d.loginId);
+  await paused;
+  let cancellationError: unknown;
+  try {
+    await s.cancelMicrosoftLogin(d.loginId);
+  } catch (e) {
+    cancellationError = e;
+  }
+  release();
+  const result = await poll;
+  expect(cancellationError).toBeInstanceOf(Error);
+  expect(result.status).toBe("completed");
+  await s.cancelMicrosoftLogin(d.loginId);
+  expect(await s.pollMicrosoftLogin(d.loginId)).toEqual(result);
+  expect(await service().list()).toHaveLength(1);
+});
+test("failed vault commit leaves neither ready memory account nor persisted account", async () => {
+  vi.mocked(rename).mockRejectedValueOnce(new Error("disk failure"));
+  const s = service();
+  replies = [device, ...success()];
+  const d = await s.beginMicrosoftLogin();
+  now += 5000;
+  await expect(s.pollMicrosoftLogin(d.loginId)).rejects.toThrow();
+  expect(await s.list()).toEqual([]);
+  expect(await service().list()).toEqual([]);
+});
+test("terminal sessions expire and outstanding sessions have a fixed bound", async () => {
+  const s = service();
+  replies = [device];
+  const d = await s.beginMicrosoftLogin();
+  await s.cancelMicrosoftLogin(d.loginId);
+  now += 300001;
+  await expect(s.pollMicrosoftLogin(d.loginId)).rejects.toThrow("登录不存在");
+  replies = Array.from({ length: 129 }, () => device);
+  for (let i = 0; i < 128; i++) await s.beginMicrosoftLogin();
+  await expect(s.beginMicrosoftLogin()).rejects.toThrow("登录会话");
+});
+test("local insert and remove publish memory changes only after vault commit", async () => {
+  const s = service();
+  vi.mocked(rename).mockRejectedValueOnce(new Error("disk failure"));
+  await expect(s.addLocal("Steve")).rejects.toThrow();
+  expect(await s.list()).toEqual([]);
+  const account = await s.addLocal("Steve");
+  vi.mocked(rename).mockRejectedValueOnce(new Error("disk failure"));
+  await expect(s.remove(account.id)).rejects.toThrow();
+  expect(await s.list()).toEqual([account]);
+  expect(await service().list()).toEqual([account]);
+});

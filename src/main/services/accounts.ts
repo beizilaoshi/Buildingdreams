@@ -25,6 +25,8 @@ interface Pending {
   nextPoll: number;
   state?: DevicePoll;
   busy?: boolean;
+  committing?: boolean;
+  terminalAt?: number;
 }
 const authority = "https://login.microsoftonline.com/consumers/oauth2/v2.0/";
 const scope = "XboxLive.signin offline_access";
@@ -75,16 +77,17 @@ export class AccountService {
     }
     this.loaded = true;
   }
-  private async save(): Promise<void> {
+  private async save(accounts = this.accounts): Promise<void> {
     this.encryption();
     await mkdir(dirname(this.file), { recursive: true });
     const temporary = this.file + "." + randomUUID() + ".tmp";
     await writeFile(
       temporary,
-      this.protector.encryptString(JSON.stringify(this.accounts)),
+      this.protector.encryptString(JSON.stringify(accounts)),
       { mode: 0o600 },
     );
     await rename(temporary, this.file);
+    this.accounts = accounts;
   }
   private summary(account: StoredAccount): AccountSummary {
     const s = account.summary;
@@ -121,16 +124,14 @@ export class AccountService {
         kind: "local",
         status: "ready",
       };
-      this.accounts.push({ summary });
-      await this.save();
+      await this.save([...this.accounts, { summary }]);
       return { ...summary };
     });
   }
   remove(id: string): Promise<void> {
     return this.serialized(async () => {
       await this.load();
-      this.accounts = this.accounts.filter((a) => a.summary.id !== id);
-      await this.save();
+      await this.save(this.accounts.filter((a) => a.summary.id !== id));
     });
   }
   private async request(
@@ -177,7 +178,21 @@ export class AccountService {
       throw new Error("身份服务请求失败，请重试或重新登录");
     }
   }
+  private pruneSessions(): void {
+    for (const [id, p] of this.pending) {
+      const end = p.terminalAt ?? p.public.expiresAt;
+      if (!p.busy && this.now() - end > 300000) this.pending.delete(id);
+    }
+  }
+  private finish(p: Pending, state: DevicePoll): DevicePoll {
+    p.code = "";
+    p.state = state;
+    p.terminalAt = this.now();
+    return state;
+  }
   async beginMicrosoftLogin(): Promise<DeviceLogin> {
+    this.pruneSessions();
+    if (this.pending.size >= 128) throw new Error("登录会话过多，请稍后重试");
     this.encryption();
     const id = await this.clientId();
     if (!clientIdPattern.test(id)) throw new Error("请配置有效微软客户端 ID");
@@ -192,6 +207,7 @@ export class AccountService {
       expiresAt: this.now() + duration(data.expires_in),
       interval: Math.max(5, data.interval ?? 5),
     };
+    if (this.pending.size >= 128) throw new Error("登录会话过多，请稍后重试");
     this.pending.set(login.loginId, {
       public: login,
       code: required(data.device_code),
@@ -201,18 +217,21 @@ export class AccountService {
     return { ...login };
   }
   async cancelMicrosoftLogin(id: string): Promise<void> {
+    this.pruneSessions();
     const p = this.pending.get(id);
     if (!p) throw new Error("登录不存在");
-    p.state = { status: "cancelled" };
-    p.code = "";
+    if (p.committing) throw new Error("登录正在保存，无法取消");
+    if (p.state) return;
+    this.finish(p, { status: "cancelled" });
   }
   async pollMicrosoftLogin(id: string): Promise<DevicePoll> {
+    this.pruneSessions();
     const p = this.pending.get(id);
     if (!p) throw new Error("登录不存在");
     if (p.state) return p.state;
     if (this.now() >= p.public.expiresAt) {
       p.code = "";
-      return (p.state = { status: "expired" });
+      return this.finish(p, { status: "expired" });
     }
     if (p.busy || this.now() < p.nextPoll)
       return { status: "pending", interval: p.public.interval };
@@ -237,7 +256,7 @@ export class AccountService {
       }
       if (token.error) {
         p.code = "";
-        return (p.state = {
+        return this.finish(p, {
           status: token.error === "expired_token" ? "expired" : "declined",
         });
       }
@@ -245,22 +264,26 @@ export class AccountService {
       if (p.state) return p.state;
       if (!account) {
         p.code = "";
-        return (p.state = { status: "unlicensed" });
+        return this.finish(p, { status: "unlicensed" });
       }
       return await this.serialized(async () => {
         if (p.state) return p.state;
         await this.load();
         if (p.state) return p.state;
-        this.accounts = this.accounts.filter(
-          (a) => a.summary.id !== account.summary.id,
-        );
-        this.accounts.push(account);
-        await this.save();
-        p.code = "";
-        return (p.state = {
-          status: "completed",
-          account: this.summary(account),
-        });
+        // Cancellation is allowed before this synchronous boundary, never mid-commit.
+        p.committing = true;
+        try {
+          await this.save([
+            ...this.accounts.filter((a) => a.summary.id !== account.summary.id),
+            account,
+          ]);
+          return this.finish(p, {
+            status: "completed",
+            account: this.summary(account),
+          });
+        } finally {
+          p.committing = false;
+        }
       });
     } finally {
       p.busy = false;
@@ -366,8 +389,10 @@ export class AccountService {
             required(account.clientId),
           );
           if (!refreshed || refreshed.summary.id !== id) throw new Error();
-          Object.assign(account, refreshed);
-          await this.save();
+          await this.save(
+            this.accounts.map((a) => (a === account ? refreshed : a)),
+          );
+          account = refreshed;
         } catch {
           account.summary.status = "expired";
           delete account.accessToken;
