@@ -6,6 +6,9 @@ import { JavaService } from "../src/main/services/java";
 import { LaunchService } from "../src/main/services/launch";
 import { InstanceService } from "../src/main/services/instances";
 import { fixture } from "./minecraft-fixture";
+import { mkdir, readFile } from "node:fs/promises";
+import { ModService } from "../src/main/services/mods";
+import { TaskService } from "../src/main/services/tasks";
 import { launch as xmclLaunch, type LaunchOption } from "@xmcl/core";
 it("rejects a non-Java executable", async () => {
   await expect(new JavaService().inspect(process.execPath)).rejects.toThrow();
@@ -164,6 +167,63 @@ it("validates game IPC payloads at runtime", async () => {
     await expect(router.invoke(command, payload)).rejects.toThrow();
 });
 
+it.each(["", "versions/base", "game"])(
+  "launches imported %s data and lists original Mods without moving user files",
+  async (layout) => {
+    const { java } = await setup();
+    const root = await fixture(),
+      gameDir = join(root, layout);
+    for (const path of ["saves/World", "config", "mods"])
+      await mkdir(join(gameDir, path), { recursive: true });
+    await writeFile(join(gameDir, "saves/World/level.dat"), "save sentinel");
+    await writeFile(join(gameDir, "config/user.txt"), "config sentinel");
+    await writeFile(join(gameDir, "mods/local.jar"), "mod sentinel");
+    await writeFile(join(root, "versions/base/base.jar"), "client");
+    const instances = new InstanceService();
+    const [instance] = await instances.importDirectory(root);
+    await instances.patch(instance.id, {
+      memoryMb: 1024,
+      javaArgs: [],
+      javaPath: process.execPath,
+    });
+    const mods = new ModService(
+      instances,
+      new TaskService(),
+      {} as any,
+      {} as any,
+    );
+    expect((await mods.list(instance.id)).map((m) => m.fileName)).toEqual([
+      "local.jar",
+    ]);
+    let launchedPath = "";
+    const service = new LaunchService(
+      instances,
+      java,
+      async () => ({ name: "N", uuid: "u", accessToken: "t" }),
+      async (options) => {
+        launchedPath = String(options.gamePath);
+        return spawn(process.execPath, ["-e", "process.exit(0)"], {
+          windowsHide: true,
+        });
+      },
+    );
+    const exited = new Promise<void>((r) =>
+      service.events.on("event", (event) => {
+        if (event.type === "exit") r();
+      }),
+    );
+    await service.launch(instance.id, "account");
+    await exited;
+    expect(launchedPath).toBe(gameDir);
+    expect(await readFile(join(gameDir, "saves/World/level.dat"), "utf8")).toBe(
+      "save sentinel",
+    );
+    expect(await readFile(join(gameDir, "config/user.txt"), "utf8")).toBe(
+      "config sentinel",
+    );
+  },
+);
+
 it("auto-selects 64-bit Java after a 32-bit candidate when heap requires it", async () => {
   const { instances, instance } = await setup();
   await instances.patch(instance.id, {
@@ -199,14 +259,12 @@ it("uses global Java only when an instance has no explicit executable", async ()
     javaArgs: [],
     javaPath: undefined,
   });
-  const inspect = vi
-    .spyOn(java, "inspect")
-    .mockResolvedValue({
-      path: "global-java",
-      major: 8,
-      version: "8",
-      arch: "amd64",
-    });
+  const inspect = vi.spyOn(java, "inspect").mockResolvedValue({
+    path: "global-java",
+    major: 8,
+    version: "8",
+    arch: "amd64",
+  });
   const service = new LaunchService(
     instances,
     java,

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createServer, type Server } from "node:http";
 import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -240,4 +240,28 @@ it("prepares a selected loader before publication and rolls back failed preparat
   expect(seen).toBe("1.fixture");
   expect(await f.instances.list()).toEqual([]);
   expect(await readdir(f.root)).toEqual([]);
+});
+
+it("resolves manual global Java before combined loader preparation without early registration", async () => {
+  const f = await fixture();
+  const instances = new InstanceService(undefined, async () => ({
+    memoryMb: 4096,
+    javaArgs: ["-Ddefault=yes"],
+    javaPath: "C:/Custom Java/java.exe",
+  }));
+  const install = new InstallService(instances, f.tasks, f.network, f.root);
+  vi.spyOn(install, "installInto").mockResolvedValue({} as any);
+  for (const kind of ["forge", "neoforge"]) {
+    const item = await f.tasks.wait<any>(
+      install.installVanilla(kind, "1.fixture", async (item) => {
+        if (item.javaPath !== "C:/Custom Java/java.exe")
+          throw new Error("missing manual Java before processors");
+        expect((await instances.list()).some((x) => x.id === item.id)).toBe(
+          false,
+        );
+      }),
+    );
+    expect(item.javaPath).toBe("C:/Custom Java/java.exe");
+    expect(item.memoryMb).toBe(4096);
+  }
 });

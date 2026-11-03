@@ -38,7 +38,7 @@ describe("instances", () => {
   });
 });
 
-it("persists per-instance settings and isolates game directories", async () => {
+it("persists per-instance settings and maps imported shared game data", async () => {
   const root = await fixture();
   const registry = join(root, "registry.json");
   const service = new InstanceService(registry);
@@ -51,8 +51,63 @@ it("persists per-instance settings and isolates game directories", async () => {
   const loaded = (await new InstanceService(registry).list())[0];
   expect(loaded.memoryMb).toBe(4096);
   expect(loaded.javaArgs).toEqual(["-Dhello=中文 空格"]);
-  expect(loaded.gameDir).toBe(join(root, "instances", "base"));
+  expect(loaded.gameDir).toBe(root);
   expect(loaded.resourceDir).toBe(root);
+});
+
+it("prefers populated per-version data, supports root/game and preserves explicit remapping on rescan", async () => {
+  for (const layout of ["versions/base", "game", ""]) {
+    const root = await fixture();
+    const data = join(root, layout);
+    for (const path of [
+      "saves/World/level.dat",
+      "config/user.txt",
+      "mods/local.jar",
+    ]) {
+      const { dirname } = await import("node:path");
+      await mkdir(dirname(join(data, path)), { recursive: true });
+      await writeFile(join(data, path), "sentinel");
+    }
+    const service = new InstanceService(join(root, "registry.json"));
+    const [item] = await service.importDirectory(root);
+    expect(item.gameDir).toBe(data);
+    const custom = join(root, "custom");
+    await mkdir(custom);
+    await (service as any).mapGameDirectory(item.id, custom);
+    expect((await service.importDirectory(root))[0].gameDir).toBe(custom);
+    expect(
+      (await new InstanceService(join(root, "registry.json")).get(item.id))
+        .gameDir,
+    ).toBe(custom);
+    expect(await readFile(join(data, "saves/World/level.dat"), "utf8")).toBe(
+      "sentinel",
+    );
+    await expect(
+      (service as any).mapGameDirectory(item.id, join(data, "mods/local.jar")),
+    ).rejects.toThrow();
+  }
+});
+
+it("honors existing PCL explicit isolation preferences before automatic layout inference", async () => {
+  for (const [setting, isolated] of [
+    ["VersionArgumentIndieV2:False", false],
+    ["VersionArgumentIndieV2:True", true],
+    ["VersionArgumentIndie:2", false],
+    ["VersionArgumentIndie:1", true],
+  ] as const) {
+    const root = await fixture();
+    const version = join(root, "versions/base");
+    await mkdir(join(version, "PCL"));
+    await mkdir(join(version, "mods"));
+    await writeFile(join(version, "mods/a.jar"), "existing");
+    await writeFile(join(version, "PCL/Setup.ini"), setting + "\r\n");
+    expect((await new InstanceService().importDirectory(root))[0].gameDir).toBe(
+      isolated ? version : root,
+    );
+    expect(await readFile(join(version, "PCL/Setup.ini"), "utf8")).toBe(
+      setting + "\r\n",
+    );
+  }
 });
 
 it("removes the loader label when metadata becomes vanilla", async () => {

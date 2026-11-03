@@ -84,7 +84,7 @@ export class InstallService {
       try {
         await this.installInto(resourceDir, version, context);
         context.signal.throwIfAborted();
-        const item: Instance = {
+        const item: Instance = await this.instances.applyNewDefaults({
           id,
           name,
           versionId: version,
@@ -94,7 +94,7 @@ export class InstallService {
           status: "ready",
           memoryMb: 2048,
           javaArgs: [],
-        };
+        });
         await mkdir(item.gameDir, { recursive: true });
         if (prepare) await prepare(item, context);
         // No await between the final cancellation check and publication invocation.

@@ -154,6 +154,14 @@ export function registerGameCommands(
     instances.importDirectory(path),
   );
   router.register(
+    "instances.mapGameDirectory",
+    (value) => {
+      const data = fields(value, ["id", "gameDir"]);
+      return { id: text(data.id), gameDir: text(data.gameDir) };
+    },
+    ({ id, gameDir }) => instances.mapGameDirectory(id, gameDir),
+  );
+  router.register(
     "instances.patch",
     (value) => {
       const data = fields(value, ["id", "memoryMb", "javaArgs", "javaPath"]);

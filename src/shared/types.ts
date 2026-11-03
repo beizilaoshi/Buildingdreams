@@ -97,7 +97,13 @@ export interface CommandMap {
   "window.action": { payload: "minimize" | "maximize" | "close"; result: void };
   "dialog.choose": {
     payload:
-      "wallpaper" | "java" | "game" | "mod" | "pack" | "supplied" | "export";
+      | "wallpaper"
+      | "java"
+      | "game"
+      | "mod"
+      | "pack"
+      | "supplied"
+      | "export";
     result: string | null;
   };
   "app.openInstance": { payload: string; result: void };
@@ -128,8 +134,16 @@ export interface CommandMap {
     result: string;
   };
   "packs.export": {
-    payload: { instanceId: string; destination: string };
+    payload: {
+      instanceId: string;
+      destination: string;
+      options?: import("./packs").PackExportOptions;
+    };
     result: string;
+  };
+  "packs.previewExport": {
+    payload: string;
+    result: import("./packs").PackExportPreview;
   };
   "content.search": {
     payload: { query: string; filter: ContentFilter };
@@ -186,6 +200,10 @@ export interface CommandMap {
   };
   "instances.list": { payload: undefined; result: Instance[] };
   "instances.import": { payload: string; result: Instance[] };
+  "instances.mapGameDirectory": {
+    payload: { id: string; gameDir: string };
+    result: Instance;
+  };
   "instances.patch": {
     payload: {
       id: string;

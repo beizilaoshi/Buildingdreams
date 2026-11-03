@@ -1,4 +1,4 @@
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { createServer, type Server } from "node:http";
 import {
   mkdtemp,
@@ -8,7 +8,12 @@ import {
   writeFile,
   symlink,
   mkdir,
+  rename,
 } from "node:fs/promises";
+vi.mock("node:fs/promises", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("node:fs/promises")>();
+  return { ...actual, rename: vi.fn(actual.rename) };
+});
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
@@ -38,11 +43,16 @@ async function fixture() {
   const requests: string[] = [];
   let base = "";
   let corrupt = false;
-  const server = createServer((req, res) => {
+  let onDownload: (() => void) | undefined;
+  let downloadGate: Promise<void> | undefined;
+  const server = createServer(async (req, res) => {
     const url = new URL(req.url!, base);
     requests.push(req.url!);
-    if (url.pathname === "/jar")
+    if (url.pathname === "/jar") {
+      onDownload?.();
+      await downloadGate;
       return void res.end(corrupt ? Buffer.alloc(bytes.length) : bytes);
+    }
     if (url.pathname === "/search")
       return void res.end(
         JSON.stringify({ hits: [], offset: 0, limit: 20, total_hits: 0 }),
@@ -112,6 +122,17 @@ async function fixture() {
     version,
     requests,
     bytes,
+    gate: () => {
+      let release!: () => void, started!: () => void;
+      const downloading = new Promise<void>((r) => {
+        started = r;
+      });
+      downloadGate = new Promise<void>((r) => {
+        release = r;
+      });
+      onDownload = started;
+      return { downloading, release };
+    },
     corrupt: () => {
       corrupt = true;
     },
@@ -133,6 +154,142 @@ it("sends Modrinth game/loader/type facets and version filters", async () => {
   ]);
   await f.api.versions("a", { minecraft: "1.21", loader: "fabric" });
   expect(f.requests[1]).toContain("game_versions=%5B%221.21%22%5D");
+});
+
+for (const change of ["add", "edit", "remove"] as const) {
+  it(`preserves an external ${change} during a gated Mod download and rejects publication`, async () => {
+    const f = await fixture();
+    f.version("old", "project");
+    await f.tasks.wait(f.mods.install("i", "old"));
+    const original = join(f.root, "mods", "external.jar");
+    await writeFile(original, "original");
+    const provenance = await readFile(
+      join(f.root, "mods", ".zhumeng-mods.json"),
+    );
+    f.version("new", "project");
+    const gate = f.gate();
+    const pending = f.tasks.wait(f.mods.update("i", "new"));
+    await gate.downloading;
+    if (change === "add")
+      await writeFile(join(f.root, "mods", "added.jar"), "added");
+    if (change === "edit") await writeFile(original, "edited");
+    if (change === "remove") await rm(original);
+    gate.release();
+    await expect(pending).rejects.toThrow(/外部|变化|冲突/);
+    expect(await readFile(join(f.root, "mods", "old.jar"))).toEqual(f.bytes);
+    expect(await readFile(join(f.root, "mods", ".zhumeng-mods.json"))).toEqual(
+      provenance,
+    );
+    if (change === "add")
+      expect(await readFile(join(f.root, "mods", "added.jar"), "utf8")).toBe(
+        "added",
+      );
+    if (change === "edit")
+      expect(await readFile(original, "utf8")).toBe("edited");
+    if (change === "remove")
+      await expect(readFile(original)).rejects.toMatchObject({
+        code: "ENOENT",
+      });
+  });
+}
+
+it("rechecks the claimed old directory and restores external changes after the rename", async () => {
+  const f = await fixture();
+  f.version("old", "project");
+  await f.tasks.wait(f.mods.install("i", "old"));
+  const provenance = await readFile(join(f.root, "mods/.zhumeng-mods.json"));
+  const actual =
+    await vi.importActual<typeof import("node:fs/promises")>(
+      "node:fs/promises",
+    );
+  vi.mocked(rename).mockImplementation(async (from, to) => {
+    await actual.rename(from, to);
+    if (from === join(f.root, "mods"))
+      await writeFile(join(String(to), "external.jar"), "external after claim");
+  });
+  try {
+    f.version("new", "project");
+    await expect(f.tasks.wait(f.mods.update("i", "new"))).rejects.toThrow(
+      /外部变化/,
+    );
+    expect(await readFile(join(f.root, "mods/external.jar"), "utf8")).toBe(
+      "external after claim",
+    );
+    expect(await readFile(join(f.root, "mods/old.jar"))).toEqual(f.bytes);
+    expect(await readFile(join(f.root, "mods/.zhumeng-mods.json"))).toEqual(
+      provenance,
+    );
+  } finally {
+    vi.mocked(rename).mockImplementation(actual.rename);
+  }
+});
+
+it("rejects an external directory removal between checking and claiming without resurrecting deleted Mods", async () => {
+  const f = await fixture();
+  f.version("old", "project");
+  await f.tasks.wait(f.mods.install("i", "old"));
+  const actual =
+    await vi.importActual<typeof import("node:fs/promises")>(
+      "node:fs/promises",
+    );
+  vi.mocked(rename).mockImplementation(async (from, to) => {
+    if (from === join(f.root, "mods"))
+      await actual.rm(from, { recursive: true });
+    await actual.rename(from, to);
+  });
+  try {
+    f.version("new", "project");
+    await expect(f.tasks.wait(f.mods.update("i", "new"))).rejects.toThrow(
+      /外部变化/,
+    );
+    await expect(readdir(join(f.root, "mods"))).rejects.toMatchObject({
+      code: "ENOENT",
+    });
+  } finally {
+    vi.mocked(rename).mockImplementation(actual.rename);
+  }
+});
+
+it("retains the changed backup and a concurrently recreated directory when conflict restoration is blocked", async () => {
+  const f = await fixture();
+  f.version("old", "project");
+  await f.tasks.wait(f.mods.install("i", "old"));
+  const provenance = await readFile(join(f.root, "mods/.zhumeng-mods.json"));
+  const actual =
+    await vi.importActual<typeof import("node:fs/promises")>(
+      "node:fs/promises",
+    );
+  vi.mocked(rename).mockImplementation(async (from, to) => {
+    await actual.rename(from, to);
+    if (from === join(f.root, "mods")) {
+      await writeFile(join(String(to), "external.jar"), "changed backup");
+      await mkdir(from);
+      await writeFile(
+        join(String(from), "concurrent.jar"),
+        "concurrent target",
+      );
+    }
+  });
+  try {
+    f.version("new", "project");
+    await expect(f.tasks.wait(f.mods.update("i", "new"))).rejects.toThrow(
+      /保留在/,
+    );
+    expect(await readFile(join(f.root, "mods/concurrent.jar"), "utf8")).toBe(
+      "concurrent target",
+    );
+    const [backup] = (await readdir(f.root)).filter((name) =>
+      name.startsWith(".mods-backup-"),
+    );
+    expect(await readFile(join(f.root, backup, "external.jar"), "utf8")).toBe(
+      "changed backup",
+    );
+    expect(await readFile(join(f.root, backup, ".zhumeng-mods.json"))).toEqual(
+      provenance,
+    );
+  } finally {
+    vi.mocked(rename).mockImplementation(actual.rename);
+  }
 });
 it("installs diamond required dependencies only once and persists provenance", async () => {
   const f = await fixture();

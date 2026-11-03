@@ -50,6 +50,10 @@ import { InstanceService } from "../src/main/services/instances";
 import { TaskService } from "../src/main/services/tasks";
 import { NetworkService } from "../src/main/services/network";
 import { vi } from "vitest";
+import { ModService } from "../src/main/services/mods";
+import { ModrinthService } from "../src/main/services/modrinth";
+import { CommandRouter } from "../src/main/ipc";
+import { registerPackCommands } from "../src/main/pack-router";
 async function fixture(path: string, entries: Record<string, string>) {
   const z = new ZipFile();
   for (const [name, data] of Object.entries(entries))
@@ -74,7 +78,11 @@ it("installs actual archive overrides atomically, exports allowed files and roll
       "client-overrides/config/a.txt": "client",
       "server-overrides/config/server.txt": "server",
     });
-    const instances = new InstanceService(),
+    const instances = new InstanceService(undefined, async () => ({
+        memoryMb: 4096,
+        javaArgs: [],
+        javaPath: "C:/Custom Java/java.exe",
+      })),
       tasks = new TaskService(),
       install = new InstallService(
         instances,
@@ -85,7 +93,14 @@ it("installs actual archive overrides atomically, exports allowed files and roll
     const base = vi
       .spyOn(install, "installInto")
       .mockImplementation(async () => ({}) as any);
-    const loader = { installInto: vi.fn(async () => "fabric-profile") } as any;
+    const loader = {
+      installInto: vi.fn(async (_root, item) => {
+        if (item.javaPath !== "C:/Custom Java/java.exe")
+          throw new Error("missing default Java before pack loader");
+        expect(await instances.list()).toEqual([]);
+        return "fabric-profile";
+      }),
+    } as any;
     const packs = new PackService(install, loader);
     const item = await tasks.wait<any>(packs.install(file, "Demo"));
     expect(base).toHaveBeenCalledOnce();
@@ -99,7 +114,9 @@ it("installs actual archive overrides atomically, exports allowed files and roll
     await writeFile(join(item.gameDir, "accounts.json"), "secret");
     await writeFile(join(item.gameDir, "config/token.json"), "secret");
     const output = join(root, "export.mrpack");
-    await tasks.wait(packs.export(item.id, output));
+    await tasks.wait(
+      packs.export(item.id, output, { overridePaths: ["config/a.txt"] }),
+    );
     const archive = await readArchive(output);
     try {
       expect(archive.entries.map((e) => e.fileName)).toEqual([
@@ -115,6 +132,187 @@ it("installs actual archive overrides atomically, exports allowed files and roll
     );
     expect(await instances.list()).toHaveLength(1);
     expect(await readdir(install.root)).toEqual([item.id]);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+it("exports only explicitly selected overrides, enforces hard exclusions and previews path and size", async () => {
+  const root = await mkdtemp(join(tmpdir(), "export-selection-"));
+  try {
+    const instances = new InstanceService(),
+      tasks = new TaskService();
+    await instances.register({
+      id: "i",
+      name: "i",
+      resourceDir: root,
+      gameDir: join(root, "game"),
+      minecraft: "1.21",
+      versionId: "1.21",
+      status: "ready",
+      memoryMb: 2048,
+      javaArgs: [],
+    });
+    const packs = new PackService(
+      new InstallService(instances, tasks, new NetworkService(), root),
+      {} as any,
+    );
+    for (const path of [
+      "config/safe.txt",
+      "config/service.json",
+      "mods/local.jar",
+      "config/token.json",
+      "saves/world/level.dat",
+      "logs/latest.log",
+      "accounts.json",
+    ]) {
+      const { dirname } = await import("node:path");
+      await mkdir(dirname(join(root, "game", path)), { recursive: true });
+      await writeFile(join(root, "game", path), "private");
+    }
+    const preview = await (packs as any).previewExport("i");
+    expect(preview.overrides).toEqual([
+      { path: "config/safe.txt", size: 7 },
+      { path: "config/service.json", size: 7 },
+      { path: "mods/local.jar", size: 7 },
+    ]);
+    const out = join(root, "out.mrpack");
+    await tasks.wait(packs.export("i", out));
+    let zip = await readArchive(out);
+    expect(zip.entries.map((e) => e.fileName)).toEqual(["modrinth.index.json"]);
+    zip.close();
+    await tasks.wait(
+      packs.export("i", out, {
+        overridePaths: [
+          "config/safe.txt",
+          "config/token.json",
+          "saves/world/level.dat",
+          "accounts.json",
+          "logs/latest.log",
+        ],
+      }),
+    );
+    zip = await readArchive(out);
+    expect(zip.entries.map((e) => e.fileName)).toEqual([
+      "modrinth.index.json",
+      "overrides/config/safe.txt",
+    ]);
+    zip.close();
+    await expect(
+      tasks.wait(packs.export("i", out, { overridePaths: ["../escape"] })),
+    ).rejects.toThrow();
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+it("keeps hash-verified managed Mods as download references and makes edited files explicit overrides", async () => {
+  const root = await mkdtemp(join(tmpdir(), "export-managed-"));
+  try {
+    const { createHash } = await import("node:crypto");
+    const hash = createHash("sha1").update("mod bytes").digest("hex");
+    const version = {
+      id: "v",
+      project_id: "p",
+      name: "mod",
+      version_number: "1",
+      date_published: "2026-01-01",
+      game_versions: ["1.21"],
+      loaders: ["fabric"],
+      dependencies: [],
+      files: [
+        {
+          url: "https://example.org/a.jar",
+          filename: "a.jar",
+          size: 9,
+          primary: true,
+          hashes: { sha1: hash },
+        },
+      ],
+    };
+    const network = new NetworkService({
+      fetch: (async (url) =>
+        new Response(
+          String(url).endsWith(".jar") ? "mod bytes" : JSON.stringify(version),
+        )) as typeof fetch,
+    });
+    const instances = new InstanceService(),
+      tasks = new TaskService();
+    await instances.register({
+      id: "i",
+      name: "i",
+      resourceDir: root,
+      gameDir: join(root, "game"),
+      minecraft: "1.21",
+      versionId: "1.21",
+      loader: { kind: "fabric", version: "1" },
+      status: "ready",
+      memoryMb: 2048,
+      javaArgs: [],
+    });
+    const modrinth = new ModrinthService(network);
+    await tasks.wait(
+      new ModService(instances, tasks, network, modrinth).install("i", "v"),
+    );
+    const install = new InstallService(instances, tasks, network, root);
+    const router = new CommandRouter();
+    const { packs } = registerPackCommands(
+      router,
+      { install, loaders: {} as any },
+      modrinth,
+    );
+    const preview = (await router.invoke("packs.previewExport", "i")) as any;
+    expect(preview.overrides).toEqual([]);
+    expect(preview.references).toEqual([
+      {
+        path: "mods/a.jar",
+        downloads: ["https://example.org/a.jar"],
+        hashes: { sha1: hash },
+        fileSize: 9,
+      },
+    ]);
+    const provenancePath = join(root, "game/mods/.zhumeng-mods.json");
+    const legacy = JSON.parse(await readFile(provenancePath, "utf8"));
+    delete legacy["a.jar"].downloads;
+    delete legacy["a.jar"].fileSize;
+    await writeFile(provenancePath, JSON.stringify(legacy));
+    expect((await packs.previewExport("i")).references).toEqual(
+      preview.references,
+    );
+    const output = join(root, "managed.mrpack");
+    await tasks.wait(
+      (await router.invoke("packs.export", {
+        instanceId: "i",
+        destination: output,
+      })) as string,
+    );
+    const archive = await readArchive(output);
+    try {
+      expect(
+        JSON.parse((await archive.read("modrinth.index.json")).toString())
+          .files,
+      ).toEqual(preview.references);
+    } finally {
+      archive.close();
+    }
+    for (const options of [
+      { overridePaths: "mods/a.jar" },
+      { overridePaths: [1] },
+      { allFiles: true },
+    ]) {
+      await expect(
+        router.invoke("packs.export", {
+          instanceId: "i",
+          destination: output,
+          options,
+        }),
+      ).rejects.toThrow();
+    }
+    await writeFile(join(root, "game/mods/a.jar"), "edited bytes");
+    expect(await packs.previewExport("i")).toEqual({
+      references: [],
+      overrides: [{ path: "mods/a.jar", size: 12 }],
+    });
   } finally {
     await rm(root, { recursive: true, force: true });
   }

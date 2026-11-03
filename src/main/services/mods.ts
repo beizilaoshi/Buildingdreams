@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import { createReadStream } from "node:fs";
 import {
   readFile,
   writeFile,
@@ -17,7 +18,13 @@ import { NetworkService, safeDestination } from "./network";
 import { TaskService, type TaskContext } from "./tasks";
 type Sources = Record<
   string,
-  { projectId: string; versionId: string; sha1: string }
+  {
+    projectId: string;
+    versionId: string;
+    sha1: string;
+    downloads?: string[];
+    fileSize?: number;
+  }
 >;
 const manifest = ".zhumeng-mods.json";
 // Use a conservative Windows case key even when tests run on a case-sensitive host.
@@ -26,6 +33,24 @@ function fileKey(name: string): string {
 }
 function isDisabled(name: string): boolean {
   return /\.disabled$/i.test(name);
+}
+async function snapshot(dir: string): Promise<string> {
+  let names: string[];
+  try {
+    names = await readdir(dir);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return "missing";
+    throw error;
+  }
+  const files: [string, string][] = [];
+  for (const name of names.sort()) {
+    const path = await safeDestination(dir, name);
+    if (!(await lstat(path)).isFile()) throw new Error("mods 目录含非普通文件");
+    const hash = createHash("sha256");
+    for await (const chunk of createReadStream(path)) hash.update(chunk);
+    files.push([name, hash.digest("hex")]);
+  }
+  return JSON.stringify(files);
 }
 export function modFile(value: string): string {
   if (
@@ -115,12 +140,16 @@ export class ModService {
     await mkdir(stage);
     let moved = false,
       published = false;
+    let initial: string | undefined;
     try {
+      initial = await snapshot(target);
       let files: string[] = [];
       try {
         files = await readdir(target);
       } catch (e) {
         if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
+        if (initial !== "missing")
+          throw new Error("mods 目录发生外部变化，请重试");
       }
       for (const name of files) {
         const source = await safeDestination(target, name);
@@ -128,16 +157,32 @@ export class ModService {
           throw new Error("mods 目录含非普通文件");
         await copyFile(source, join(stage, name));
       }
+      if (initial !== "missing" && (await snapshot(stage)) !== initial)
+        throw new Error("mods 目录发生外部变化，请重试");
       const sources = await this.sources(stage),
         result = await operation(stage, sources);
       await writeFile(join(stage, manifest), JSON.stringify(sources, null, 2));
       signal?.throwIfAborted();
       await safeDestination(parent, "mods");
+      if ((await snapshot(target)) !== initial)
+        throw new Error("mods 目录发生外部变化，请重试");
       try {
         await rename(target, backup);
         moved = true;
       } catch (e) {
         if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
+        if (initial !== "missing")
+          throw new Error("mods 目录发生外部变化，请重试");
+      }
+      if (moved && (await snapshot(backup)) !== initial) {
+        // Restore the claimed directory, including every external change.
+        try {
+          await rename(backup, target);
+          moved = false;
+        } catch {
+          throw new Error(`mods 目录发生外部变化；原文件保留在 ${backup}`);
+        }
+        throw new Error("mods 目录发生外部变化，请重试");
       }
       try {
         await rename(stage, target);
@@ -152,8 +197,11 @@ export class ModService {
       return result;
     } finally {
       await rm(stage, { recursive: true, force: true });
-      if (published && moved)
+      if (published && moved) {
+        if ((await snapshot(backup)) !== initial)
+          throw new Error(`mods 备份发生外部变化，已保留在 ${backup}`);
         await rm(backup, { recursive: true, force: true });
+      }
     }
   }
   install(id: string, versionId: string): string {
@@ -350,6 +398,8 @@ export class ModService {
             projectId: version.project_id,
             versionId: version.id,
             sha1: file.hashes.sha1.toLowerCase(),
+            downloads: [file.url],
+            fileSize: file.size,
           };
         }
       },

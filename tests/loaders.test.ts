@@ -6,6 +6,7 @@ import {
   readFile,
   readdir,
   rm,
+  cp,
 } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
@@ -281,8 +282,75 @@ async function fixture(failProcessor = false) {
     loaders,
     instances,
     tasks,
+    java,
+    network,
   };
 }
+
+it.each<LoaderKind>(["forge", "neoforge"])(
+  "uses custom global Java with no detected runtime during new %s and pack preparation",
+  async (kind) => {
+    const f = await fixture();
+    vi.mocked(f.java.detect).mockResolvedValue([]);
+    const custom = "C:/Custom Runtime/java.exe";
+    vi.spyOn(f.java, "inspect").mockImplementation(async (path) => {
+      if (path !== custom) throw new Error("unexpected executable");
+      return { path, version: "21", major: 21, arch: "amd64" };
+    });
+    const instances = new InstanceService(undefined, async () => ({
+      javaPath: custom,
+      memoryMb: 4096,
+      javaArgs: [],
+    }));
+    const install = new InstallService(instances, f.tasks, f.network, f.store);
+    vi.spyOn(install, "installInto").mockImplementation(async (root) => {
+      await cp(join(f.source, "versions"), join(root, "versions"), {
+        recursive: true,
+      });
+      return {} as any;
+    });
+    const loaders = new LoaderService(install, f.adapter);
+    const version = kind === "forge" ? "52.0.1" : "21.1.10";
+    const combined = await f.tasks.wait<any>(
+      install.installVanilla("combined", "1.21.1", async (item, context) => {
+        expect(await instances.list()).toEqual([]);
+        item.versionId = await loaders.installInto(
+          item.resourceDir,
+          item,
+          kind,
+          version,
+          context,
+        );
+        item.loader = { kind, version };
+      }),
+    );
+    expect(combined.javaPath).toBe(custom);
+    const pack = join(f.root, "custom-java.mrpack");
+    await writeFile(
+      pack,
+      await zipBytes({
+        "modrinth.index.json": {
+          formatVersion: 1,
+          game: "minecraft",
+          name: "pack",
+          versionId: "1",
+          dependencies: { minecraft: "1.21.1", [kind]: version },
+          files: [],
+        },
+      }),
+    );
+    const { PackService } = await import("../src/main/services/packs");
+    const imported = await f.tasks.wait<any>(
+      new PackService(install, loaders).install(pack, "pack"),
+    );
+    expect(imported.javaPath).toBe(custom);
+    expect(f.forge.mock.calls.every((args) => args[2]?.java === custom)).toBe(
+      true,
+    );
+    expect(f.java.detect).not.toHaveBeenCalled();
+    expect(await instances.list()).toHaveLength(2);
+  },
+);
 describe("loader adapters", () => {
   it("checks the actual DownloadMultipleTask destination array before running a batch", async () => {
     const f = await fixture();

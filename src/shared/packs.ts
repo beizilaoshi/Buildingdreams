@@ -30,3 +30,11 @@ export interface PackInstallOptions {
   includeOptional?: boolean;
   curseForgeKey?: string;
 }
+export interface PackExportOptions {
+  /** Empty by default. Relative paths selected from preview.overrides. */
+  overridePaths?: string[];
+}
+export interface PackExportPreview {
+  overrides: { path: string; size: number }[];
+  references: PackFile[];
+}

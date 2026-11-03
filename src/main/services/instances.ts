@@ -1,4 +1,11 @@
-import { readdir, readFile, writeFile, mkdir, rename } from "node:fs/promises";
+import {
+  readdir,
+  readFile,
+  writeFile,
+  mkdir,
+  rename,
+  stat,
+} from "node:fs/promises";
 import { resolve, join, dirname } from "node:path";
 import { createHash } from "node:crypto";
 import { Version, type ResolvedVersion } from "@xmcl/core";
@@ -39,6 +46,84 @@ export class InstanceService {
     this.saving = operation.catch(() => {});
     return operation;
   }
+  /** Resolve new-game defaults before loader processors run; explicit Java wins. */
+  async applyNewDefaults(item: Instance): Promise<Instance> {
+    if (!this.defaults) return item;
+    const defaults = await this.defaults();
+    return {
+      ...item,
+      ...defaults,
+      javaPath: item.javaPath || defaults.javaPath,
+    };
+  }
+  private async importedGameDirectory(
+    root: string,
+    versionId: string,
+  ): Promise<string> {
+    const version = join(root, "versions", versionId);
+    // Compatibility reference: PCL 2.12.7.3 ModMinecraft.PathIndie and
+    // Settings.vb (PCL/Setup.ini). Independently implemented read-only mapping.
+    try {
+      const ini = await readFile(join(version, "PCL", "Setup.ini"), "utf8");
+      const modern = /^VersionArgumentIndieV2\s*[:=]\s*(true|false)\s*$/im.exec(
+        ini,
+      );
+      if (modern) return modern[1].toLowerCase() === "true" ? version : root;
+      const legacy = /^VersionArgumentIndie\s*[:=]\s*([12])\s*$/im.exec(ini);
+      if (legacy) return legacy[1] === "1" ? version : root;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    }
+    for (const candidate of [
+      join(root, "versions", versionId),
+      join(root, "game"),
+    ]) {
+      for (const folder of [
+        "saves",
+        "mods",
+        "config",
+        "resourcepacks",
+        "shaderpacks",
+        "defaultconfigs",
+        "kubejs",
+        "scripts",
+      ]) {
+        try {
+          if ((await readdir(join(candidate, folder))).length) return candidate;
+        } catch (error) {
+          if (
+            (error as NodeJS.ErrnoException).code !== "ENOENT" &&
+            (error as NodeJS.ErrnoException).code !== "ENOTDIR"
+          )
+            throw error;
+        }
+      }
+      if (candidate === join(root, "game")) {
+        try {
+          if ((await stat(candidate)).isDirectory()) return candidate;
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+        }
+      }
+    }
+    return root;
+  }
+  async mapGameDirectory(id: string, path: string): Promise<Instance> {
+    const gameDir = resolve(path);
+    if (!(await stat(gameDir)).isDirectory())
+      throw new Error("请选择现有游戏数据目录");
+    await this.get(id);
+    const item = this.items.find((x) => x.id === id)!;
+    const previous = item.gameDir;
+    item.gameDir = gameDir;
+    try {
+      await this.save();
+    } catch (error) {
+      item.gameDir = previous;
+      throw error;
+    }
+    return structuredClone(item);
+  }
   async importDirectory(path: string): Promise<Instance[]> {
     const root = resolve(path);
     const entries = await readdir(join(root, "versions"), {
@@ -59,7 +144,7 @@ export class InstanceService {
           name: versionId,
           versionId,
           resourceDir: root,
-          gameDir: join(root, "instances", versionId),
+          gameDir: await this.importedGameDirectory(root, versionId),
           minecraft: versionId,
           memoryMb: 2048,
           javaArgs: [],
@@ -119,8 +204,7 @@ export class InstanceService {
       } else if (index >= 0 || this.items.some((x) => x.name === item.name)) {
         throw new Error("实例已经存在");
       }
-      if (index < 0 && this.defaults)
-        item = { ...item, ...(await this.defaults()) };
+      if (index < 0 && this.defaults) item = await this.applyNewDefaults(item);
       signal?.throwIfAborted();
       const previous = index >= 0 ? this.items[index] : undefined;
       if (index >= 0) this.items[index] = structuredClone(item);

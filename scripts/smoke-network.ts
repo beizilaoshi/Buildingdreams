@@ -102,7 +102,7 @@ const { LaunchService } = require('../dist/main/services/launch');
     const writing = pipeline(zip.outputStream, createWriteStream(source)); zip.end(); await writing;
     const item = await existing('Live imported pack') || await tasks.wait(packs.install(source, 'Live imported pack'));
     const exported = join(root, 'live-roundtrip.mrpack');
-    await tasks.wait(packs.export(item.id, exported));
+    await tasks.wait(packs.export(item.id, exported, { overridePaths: ['config/validation.txt'] }));
     const preview = await packs.inspect(exported);
     for (const file of files) {
       const bytes = await readFile(join(item.gameDir, file.path));

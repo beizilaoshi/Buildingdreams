@@ -3,6 +3,160 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+test("real imported-data mapping, explicit export checklist, IPC exclusions and exit details", async () => {
+  const data = await mkdtemp(join(tmpdir(), "zhumeng-final-ui-"));
+  const { mkdir, writeFile, readFile } = await import("node:fs/promises");
+  const root = join(data, "minecraft"),
+    mapped = join(data, "mapped"),
+    output = join(data, "selected.mrpack");
+  for (const dir of ["versions/existing", "saves/World", "mods"])
+    await mkdir(join(root, dir), { recursive: true });
+  await writeFile(
+    join(root, "versions/existing/existing.json"),
+    JSON.stringify({
+      id: "existing",
+      mainClass: "Main",
+      libraries: [],
+      minecraftArguments: "",
+    }),
+  );
+  await writeFile(join(root, "saves/World/level.dat"), "existing world");
+  await writeFile(join(root, "mods/local.jar"), "existing mod");
+  await mkdir(join(mapped, "config"), { recursive: true });
+  await writeFile(join(mapped, "config/safe.txt"), "safe override");
+  await writeFile(join(mapped, "config/service.json"), "private content");
+  await writeFile(join(mapped, "config/token.json"), "secret");
+  const app = await electron.launch({
+    args: ["."],
+    env: { ...process.env, ZHUMENG_DATA_DIR: data },
+  });
+  try {
+    const page = await app.firstWindow();
+    await page.waitForSelector(".home-intro");
+    await page.keyboard.press("Escape");
+    await app.evaluate(
+      ({ dialog }, paths) => {
+        let index = 0;
+        dialog.showOpenDialog = async () => ({
+          canceled: false,
+          filePaths: [paths[index++]],
+        });
+      },
+      [root, mapped],
+    );
+    await page.getByRole("button", { name: "游戏库", exact: true }).click();
+    await page
+      .getByRole("button", { name: "导入游戏目录", exact: true })
+      .click();
+    await expect(page.locator(".game-data-path")).toContainText(root);
+    const [item] = await page.evaluate(() =>
+      window.launcher.invoke("instances.list", undefined),
+    );
+    expect(
+      await page.evaluate(
+        (id) => window.launcher.invoke("mods.list", id),
+        item.id,
+      ),
+    ).toMatchObject([{ fileName: "local.jar" }]);
+    await page
+      .getByRole("button", { name: "更改数据目录", exact: true })
+      .click();
+    await expect(page.locator(".game-data-path")).toContainText(mapped);
+    expect(
+      (
+        await page.evaluate(
+          (path) => window.launcher.invoke("instances.import", path),
+          root,
+        )
+      )[0].gameDir,
+    ).toBe(mapped);
+    expect(await readFile(join(root, "saves/World/level.dat"), "utf8")).toBe(
+      "existing world",
+    );
+    await app.evaluate(
+      ({}, modulePath) => {
+        const { LaunchService } = (process as any).mainModule.require(
+          modulePath,
+        );
+        LaunchService.prototype.logs = () => [
+          { time: Date.now(), type: "exit", code: 0, signal: null },
+          { time: Date.now(), type: "exit", code: 7, signal: "SIGTERM" },
+        ];
+      },
+      join(process.cwd(), "dist/main/services/launch.js"),
+    );
+    await page.getByRole("button", { name: "日志", exact: true }).click();
+    await expect(page.getByRole("dialog")).toContainText(
+      "游戏正常退出 · 退出码 0 · 信号 无",
+    );
+    await expect(page.getByRole("dialog")).toContainText(
+      "游戏异常退出 · 退出码 7 · 信号 SIGTERM",
+    );
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "整合包", exact: true }).click();
+    const safe = page.getByRole("checkbox", {
+      name: "config/safe.txt",
+      exact: true,
+    });
+    const privateFile = page.getByRole("checkbox", {
+      name: "config/service.json",
+      exact: true,
+    });
+    await expect(safe).not.toBeChecked();
+    await expect(privateFile).not.toBeChecked();
+    await expect(
+      page.getByRole("checkbox", { name: "config/token.json", exact: true }),
+    ).toHaveCount(0);
+    await safe.check();
+    await app.evaluate(({ dialog }, path) => {
+      dialog.showSaveDialog = async () => ({ canceled: false, filePath: path });
+    }, output);
+    await page.getByRole("button", { name: "导出整合包", exact: true }).click();
+    await expect
+      .poll(
+        async () =>
+          (
+            await page.evaluate(() =>
+              window.launcher.invoke("tasks.list", undefined),
+            )
+          ).at(-1)?.status,
+      )
+      .toBe("completed");
+    const { readArchive } = await import("../src/main/services/archive");
+    const zip = await readArchive(output);
+    try {
+      expect(zip.entries.map((entry) => entry.fileName)).toEqual([
+        "modrinth.index.json",
+        "overrides/config/safe.txt",
+      ]);
+    } finally {
+      zip.close();
+    }
+    const rejected = await page.evaluate(
+      async ({ id, output }) => {
+        try {
+          await window.launcher.invoke("packs.export", {
+            instanceId: id,
+            destination: output,
+            options: { overridePaths: "config/safe.txt" as any },
+          });
+          return false;
+        } catch {
+          return true;
+        }
+      },
+      { id: item.id, output },
+    );
+    expect(rejected).toBe(true);
+    await page.screenshot({
+      path: ".superpowers/sdd/2026-11-03-zhumeng-launcher/final-fix-export.png",
+    });
+  } finally {
+    await app.close();
+    await rm(data, { recursive: true, force: true });
+  }
+});
+
 test("real Electron empty library, keyboard opening skip, settings and identity persist", async () => {
   const data = await mkdtemp(join(tmpdir(), "zhumeng-ui-"));
   const start = () =>

@@ -45,6 +45,7 @@ export function library() {
           "muted",
           `${item.minecraft} · ${item.status === "ready" ? "就绪" : "需要修复"}`,
         ),
+        e("p", "muted game-data-path", `游戏数据目录：${item.gameDir}`),
       );
       const actions = e("div", "row");
       actions.append(
@@ -67,6 +68,18 @@ export function library() {
         ),
         button("目录", () => api("app.openInstance", item.id), "quiet"),
         button(
+          "更改数据目录",
+          async () => {
+            const gameDir = await api("dialog.choose", "game");
+            if (!gameDir) return;
+            await api("instances.mapGameDirectory", { id: item.id, gameDir });
+            await refresh();
+            render();
+            notify("已更新数据目录映射，原文件保留在原处");
+          },
+          "quiet",
+        ),
+        button(
           "日志",
           async () => {
             const logs = await api("launch.logs", item.id);
@@ -76,7 +89,7 @@ export function library() {
               logs
                 .map(
                   (x) =>
-                    `${new Date(x.time).toLocaleTimeString()} ${x.text ?? x.type}`,
+                    `${new Date(x.time).toLocaleTimeString()} ${x.type === "exit" ? `${x.code === 0 && !x.signal ? "游戏正常退出" : "游戏异常退出"} · 退出码 ${x.code ?? "无"} · 信号 ${x.signal ?? "无"}` : (x.text ?? x.type)}`,
                 )
                 .join("\n") || "尚无启动日志。",
             );

@@ -1,5 +1,5 @@
 import type { CommandRouter } from "./ipc";
-import type { PackInstallOptions } from "../shared/packs";
+import type { PackInstallOptions, PackExportOptions } from "../shared/packs";
 import { PackService } from "./services/packs";
 import type { InstallService } from "./services/install";
 import type { LoaderService } from "./services/loaders";
@@ -51,7 +51,10 @@ function options(v: unknown): PackInstallOptions {
         throw new Error("无效补齐文件类型");
       return {
         target: f.target as
-          "mods" | "resourcepacks" | "shaderpacks" | undefined,
+          | "mods"
+          | "resourcepacks"
+          | "shaderpacks"
+          | undefined,
         projectID: f.projectID as number,
         fileID: f.fileID as number,
         path: text(f.path),
@@ -77,6 +80,7 @@ export function registerPackCommands(
     packs.hashSupplied(file),
   );
   router.register("packs.inspect", text, (file) => packs.inspect(file));
+  router.register("packs.previewExport", text, (id) => packs.previewExport(id));
   router.register(
     "packs.install",
     (v) => {
@@ -104,13 +108,23 @@ export function registerPackCommands(
   router.register(
     "packs.export",
     (v) => {
-      const d = object(v, ["instanceId", "destination"]);
+      const d = object(v, ["instanceId", "destination", "options"]);
+      let selected: PackExportOptions = {};
+      if (d.options !== undefined) {
+        const o = object(d.options, ["overridePaths"]);
+        if (o.overridePaths !== undefined) {
+          if (!Array.isArray(o.overridePaths) || o.overridePaths.length > 20000)
+            throw new Error("无效导出文件选择");
+          selected = { overridePaths: o.overridePaths.map(text) };
+        }
+      }
       return {
         instanceId: text(d.instanceId),
         destination: text(d.destination),
+        options: selected,
       };
     },
-    async (d) => packs.export(d.instanceId, d.destination),
+    async (d) => packs.export(d.instanceId, d.destination, d.options),
   );
   return { packs };
 }

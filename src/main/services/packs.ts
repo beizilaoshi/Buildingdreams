@@ -18,6 +18,8 @@ import type {
   PackPreview,
   PackFile,
   PackInstallOptions,
+  PackExportPreview,
+  PackExportOptions,
 } from "../../shared/packs";
 import { archivePath, readArchive } from "./archive";
 import { contained, safeDestination } from "./network";
@@ -127,6 +129,7 @@ function publishable(path: string): boolean {
     /^(config|mods|resourcepacks|shaderpacks|kubejs|scripts|defaultconfigs)\//.test(
       path,
     ) &&
+    !/(^|\/)\.zhumeng-/i.test(path) &&
     !/(^|\/)(accounts?[^/]*|.*token.*|.*secret.*|logs?|saves|worlds?)(\/|\.|$)/i.test(
       path,
     )
@@ -338,7 +341,7 @@ export class PackService {
           context,
         );
       await service.installInto(root, preview.minecraft, context);
-      let item: Instance = {
+      let item: Instance = await service.instances.applyNewDefaults({
         id,
         name: instanceName(name),
         resourceDir: root,
@@ -348,7 +351,7 @@ export class PackService {
         status: "ready",
         memoryMb: 2048,
         javaArgs: [],
-      };
+      });
       if (preview.loader)
         item = {
           ...item,
@@ -453,39 +456,170 @@ export class PackService {
       },
     );
   }
-  export(instanceId: string, destination: string): string {
-    return this.installService.tasks.start("导出整合包", async (c) => {
-      const item = await this.installService.instances.get(instanceId);
-      let source:
-        | {
-            preview: PackPreview;
-            downloads: PackFile[];
-            manifest?: { versionId?: string };
+  private async exportInventory(instanceId: string) {
+    const item = await this.installService.instances.get(instanceId);
+    let source:
+      | {
+          preview: PackPreview;
+          downloads: PackFile[];
+          manifest?: { versionId?: string };
+        }
+      | undefined;
+    try {
+      source = JSON.parse(
+        await readFile(join(item.resourceDir, "pack-source.json"), "utf8"),
+      );
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
+    }
+    const candidates: PackFile[] = [...(source?.downloads ?? [])];
+    // New records retain URLs; resolve legacy Modrinth identity when available.
+    try {
+      const managed = JSON.parse(
+        await readFile(
+          await safeDestination(item.gameDir, "mods/.zhumeng-mods.json"),
+          "utf8",
+        ),
+      );
+      for (const [name, data] of Object.entries(managed) as [string, any][]) {
+        if (!/^[a-f0-9]{40}$/i.test(data.sha1 ?? "")) continue;
+        let downloads = data.downloads,
+          fileSize = data.fileSize;
+        if (
+          !downloads?.length &&
+          this.modrinth &&
+          typeof data.versionId === "string" &&
+          typeof data.projectId === "string"
+        ) {
+          try {
+            const version = await this.modrinth.version(data.versionId);
+            const file =
+              version.project_id === data.projectId &&
+              version.files.find(
+                (f) =>
+                  f.hashes?.sha1?.toLowerCase() === data.sha1.toLowerCase(),
+              );
+            if (file) {
+              downloads = [file.url];
+              fileSize = file.size;
+            }
+          } catch {
+            /* Offline/unresolvable provenance remains an explicit override. */
           }
-        | undefined;
+        }
+        if (
+          !Array.isArray(downloads) ||
+          !downloads.length ||
+          !Number.isSafeInteger(fileSize) ||
+          fileSize < 0
+        )
+          continue;
+        candidates.push({
+          path: "mods/" + name,
+          downloads,
+          hashes: { sha1: data.sha1 },
+          fileSize,
+        });
+      }
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
+    }
+    const files: PackFile[] = [];
+    for (const f of candidates) {
+      archivePath(f.path);
+      if (!publishable(f.path) || f.env?.client === "unsupported") continue;
+      if (
+        !f.downloads?.length ||
+        f.downloads.some((url) => {
+          try {
+            return new URL(url).protocol !== "https:";
+          } catch {
+            return true;
+          }
+        })
+      )
+        continue;
+      if (files.some((x) => x.path.toLowerCase() === f.path.toLowerCase()))
+        continue;
       try {
-        source = JSON.parse(
-          await readFile(join(item.resourceDir, "pack-source.json"), "utf8"),
-        );
+        const path = await safeDestination(item.gameDir, f.path);
+        let size = 0;
+        const algorithm = f.hashes.sha256 ? "sha256" : "sha1";
+        const hash = createHash(algorithm);
+        for await (const chunk of createReadStream(path)) {
+          hash.update(chunk);
+          size += chunk.length;
+        }
+        if (
+          hash.digest("hex") ===
+            (f.hashes.sha256 ?? f.hashes.sha1)?.toLowerCase() &&
+          size === f.fileSize
+        )
+          files.push(f);
       } catch (e) {
         if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
       }
-      const files: PackFile[] = [];
-      for (const f of source?.downloads ?? []) {
-        if (!publishable(f.path) || f.env?.client === "unsupported") continue;
-        try {
-          const path = await safeDestination(item.gameDir, f.path);
-          const bytes = await readFile(path);
-          const algorithm = f.hashes.sha256 ? "sha256" : "sha1";
+    }
+    const overrides: PackExportPreview["overrides"] = [];
+    async function walk(dir: string, prefix = "") {
+      for (const entry of await readdir(dir, { withFileTypes: true })) {
+        const path = prefix + entry.name;
+        archivePath(path);
+        if (entry.isSymbolicLink()) throw new Error("导出不能包含符号链接");
+        if (entry.isDirectory()) {
           if (
-            createHash(algorithm).update(bytes).digest("hex") ===
-              (f.hashes.sha256 ?? f.hashes.sha1) &&
-            bytes.length === f.fileSize
+            [
+              "config",
+              "mods",
+              "resourcepacks",
+              "shaderpacks",
+              "kubejs",
+              "scripts",
+              "defaultconfigs",
+            ].includes(path) ||
+            publishable(path + "/")
           )
-            files.push(f);
-        } catch (e) {
-          if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
+            await walk(join(dir, entry.name), path + "/");
+        } else if (
+          entry.isFile() &&
+          publishable(path) &&
+          !files.some((f) => f.path === path)
+        ) {
+          const info = await lstat(await safeDestination(item.gameDir, path));
+          overrides.push({ path, size: info.size });
         }
+      }
+    }
+    await walk(item.gameDir);
+    overrides.sort((a, b) => a.path.localeCompare(b.path));
+    return { item, source, files, overrides };
+  }
+  async previewExport(instanceId: string): Promise<PackExportPreview> {
+    const inventory = await this.exportInventory(instanceId);
+    return { overrides: inventory.overrides, references: inventory.files };
+  }
+  export(
+    instanceId: string,
+    destination: string,
+    options: PackExportOptions = {},
+  ): string {
+    return this.installService.tasks.start("导出整合包", async (c) => {
+      const { item, source, files, overrides } =
+        await this.exportInventory(instanceId);
+      const selected = new Set<string>();
+      if (
+        options.overridePaths !== undefined &&
+        (!Array.isArray(options.overridePaths) ||
+          options.overridePaths.length > 20000)
+      )
+        throw new Error("无效导出文件选择");
+      for (const path of options.overridePaths ?? []) {
+        archivePath(path);
+        // Hard exclusions apply to direct IPC/service callers too.
+        if (!publishable(path)) continue;
+        if (!overrides.some((f) => f.path === path))
+          throw new Error("导出文件已变化或不在可选列表: " + path);
+        selected.add(path);
       }
       const zip = new ZipFile();
       const temporary = destination + "." + randomUUID() + ".partial";
@@ -514,36 +648,14 @@ export class PackService {
         ),
         "modrinth.index.json",
       );
-      async function walk(dir: string, prefix = "") {
-        for (const entry of await readdir(dir, { withFileTypes: true })) {
-          c.signal.throwIfAborted();
-          const path = prefix + entry.name;
-          archivePath(path);
-          if (entry.isSymbolicLink()) throw new Error("导出不能包含符号链接");
-          if (entry.isDirectory()) {
-            if (
-              [
-                "config",
-                "mods",
-                "resourcepacks",
-                "shaderpacks",
-                "kubejs",
-                "scripts",
-                "defaultconfigs",
-              ].includes(path) ||
-              publishable(path + "/")
-            )
-              await walk(join(dir, entry.name), path + "/");
-          } else if (publishable(path) && !files.some((f) => f.path === path)) {
-            zip.addFile(
-              await safeDestination(item.gameDir, path),
-              "overrides/" + path,
-            );
-          }
-        }
-      }
       try {
-        await walk(item.gameDir);
+        for (const path of selected) {
+          c.signal.throwIfAborted();
+          zip.addFile(
+            await safeDestination(item.gameDir, path),
+            "overrides/" + path,
+          );
+        }
         zip.end();
         await pipeline(
           zip.outputStream,
