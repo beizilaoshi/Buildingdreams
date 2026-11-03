@@ -190,6 +190,7 @@ export function download() {
       () => {
         form.hidden = true;
         browser.node.hidden = false;
+        browser.focusSelection();
       },
       "quiet",
     ),

@@ -159,6 +159,14 @@ export function versionBrowser(select: (version: MinecraftVersion) => void) {
   node.append(search, status, content);
   return {
     node,
+    focusSelection() {
+      const selectedRow = Array.from(
+        content.querySelectorAll<HTMLButtonElement>(
+          '.version-row[aria-current="true"]',
+        ),
+      ).find((row) => row.getClientRects().length > 0);
+      (selectedRow ?? search).focus();
+    },
     setCatalog(value: MinecraftCatalog) {
       catalog = value;
       status.remove();

@@ -899,6 +899,8 @@ test("desktop cards keep navigation visible and version search bounded at minimu
     await expect(page.locator(".task-card")).toHaveCount(0);
     await page.getByRole("button", { name: "返回版本列表", exact: true }).click();
     await expect(page.getByRole("searchbox", { name: "搜索 Minecraft 版本", exact: true })).toHaveValue("fixture-920");
+    await expect(browser.getByRole("button", { name: "选择 fixture-920", exact: true })).toBeFocused();
+    await expect(browser.getByRole("button", { name: "正式版", exact: true })).toHaveAttribute("aria-expanded", "true");
     await page.getByRole("button", { name: "个性化", exact: true }).click();
     await expect(page.locator("select, details")).toHaveCount(0);
     await expect(page.getByText("游戏库视图", { exact: true })).toHaveCount(0);
