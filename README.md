@@ -1,0 +1,46 @@
+# 筑梦启动器
+
+Windows Minecraft Java 版启动器，开发者：杯艺宣。提供独立实例、原版和 Fabric / Quilt / Forge / NeoForge、Modrinth 模组搜索与管理、Modrinth / CurseForge 整合包导入、`.mrpack` 导出、Java 与内存设置、微软/本地身份、开场动画和玻璃主题。
+
+## 使用
+
+发行文件位于 `release/`：`*-portable.exe` 双击运行，`*-nsis.exe` 为可选择目录的安装程序。`SHA256SUMS` 用于校验下载完整性。未配置代码签名，Windows 可能显示未知发布者；开发者名称属于产品信息，不代表签名认证。便携版指无需安装的程序，默认用户数据仍保存到 Windows 应用数据目录。可设置 `ZHUMENG_DATA_DIR` 将数据隔离到自己选择的目录。
+
+1. 在“设置”中检测或选择 Java，Minecraft 1.21.1 使用 64 位 Java 21。其他游戏版本按其 Java 要求选择；本程序不附带 Java。
+2. 创建本地身份，或配置微软应用客户端 ID 并完成设备代码授权。首次使用先在“下载”中选择 Minecraft 与可选加载器；任务完成后在游戏库选择实例。
+3. 主页选择身份和实例后启动，游戏库可查看启动日志。也可导入已有包含 `versions` 的游戏资源目录。
+4. 在模组页按所选游戏/加载器搜索版本，安装自动处理必需依赖；支持本地 JAR、启停、删除与更新检查。安装前确认 Mod 与游戏、加载器兼容。
+5. 在整合包页搜索在线包，或选择本地 `.mrpack` / CurseForge ZIP。确认预览后导入。导出以 `.mrpack` 保存配置和允许的覆盖文件，不包含账号、令牌、日志或存档。
+
+## 微软登录与凭据
+
+需自行注册并获准用于 Minecraft 登录的 Microsoft 公共客户端应用，将其 Application (client) ID 填入“设置 → 微软客户端 ID”，启用设备代码/公共客户端流程。输入的是公开客户端 ID，不是 client secret。按界面给出的固定验证网址和一次性代码在浏览器授权；启动器会依次验证 Microsoft、Xbox、Minecraft entitlement 与 Java profile。无游戏所有权不会登记成可用微软身份。具体许可及应用访问资格由服务提供方控制。
+
+Windows 账号库通过 Electron safeStorage / DPAPI 加密保存；渲染页面只取得身份摘要。不要共享账号库、用户数据目录或授权代码。本地身份用于离线/本地场景，不能代替正版所有权或登录正版服务器。真实微软授权需用户交互，本次自动验收未使用真实微软账号；精确验收范围见 docs/verification.md。
+
+## CurseForge 受限文件
+
+未提供 API key 时，预览会列出所缺 projectID / fileID。自行从有权访问的项目页面获取对应文件，在每一行选择文件，并明确目标为模组、资源包或光影包（JAR 默认模组，ZIP 需明确类型）。程序计算 SHA1，检查普通文件、大小、重名和目标路径；所有必需文件补齐后才能安装。可选文件可以省略。
+
+也可在本次导入中填写有效 CurseForge API key；它仅在主进程用于官方 API 请求，不写进设置或导出包。API 禁止下载或没有有效校验和时仍需手动补齐；不会绕过作者分发限制。不要把 key 写入代码、截图或提交记录。
+
+## 开发、验证与打包
+
+要求 Windows x64、Node.js 22.12+、npm 和网络访问。推荐使用锁文件安装：
+
+```powershell
+npm ci
+npm run dev
+npm run verify          # 类型、单元、生产构建、真实 Electron UI 测试
+npm run smoke:shell     # IPC / 渲染隔离 smoke
+npm run smoke:network   # 真实上游下载，隔离到 validation/live，可能占用数 GB
+npm run dist            # release/ 下生成 portable 和 NSIS
+npm run verify:package  # 检查 asar/资源/许可/产物并生成 SHA256SUMS
+node scripts/smoke-package.cjs # 启动实际发行版、DPAPI/页面截图/禁用GPU/便携解压启动
+```
+
+联网脚本只操作工作区 `validation/live`，不会触碰已有游戏。重跑可复用已发布的成功实例；下载仍执行服务校验。可用 `$env:SMOKE_STAGES='metadata,fabric,mods'` 只重跑对应阶段。完整阶段为 metadata、vanilla、fabric、quilt、forge、neoforge、mods、pack、launch；后一阶段依赖前一阶段产生的隔离实例。首次运行需要完整网络与磁盘空间。launch 使用临时本地身份启动真实原版 Java 子进程，达到初始化标记后仅停止此次返回的 PID。
+
+`npm run dist` 使用仓库内已复制素材和图标，不读取原始美术来源。可选 `electron scripts/make-icon.cjs` 从许可开场图重新生成 ICO。不得将 `validation/` 或自己的账号数据打入发行版。
+
+许可及来源见 THIRD-PARTY-NOTICES.md、ASSET-SOURCES.md、生成的 runtime-dependencies.json 与 licenses.txt；发行版附带 Electron/Chromium 完整通知。项目采用新架构，未复制 PCL 代码，复用许可美术和 MIT XMCL。测试、真实联网、桌面截图与限制分别记录于 docs/verification.md。

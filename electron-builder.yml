@@ -6,10 +6,25 @@ files:
   - dist/**/*
   - package.json
 asar: true
+extraResources:
+  - from: THIRD-PARTY-NOTICES.md
+    to: notices/THIRD-PARTY-NOTICES.md
+  - from: ASSET-SOURCES.md
+    to: notices/ASSET-SOURCES.md
+  - from: public/runtime-dependencies.json
+    to: notices/runtime-dependencies.json
+  - from: public/licenses.txt
+    to: notices/licenses.txt
+  - from: notices
+    to: notices/supplemental
 win:
+  icon: build/icon.ico
   target:
     - portable
     - nsis
 nsis:
+  artifactName: '${productName}-${version}-${arch}-nsis.${ext}'
   oneClick: false
   allowToChangeInstallationDirectory: true
+portable:
+  artifactName: '${productName}-${version}-${arch}-portable.${ext}'

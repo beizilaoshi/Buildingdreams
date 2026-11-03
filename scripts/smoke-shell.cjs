@@ -2,6 +2,14 @@ const { app } = require('electron');
 const { mkdtempSync } = require('node:fs');
 const { tmpdir } = require('node:os');
 const { join } = require('node:path');
+// Electron logs rejected IPC handlers even when the renderer catches them.
+// These two deliberate negative probes remain asserted below; keep unexpected errors visible.
+const reportError = console.error;
+console.error = (...args) => {
+  if (String(args[0]).startsWith("Error occurred in handler for 'launcher:invoke'") &&
+      /配置超出范围: glassOpacity|未知命令/.test(String(args[1]))) return;
+  reportError(...args);
+};
 const data = mkdtempSync(join(tmpdir(), 'zhumeng-shell-'));
 app.setPath('userData', data);
 const timeout = setTimeout(() => { console.error('Desktop smoke timed out'); app.exit(1); }, 15000);

@@ -1,0 +1,258 @@
+[
+  {
+    "name": "metadata",
+    "started": "2026-11-03T14:48:41.258Z",
+    "finished": "2026-11-03T14:48:44.517Z",
+    "status": "passed",
+    "detail": {
+      "versions": 921,
+      "java": [
+        {
+          "path": "C:\\Program Files\\Common Files\\Oracle\\Java\\javapath_target_6630968\\java.exe",
+          "version": "21.0.10",
+          "major": 21,
+          "arch": "amd64"
+        },
+        {
+          "path": "C:\\Program Files (x86)\\Common Files\\Oracle\\Java\\java8path_target_51006359\\java.exe",
+          "version": "1.8.0_471",
+          "major": 8,
+          "arch": "amd64"
+        },
+        {
+          "path": "C:\\Program Files\\Java\\jdk-16.0.2\\bin\\java.exe",
+          "version": "16.0.2",
+          "major": 16,
+          "arch": "amd64"
+        },
+        {
+          "path": "C:\\Program Files\\Java\\jdk-21.0.10\\bin\\java.exe",
+          "version": "21.0.10",
+          "major": 21,
+          "arch": "amd64"
+        },
+        {
+          "path": "C:\\Program Files\\Java\\jre1.8.0_471\\bin\\java.exe",
+          "version": "1.8.0_471",
+          "major": 8,
+          "arch": "amd64"
+        }
+      ],
+      "loaders": {
+        "fabric": [
+          {
+            "version": "0.20.1",
+            "stable": true
+          },
+          {
+            "version": "0.20.0",
+            "stable": false
+          },
+          {
+            "version": "0.19.5",
+            "stable": false
+          }
+        ],
+        "quilt": [
+          {
+            "version": "0.20.0-beta.9"
+          },
+          {
+            "version": "0.20.0-beta.7"
+          },
+          {
+            "version": "0.20.0-beta.8"
+          }
+        ],
+        "forge": [
+          {
+            "version": "52.1.21",
+            "stable": true
+          },
+          {
+            "version": "52.1.20",
+            "stable": true
+          },
+          {
+            "version": "52.1.19",
+            "stable": true
+          }
+        ],
+        "neoforge": [
+          {
+            "version": "21.1.265",
+            "stable": true
+          },
+          {
+            "version": "21.1.264",
+            "stable": true
+          },
+          {
+            "version": "21.1.263",
+            "stable": true
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "vanilla",
+    "started": "2026-11-03T14:48:44.518Z",
+    "finished": "2026-11-03T14:50:08.632Z",
+    "status": "passed",
+    "detail": {
+      "id": "de6f734a-6fbe-454f-b9df-c98fd910f249",
+      "resourceDir": "E:\\筑梦启动器\\validation\\live\\installations\\de6f734a-6fbe-454f-b9df-c98fd910f249",
+      "versionId": "1.21.1"
+    }
+  },
+  {
+    "name": "fabric",
+    "started": "2026-11-03T14:50:08.636Z",
+    "finished": "2026-11-03T14:50:17.609Z",
+    "status": "passed",
+    "detail": {
+      "id": "5b869d8b-0d44-45f8-9547-464bd372f78c",
+      "versionId": "1.21.1-fabric0.20.1",
+      "loader": {
+        "kind": "fabric",
+        "version": "0.20.1"
+      }
+    }
+  },
+  {
+    "name": "quilt",
+    "started": "2026-11-03T14:50:17.613Z",
+    "finished": "2026-11-03T14:50:29.583Z",
+    "status": "passed",
+    "detail": {
+      "id": "7e266ccd-42a0-45dc-bcaa-2653f72a972e",
+      "versionId": "1.21.1-quilt0.20.0-beta.9",
+      "loader": {
+        "kind": "quilt",
+        "version": "0.20.0-beta.9"
+      }
+    }
+  },
+  {
+    "name": "forge",
+    "started": "2026-11-03T14:50:29.585Z",
+    "finished": "2026-11-03T14:51:10.677Z",
+    "status": "passed",
+    "detail": {
+      "id": "cf44f934-aab8-4264-b645-918caf4be346",
+      "versionId": "1.21.1-forge-52.1.21",
+      "loader": {
+        "kind": "forge",
+        "version": "52.1.21"
+      }
+    }
+  },
+  {
+    "name": "neoforge",
+    "started": "2026-11-03T14:51:10.680Z",
+    "finished": "2026-11-03T14:51:52.012Z",
+    "status": "passed",
+    "detail": {
+      "id": "29232ddd-ccbb-4261-99c7-627b97ea3fb4",
+      "versionId": "neoforge-21.1.265",
+      "loader": {
+        "kind": "neoforge",
+        "version": "21.1.265"
+      }
+    }
+  },
+  {
+    "name": "pack",
+    "started": "2026-11-03T14:51:54.563Z",
+    "finished": "2026-11-03T14:54:52.805Z",
+    "status": "passed",
+    "detail": {
+      "source": "E:\\筑梦启动器\\validation\\live\\live-small.mrpack",
+      "exported": "E:\\筑梦启动器\\validation\\live\\live-roundtrip.mrpack",
+      "files": 2,
+      "loader": {
+        "kind": "fabric",
+        "version": "0.20.1"
+      },
+      "imported": "55aa043f-8b17-4db7-a091-7792581d8dce",
+      "roundtrip": "554935d2-667a-413f-80ef-2b6ab96cfce0"
+    }
+  },
+  {
+    "name": "mods",
+    "started": "2026-11-03T14:58:44.443Z",
+    "finished": "2026-11-03T14:58:48.042Z",
+    "status": "passed",
+    "detail": {
+      "search": [
+        "fabric-api",
+        "fabric-permissions-api",
+        "metadatawildcard4fabric-permissions-api",
+        "fabricplaceholderapi-parser",
+        "indium"
+      ],
+      "versions": [
+        "Mys3P7lK",
+        "SMxNOGZ6",
+        "6lgOkclV"
+      ],
+      "requiredDependencies": [
+        {
+          "version_id": null,
+          "project_id": "eXts2L7r",
+          "file_name": null,
+          "dependency_type": "required"
+        },
+        {
+          "version_id": null,
+          "project_id": "P7dR8mSH",
+          "file_name": null,
+          "dependency_type": "required"
+        }
+      ],
+      "installed": [
+        {
+          "fileName": "fabric-api-0.116.17+1.21.1.jar",
+          "enabled": true,
+          "sha1": "810b2b0195371a012906241d8b85a32a1d6de53c",
+          "projectId": "P7dR8mSH",
+          "versionId": "Mys3P7lK"
+        },
+        {
+          "fileName": "modmenu-11.0.5.jar",
+          "enabled": true,
+          "sha1": "2321d890a25b5985eba576d7cd8fe9a9c136e33d",
+          "projectId": "mOgUt4GM",
+          "versionId": "6lgOkclV"
+        },
+        {
+          "fileName": "placeholder-api-2.4.2+1.21.jar",
+          "enabled": true,
+          "sha1": "aa1b9a49f9f190dfe4825c502b150817dd2998c3",
+          "projectId": "eXts2L7r",
+          "versionId": "U5bhVym2"
+        },
+        {
+          "fileName": "sodium-fabric-0.8.13+mc1.21.1.jar",
+          "enabled": true,
+          "sha1": "003c114c85ca88ef3362e018deb6aca0c682d6a1",
+          "projectId": "AANobbMI",
+          "versionId": "SMxNOGZ6"
+        }
+      ]
+    }
+  },
+  {
+    "name": "launch",
+    "started": "2026-11-03T14:58:48.043Z",
+    "finished": "2026-11-03T14:58:56.510Z",
+    "status": "passed",
+    "detail": {
+      "pid": 40384,
+      "initialized": true,
+      "logLines": 110,
+      "stoppedKnownTestPid": true
+    }
+  }
+]

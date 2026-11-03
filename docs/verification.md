@@ -1,0 +1,83 @@
+# 2026-11-03 Windows 发行验收
+
+环境：Windows 11（10.0.26100）、x64，Node 25.6.0、Java 21.0.10、Electron 45.2.1。工作区 `E:\筑梦启动器`。所有联网游戏/账号测试使用 `validation/` 内隔离目录，未使用用户实际游戏、微软账户或 CurseForge key。源码来源说明：新架构，未复制 PCL 代码；复用用户许可美术与 MIT XMCL，详见 [来源清单](source-inventory.md)。
+
+## 自动化 fixture 与桌面功能
+
+`npm run verify`（输出 `E:\筑梦启动器\validation-verify.log`）：
+
+- TypeScript 类型检查：通过。
+- Vitest：10 files / **92 tests passed**。
+- 生产 TypeScript + Vite 构建：通过。
+- Playwright：**7 tests passed (24.5s)**，实际启动 Electron、真实 IPC 与服务/磁盘操作。需要稳定上游响应的安装/账户状态测试使用 HTTP fixtures；不能把这些测试当成真实上游或真实微软登录。
+
+`electron scripts/smoke-shell.cjs`：`DESKTOP_SMOKE_PASS {"bridge":true,"nodeIsolated":true,"persistence":true,"validation":true}`。两个有意触发的 IPC 拒绝仍被断言，只过滤 Electron 对这两个预期错误的重复控制台栈。Electron 45.2.1 会输出 safeStorage 同步可用性 API 的弃用提示；当前加密可用且实测成功，未来 Electron 升级应迁移该 API。
+
+`npm audit --omit=dev`：**found 0 vulnerabilities**。未声称开发工具依赖没有审计问题。
+
+## 实际联网验证
+
+首次执行 `node scripts/smoke-network.ts`（先已有生产构建）；可复现命令为 `npm run smoke:network`。后续用 `SMOKE_STAGES` 只补测 mods、launch。阶段逐次生成带时间戳的 `validation/live/results-*.json`，单次 `latest-results.json` 会随重跑更新；**跨重跑完整结果以 `validation/live/cumulative-results.json` 为准**。本次已将九阶段累积结果固化到 [live-verification-results.json](live-verification-results.json)，方便审阅。原始完整运行日志为 `validation-network.log`，依赖补测为 `validation-mod-dependencies-final.log`。
+
+| 阶段 | 实际结果 |
+| --- | --- |
+| Mojang metadata | 921 个版本，真实 HTTPS 官方清单；检测到 Java 21.0.10 x64 |
+| 原版 | Minecraft 1.21.1 安装通过；客户端、日志配置、库、资源索引与资源哈希校验后登记 |
+| Fabric | 0.20.1，实际下载、解析、补齐依赖，通过 |
+| Quilt | 0.20.0-beta.9，实际下载、解析、补齐依赖，通过（此上游版本未标 stable） |
+| Forge | 52.1.21，真实上游 installer JAR、前置安全检查、XMCL 处理器与依赖，通过 |
+| NeoForge | 21.1.265，真实上游 installer JAR、前置安全检查、XMCL 处理器与依赖，通过 |
+| Modrinth | 真实 `1.21.1` + `fabric` 搜索；Fabric API、Sodium、Mod Menu 安装；Mod Menu 必需项目依赖自动解析出 Placeholder API，并复用已匹配的 Fabric API，通过 |
+| `.mrpack` | 用实际 API/Sodium 文件 URL、大小和哈希建立小包；完整原版 + Fabric 安装管线导入，导出后再次完整导入；两个 JAR SHA1 与 config/validation.txt 均匹配，通过 |
+| Java 游戏启动 | 原版真实 Java PID 40384 达到 LWJGL、OpenAL、sound engine、texture atlas 初始化；已停止且 `process.kill(pid,0)` 确认 PID 不再存活，通过 |
+
+真实模组版本：Fabric API `Mys3P7lK`（0.116.17+1.21.1），Sodium `SMxNOGZ6`（0.8.13+mc1.21.1），Mod Menu `6lgOkclV`（11.0.5），依赖 Placeholder API `U5bhVym2`（2.4.2+1.21）。成功文件及 SHA1 均记录在累积 JSON。
+
+实际整合包：`validation/live/live-small.mrpack`、`validation/live/live-roundtrip.mrpack`。独立原版/加载器资源与两个包实例均位于 `validation/live/installations/`。原版资源约 0.8 GB，独立实例会复制/下载各自资源，需预留数 GB。
+
+游戏验证为自动化实际初始化，**不是人工游玩、进入存档或正版联网验证**。使用临时本地身份，Minecraft 对在线 profile/attributes 的 HTTP 401 是预期限制；音频与渲染初始化仍成功。记录 `validation/live/game-launch.json` 包含脱敏日志、`initialized:true`、`stillRunning:false`。测试未使用 `taskkill /IM` 等全局终止操作，只终止此次 LaunchService 返回的 PID。
+
+首次完整联网结果为 9/9 通过，未因上游安装失败修改服务。补测发现脚本调用完成后仍可能保留第三方后台句柄，CLI 现在在所有任务和记录写入完成、自己的游戏 PID 已确认退出后显式结束；新增独占锁避免同目录并发启动。一次补测与原运行重叠曾导致测试自己的 latest.log 被占用；最终串行补测不再存在此占用。锁正常退出自动移除；若测试被强制终止，确认没有该 smoke 运行后再删除 `validation/live/.smoke.lock`。
+
+## 发行物与包检查
+
+`npm run dist` 首次发现 electron-builder 不支持 `${target}` 通用 artifactName 宏；定位为配置错误后改成 portable/nsis 各自模板。随后 `npx electron-builder --win` 成功，日志 `validation-dist-retry.log`。不运行 NSIS 安装、不写系统安装注册表、不推送或发布。
+
+| 发行文件（release/） | 字节 | SHA256 |
+| --- | --- | --- |
+| 筑梦启动器-0.1.0-x64-portable.exe | 130625070 | 5b732e5c94aecdfa7eb87e178182306f20f1eb57551a98b08caa1814891874ff |
+| 筑梦启动器-0.1.0-x64-nsis.exe | 142186952 | f4205e68249d4ed4f34bcace57a43bc53d7e0139676e673fdeec6c01866421fd |
+
+另有 `release/SHA256SUMS`、NSIS blockmap 与 `release/win-unpacked/筑梦启动器.exe`。未配置签名证书，electron-builder 明确跳过签名；不能声称 Windows 发布者已认证。
+
+`npm run verify:package` 通过，最终日志 `validation-package-final.log`，机器记录 `validation/package/package-report.json`：
+
+- asar 754 项；package.name 为 zhumeng-launcher，author 为杯艺宣。
+- 32 项解析运行时许可清单（含类型依赖与嵌套版本）；实际运行依赖均存在并匹配版本。
+- 所有复制美术逐字节匹配，主页/开场等资源在包内；预加载和生产 JS/CSS/HTML 均在包内。
+- 自有编译资源无来源绝对路径或已知令牌形态；包中无 tests、scripts、validation、旧项目、账号库、settings/instances 或 .env。扫描范围与规则写在脚本中，不能保证识别任意未知秘密；本次构建本就未引入真实凭据。
+- Electron 运行文件、完整 LICENSE.electron.txt、约 5.7 MB LICENSES.chromium.html，以及 resources/notices 的完整正文/来源/补充许可证均存在。
+- 两个有效 MZ Windows 发行文件并生成 SHA256SUMS。Windows EXE ProductName/FileDescription 为筑梦启动器，CompanyName 为杯艺宣。
+
+用 electron-builder 缓存自带 7za 对 NSIS 执行 `l` 与 `t`，嵌入 payload 为 78 files / 4 folders / 402241778 bytes，`Everything is Ok`；出现 `There are data after the end of archive` 单条警告，原因是对可执行安装器内嵌 7z 的检查，文件尾仍有 NSIS 安装器内容。未通过运行安装器来验证卸载/系统注册。
+
+## 实际发行版桌面与截图
+
+`node scripts/smoke-package.cjs`，输出 `validation-package-desktop-final.log`：
+
+`BUILT_DESKTOP_PASS: DPAPI, encrypted local identity restart, 9 screenshots, runtime licenses`
+
+`PORTABLE_BOOTSTRAP_PASS 筑梦启动器-0.1.0-x64-portable.exe`
+
+实际 `release/win-unpacked/筑梦启动器.exe` 使用隔离数据，读取七个真实成功安装的实例。真实 safeStorage 的 Windows DPAPI 可用，随机测试字符串加密/解密相等，密文不包含明文；创建新的本地身份 PackageTest，账号库不含该明文，关闭后重启身份仍可读取。没有真实微软 refresh/access token。
+
+重启时同时传 `--disable-gpu`，主页与启动按钮可见，截图 `home-gpu-disabled.png`；证明软件路径下界面可用，未做 GPU 性能基准。portable EXE 通过真正自解压/启动自身 Electron（CDP 连接实际渲染窗口），主页、受限桥和 Node 隔离检查通过；关闭其窗口与自己的 bootstrap PID，未安装 NSIS。
+
+截图均在 `E:\筑梦启动器\validation\package\`：home-installed.png、library.png、download.png、mods.png、packs.png、personalize.png、settings.png、about.png、licenses.png、home-gpu-disabled.png、portable-home.png。主页选择实际 Live Vanilla 1.21.1；已检查主页、真实实例库、开发者仅杯艺宣的关于页，以及禁用 GPU 主页。其他页面截图可复现审阅。Task 7 的 1280/960 深浅主题、开场截图保留于 validation/task7。
+
+## 尚未验证的外部条件
+
+- 真实 Microsoft OAuth / Xbox / XSTS / Minecraft 所有权与令牌刷新：需获准客户端 ID 和用户交互授权；没有使用真实凭据，fixture 状态机与本地 Windows DPAPI 不等同此项。
+- 真实认证 CurseForge API：没有 key；缺失文件、手动映射/哈希、受限 ZIP 与回滚由 fixture/实际本地 ZIP 测试覆盖。
+- 四种加载器均真实安装，游戏运行初始化只测原版；不声称所有 Mod/加载器组合可实际游玩。
+- NSIS 仅构建和静态 payload 校验，未在系统安装/卸载；代码签名未配置。下载源与版本随时间改变，本文记录的是本机本次实际结果。

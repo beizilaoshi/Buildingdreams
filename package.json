@@ -11,7 +11,9 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "dist": "npm run build && electron-builder --win",
-    "verify": "npm run typecheck && npm test && npm run build",
+    "verify": "npm run typecheck && npm test && npm run build && playwright test tests/ui.spec.ts",
+    "smoke:network": "npm run build && node scripts/smoke-network.ts",
+    "verify:package": "node scripts/verify-package.mjs",
     "smoke:shell": "npm run build && electron scripts/smoke-shell.cjs",
     "test:ui": "npm run build && playwright test tests/ui.spec.ts"
   },
