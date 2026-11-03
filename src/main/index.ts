@@ -1,0 +1,49 @@
+import { app, BrowserWindow, ipcMain, session, shell, dialog } from 'electron';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { SettingsStore } from './services/settings';
+import { assertTrustedSender, CommandRouter, noPayload } from './ipc';
+import { validateSettingsPatch } from '../shared/settings';
+
+const applicationFile = join(__dirname, '../renderer/index.html');
+const applicationUrl = pathToFileURL(applicationFile).href;
+let window: BrowserWindow | null = null;
+
+async function createWindow(): Promise<void> {
+  const store = new SettingsStore(join(app.getPath('userData'), 'settings.json'));
+  await store.read();
+  const router = new CommandRouter();
+  router.register('settings.read', noPayload, () => store.read());
+  router.register('settings.patch', value => validateSettingsPatch(value), patch => store.patch(patch));
+  router.register('settings.reset', noPayload, () => store.reset());
+  router.register('app.openDeveloper', noPayload, () => shell.openExternal('https://github.com/beizilaoshi'));
+  window = new BrowserWindow({
+    width: 1280, height: 820, minWidth: 960, minHeight: 640, title: '筑梦启动器', show: false,
+    webPreferences: { preload: join(__dirname, 'preload.js'), nodeIntegration: false, contextIsolation: true, sandbox: true, webSecurity: true, webviewTag: false },
+  });
+  const contents = window.webContents;
+  ipcMain.removeHandler('launcher:invoke');
+  ipcMain.handle('launcher:invoke', (event, command: unknown, payload: unknown) => {
+    assertTrustedSender(event, contents.id, applicationUrl);
+    return router.invoke(command, payload);
+  });
+  contents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  contents.on('will-navigate', (event, url) => { if (url !== applicationUrl) event.preventDefault(); });
+  contents.on('will-attach-webview', event => event.preventDefault());
+  window.once('ready-to-show', () => window?.show());
+  window.on('closed', () => { window = null; });
+  await window.loadFile(applicationFile);
+}
+
+if (!app.requestSingleInstanceLock()) app.quit();
+else {
+  app.on('second-instance', () => { window?.restore(); window?.focus(); });
+  app.whenReady().then(async () => {
+    session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
+    session.defaultSession.setPermissionCheckHandler(() => false);
+    await createWindow();
+    app.on('activate', () => { if (!window) void createWindow().catch(showFailure); });
+  }).catch(showFailure);
+  app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
+}
+function showFailure(error: unknown): void { dialog.showErrorBox('筑梦启动器启动失败', error instanceof Error ? error.message : String(error)); app.quit(); }

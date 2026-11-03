@@ -1,0 +1,24 @@
+export interface Settings {
+  theme: 'light' | 'dark' | 'system'; wallpaper: string; wallpaperFit: 'cover' | 'contain' | 'stretch';
+  wallpaperBrightness: number; wallpaperBlur: number; glassOpacity: number; glassBlur: number; glassRefraction: number;
+  accentColor: string; cornerRadius: number; density: 'compact' | 'comfortable'; navigationLabels: boolean;
+  libraryView: 'cards' | 'list'; openingTheme: 'dream' | 'aurora' | 'minimal'; openingSpeed: number; openingEnabled: boolean;
+  particles: boolean; parallax: boolean; animationSpeed: number; reducedMotion: boolean;
+  javaPath: string; memoryMb: number; javaArgs: string[]; gameDirectory: string; microsoftClientId: string;
+}
+export type LoaderKind = 'fabric' | 'quilt' | 'forge' | 'neoforge';
+export interface Instance { id: string; name: string; gameDir: string; minecraft: string; loader?: { kind: LoaderKind; version: string }; memoryMb: number; javaArgs: string[]; javaPath?: string; }
+export interface AccountSummary { id: string; name: string; kind: 'local' | 'microsoft'; status: 'ready' | 'expired' | 'unlicensed'; uuid: string; }
+export interface TaskSnapshot { id: string; label: string; status: 'queued' | 'running' | 'completed' | 'failed' | 'cancelled'; progress: number; bytesPerSecond: number; error?: string; }
+/** Extend this map and register a runtime validator when adding a capability. */
+export interface CommandMap {
+  'settings.read': { payload: undefined; result: Settings };
+  'settings.patch': { payload: Partial<Settings>; result: Settings };
+  'settings.reset': { payload: undefined; result: Settings };
+  'app.openDeveloper': { payload: undefined; result: void };
+}
+export interface LauncherBridge {
+  invoke<K extends keyof CommandMap>(command: K, payload: CommandMap[K]['payload']): Promise<CommandMap[K]['result']>;
+  onTask(callback: (task: TaskSnapshot) => void): () => void;
+}
+declare global { interface Window { launcher: LauncherBridge; } }

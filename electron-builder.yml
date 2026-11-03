@@ -1,0 +1,15 @@
+appId: cn.beizilaoshi.zhumeng
+productName: 筑梦启动器
+directories:
+  output: release
+files:
+  - dist/**/*
+  - package.json
+asar: true
+win:
+  target:
+    - portable
+    - nsis
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true

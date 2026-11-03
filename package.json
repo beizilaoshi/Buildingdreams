@@ -1,0 +1,25 @@
+{
+  "name": "zhumeng-launcher",
+  "version": "0.1.0",
+  "private": true,
+  "description": "筑梦启动器",
+  "author": "杯艺宣",
+  "main": "dist/main/index.js",
+  "scripts": {
+    "dev": "npm run build && electron .",
+    "build": "tsc -p tsconfig.main.json && vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "dist": "npm run build && electron-builder --win",
+    "verify": "npm run typecheck && npm test && npm run build",
+    "smoke:shell": "npm run build && electron scripts/smoke-shell.cjs"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "electron": "45.2.1",
+    "electron-builder": "26.18.0",
+    "typescript": "^5.9.3",
+    "vite": "^7.2.0",
+    "vitest": "^4.0.0"
+  }
+}
