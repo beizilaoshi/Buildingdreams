@@ -163,3 +163,32 @@ it("validates game IPC payloads at runtime", async () => {
   ] as const)
     await expect(router.invoke(command, payload)).rejects.toThrow();
 });
+
+it("auto-selects 64-bit Java after a 32-bit candidate when heap requires it", async () => {
+  const { instances, instance } = await setup();
+  await instances.patch(instance.id, {
+    memoryMb: 2048,
+    javaArgs: [],
+    javaPath: undefined,
+  });
+  const java = {
+    detect: async () => [
+      { path: "java-x86", major: 17, version: "17", arch: "x86" },
+      { path: process.execPath, major: 17, version: "17", arch: "amd64" },
+    ],
+  } as unknown as JavaService;
+  let selected = "";
+  const runner = async (options: LaunchOption) => {
+    selected = options.javaPath;
+    return spawn(process.execPath, ["-e", "process.exit(0)"], { shell: false });
+  };
+  const service = new LaunchService(
+    instances,
+    java,
+    async () => ({ name: "N", uuid: "uuid", accessToken: "secret" }),
+    runner,
+    () => 8 * 1024 * 1048576,
+  );
+  await expect(service.launch(instance.id, "a")).resolves.toHaveProperty("pid");
+  expect(selected).toBe(process.execPath);
+});

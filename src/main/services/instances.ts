@@ -6,16 +6,21 @@ import type { Instance } from "../../shared/types";
 export class InstanceService {
   private items: Instance[] = [];
   private saving: Promise<void> = Promise.resolve();
+  private loading?: Promise<void>;
   constructor(private file?: string) {}
   async list(): Promise<Instance[]> {
-    if (this.file && !this.items.length) {
-      try {
-        this.items = JSON.parse(await readFile(this.file, "utf8"));
-      } catch (e) {
-        if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
-      }
-    }
+    // All concurrent readers/mutations must await the same initial snapshot.
+    this.loading ??= this.load();
+    await this.loading;
     return structuredClone(this.items);
+  }
+  private async load(): Promise<void> {
+    if (!this.file) return;
+    try {
+      this.items = JSON.parse(await readFile(this.file, "utf8"));
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    }
   }
   private save(): Promise<void> {
     const operation = this.saving.then(async () => {
@@ -61,6 +66,7 @@ export class InstanceService {
         item.minecraft = version.minecraftVersion;
         item.status = "ready";
         delete item.error;
+        delete item.loader;
         const library = version.libraries.find((l) =>
           /fabric-loader|quilt-loader|neoforge|minecraftforge/.test(l.name),
         );

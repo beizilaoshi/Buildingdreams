@@ -50,7 +50,8 @@ export class LaunchService {
       ? await this.java.inspect(item.javaPath)
       : (await this.java.detect()).find(
           (runtime) =>
-            runtime.major >= (version.javaVersion?.majorVersion ?? 8),
+            runtime.major >= (version.javaVersion?.majorVersion ?? 8) &&
+            (!/^(x86|i[3-6]86)$/.test(runtime.arch) || item.memoryMb <= 1400),
         );
     if (!java)
       throw new Error("No compatible Java found. Select a Java executable.");

@@ -1,5 +1,6 @@
-import { describe, it, expect } from "vitest";
-import { mkdtemp, mkdir, writeFile } from "node:fs/promises";
+import { Version } from "@xmcl/core";
+import { describe, it, expect, vi } from "vitest";
+import { mkdtemp, mkdir, writeFile, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fixture } from "./minecraft-fixture";
@@ -52,4 +53,102 @@ it("persists per-instance settings and isolates game directories", async () => {
   expect(loaded.javaArgs).toEqual(["-Dhello=中文 空格"]);
   expect(loaded.gameDir).toBe(join(root, "instances", "base"));
   expect(loaded.resourceDir).toBe(root);
+});
+
+it("removes the loader label when metadata becomes vanilla", async () => {
+  const root = await fixture();
+  const file = join(root, "versions", "base", "base.json");
+  const metadata = JSON.parse(await readFile(file, "utf8"));
+  metadata.libraries = [{ name: "net.fabricmc:fabric-loader:0.16.0" }];
+  await writeFile(file, JSON.stringify(metadata));
+  const service = new InstanceService();
+  expect((await service.importDirectory(root))[0].loader?.kind).toBe("fabric");
+  metadata.libraries = [];
+  await writeFile(file, JSON.stringify(metadata));
+  expect((await service.importDirectory(root))[0].loader).toBeUndefined();
+});
+it("shares one initial registry load across concurrent imports", async () => {
+  const first = await fixture(),
+    second = await fixture(),
+    registry = join(first, "registry.json");
+  await writeFile(registry, "[]");
+  const actualRead =
+    await vi.importActual<typeof import("node:fs/promises")>(
+      "node:fs/promises",
+    );
+  let startLoad!: () => void,
+    releaseFirst!: () => void,
+    releaseSecond!: () => void,
+    parsed!: () => void,
+    resumeParse!: () => void;
+  const loaded = new Promise<void>((resolve) => {
+    startLoad = resolve;
+  });
+  const firstRead = new Promise<void>((resolve) => {
+    releaseFirst = resolve;
+  });
+  const secondRead = new Promise<void>((resolve) => {
+    releaseSecond = resolve;
+  });
+  const parsing = new Promise<void>((resolve) => {
+    parsed = resolve;
+  });
+  const parseGate = new Promise<void>((resolve) => {
+    resumeParse = resolve;
+  });
+  let reads = 0;
+  vi.mocked(readFile).mockImplementation((async (
+    path: unknown,
+    ...options: unknown[]
+  ) => {
+    if (path === registry) {
+      reads++;
+      startLoad();
+      await (reads === 1 ? firstRead : secondRead);
+      return "[]";
+    }
+    return (actualRead.readFile as Function)(path, ...options);
+  }) as typeof readFile);
+  const originalParse = Version.parse;
+  let parses = 0;
+  const parseSpy = vi
+    .spyOn(Version, "parse")
+    .mockImplementation(async (...args) => {
+      if (++parses === 1) {
+        parsed();
+        await parseGate;
+      }
+      return originalParse(...args);
+    });
+  try {
+    const service = new InstanceService(registry);
+    const imports = Promise.all([
+      service.importDirectory(first),
+      service.importDirectory(second),
+    ]);
+    await loaded;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    releaseFirst();
+    await parsing;
+    releaseSecond();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    resumeParse();
+    await imports;
+    expect(await service.list()).toHaveLength(2);
+    expect(
+      JSON.parse(await actualRead.readFile(registry, "utf8")),
+    ).toHaveLength(2);
+    expect(reads).toBe(1);
+  } finally {
+    releaseFirst();
+    releaseSecond();
+    resumeParse();
+    parseSpy.mockRestore();
+    vi.mocked(readFile).mockImplementation(actualRead.readFile);
+  }
+});
+
+vi.mock("node:fs/promises", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("node:fs/promises")>();
+  return { ...actual, readFile: vi.fn(actual.readFile) };
 });
