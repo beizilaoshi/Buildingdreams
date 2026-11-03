@@ -20,6 +20,13 @@ type Sources = Record<
   { projectId: string; versionId: string; sha1: string }
 >;
 const manifest = ".zhumeng-mods.json";
+// Use a conservative Windows case key even when tests run on a case-sensitive host.
+function fileKey(name: string): string {
+  return name.toUpperCase();
+}
+function isDisabled(name: string): boolean {
+  return /\.disabled$/i.test(name);
+}
 export function modFile(value: string): string {
   if (
     value !== basename(value) ||
@@ -88,7 +95,7 @@ export class ModService {
       const source = sources[fileName];
       result.push({
         fileName,
-        enabled: !fileName.endsWith(".disabled"),
+        enabled: !isDisabled(fileName),
         sha1,
         ...(source?.sha1 === sha1 ? source : {}),
       });
@@ -225,6 +232,11 @@ export class ModService {
             );
         }
         const combined = [...selected.values(), ...installedVersions];
+        const disabledProjects = new Set(
+          Object.entries(sources)
+            .filter(([name]) => isDisabled(name))
+            .map(([, source]) => source.projectId),
+        );
         for (const version of combined) {
           for (const dep of version.dependencies.filter(
             (d) => d.dependency_type === "incompatible",
@@ -241,6 +253,19 @@ export class ModService {
           for (const dep of version.dependencies.filter(
             (d) => d.dependency_type === "required",
           )) {
+            const dependencyVersion = combined.find((v) =>
+              dep.version_id
+                ? v.id === dep.version_id
+                : v.project_id === dep.project_id,
+            );
+            if (
+              !disabledProjects.has(version.project_id) &&
+              dependencyVersion &&
+              disabledProjects.has(dependencyVersion.project_id)
+            )
+              throw new Error(
+                `必需依赖已禁用: ${version.id} 需要 ${dependencyVersion.id}，请先启用依赖`,
+              );
             if (
               !combined.some(
                 (v) =>
@@ -286,19 +311,20 @@ export class ModService {
           const owned = Object.entries(sources).filter(
             ([, s]) => s.projectId === version.project_id,
           );
-          const disabled = owned.some(([n]) => n.endsWith(".disabled"));
-          const destination = name + (disabled ? ".disabled" : "");
+          const disabled = owned.some(([n]) => isDisabled(n));
+          let destination = name + (disabled ? ".disabled" : "");
           for (const [old, source] of owned) {
             const bytes = await readFile(await safeDestination(dir, old));
             if (createHash("sha1").update(bytes).digest("hex") !== source.sha1)
               throw new Error(`已有 Mod 被修改: ${old}`);
           }
           const names = await readdir(dir);
-          if (
-            names.includes(destination) &&
-            !owned.some(([n]) => n === destination)
-          )
+          const alias = names.find((n) => fileKey(n) === fileKey(destination));
+          if (alias && !owned.some(([n]) => fileKey(n) === fileKey(alias)))
             throw new Error(`文件名冲突: ${destination}`);
+          // Retain the physical filename spelling for a same-project case-only update.
+          // Removing the old spelling afterward would remove the new file on Windows.
+          if (alias) destination = alias;
           await this.network.download(
             dir,
             {
@@ -310,7 +336,7 @@ export class ModService {
             context,
           );
           for (const [old, source] of owned) {
-            if (old !== destination) {
+            if (fileKey(old) !== fileKey(destination)) {
               const bytes = await readFile(await safeDestination(dir, old));
               if (
                 createHash("sha1").update(bytes).digest("hex") !== source.sha1
@@ -318,7 +344,7 @@ export class ModService {
                 throw new Error(`已有 Mod 被修改: ${old}`);
               await rm(join(dir, old));
               delete sources[old];
-            }
+            } else if (old !== destination) delete sources[old];
           }
           sources[destination] = {
             projectId: version.project_id,
@@ -370,7 +396,12 @@ export class ModService {
       throw new Error("请选择普通 JAR 文件");
     return this.locked(id, () =>
       this.transaction(id, async (dir) => {
-        if ((await readdir(dir)).includes(name)) throw new Error("Mod 已存在");
+        if (
+          (await readdir(dir)).some(
+            (existing) => fileKey(existing) === fileKey(name),
+          )
+        )
+          throw new Error("Mod 已存在");
         await copyFile(path, join(dir, name));
       }),
     );

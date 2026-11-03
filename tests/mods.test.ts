@@ -286,3 +286,85 @@ it("rejects incompatible pinned dependency versions", async () => {
   );
   expect(await f.mods.list("i")).toEqual([]);
 });
+it("rejects Windows case aliases before downloads and preserves managed bytes and provenance", async () => {
+  const f = await fixture();
+  f.version("Example");
+  await f.tasks.wait(f.mods.install("i", "Example"));
+  const path = join(f.root, "mods", "Example.jar"),
+    metadata = join(f.root, "mods", ".zhumeng-mods.json");
+  const original = await readFile(path),
+    sources = await readFile(metadata);
+  f.version("example");
+  const downloads = f.requests.filter((r) => r === "/jar").length;
+  await expect(f.tasks.wait(f.mods.install("i", "example"))).rejects.toThrow(
+    "文件名冲突",
+  );
+  expect(f.requests.filter((r) => r === "/jar")).toHaveLength(downloads);
+  expect(await readFile(path)).toEqual(original);
+  expect(await readFile(metadata)).toEqual(sources);
+});
+it("rejects case-only local imports without overwriting imported or managed files", async () => {
+  const f = await fixture();
+  f.version("Example");
+  await f.tasks.wait(f.mods.install("i", "Example"));
+  const original = await readFile(join(f.root, "mods", "Example.jar")),
+    sources = await readFile(join(f.root, "mods", ".zhumeng-mods.json"));
+  const incoming = join(f.root, "example.jar");
+  await writeFile(incoming, "different local bytes");
+  await expect(f.mods.importJar("i", incoming)).rejects.toThrow("已存在");
+  expect(await readFile(join(f.root, "mods", "Example.jar"))).toEqual(original);
+  expect(await readFile(join(f.root, "mods", ".zhumeng-mods.json"))).toEqual(
+    sources,
+  );
+});
+it("rejects an enabled root requiring a disabled dependency and preserves existing state", async () => {
+  const f = await fixture();
+  f.version("d");
+  await f.tasks.wait(f.mods.install("i", "d"));
+  await f.mods.toggle("i", "d.jar", false);
+  const sources = await readFile(join(f.root, "mods", ".zhumeng-mods.json"));
+  f.version("a", "a", [{ project_id: "d", dependency_type: "required" }]);
+  await expect(f.tasks.wait(f.mods.install("i", "a"))).rejects.toThrow(
+    "必需依赖已禁用",
+  );
+  expect((await f.mods.list("i")).map((m) => m.fileName)).toEqual([
+    "d.jar.disabled",
+  ]);
+  expect(await readFile(join(f.root, "mods", ".zhumeng-mods.json"))).toEqual(
+    sources,
+  );
+});
+it("retains physical spelling and provenance on a same-project case-only update", async () => {
+  const f = await fixture();
+  f.version("old", "project").files[0].filename = "Example.jar";
+  await f.tasks.wait(f.mods.install("i", "old"));
+  f.version("new", "project").files[0].filename = "example.jar";
+  await f.tasks.wait(f.mods.update("i", "new"));
+  expect(await f.mods.list("i")).toMatchObject([
+    { fileName: "Example.jar", versionId: "new", projectId: "project" },
+  ]);
+  expect(
+    (await readdir(join(f.root, "mods"))).filter((n) => /\.jar$/i.test(n)),
+  ).toEqual(["Example.jar"]);
+});
+it("protects an unmanaged imported case alias from downloads and subsequent imports", async () => {
+  const f = await fixture();
+  const initial = join(f.root, "Example.jar");
+  await writeFile(initial, "original imported bytes");
+  await f.mods.importJar("i", initial);
+  const sources = await readFile(join(f.root, "mods", ".zhumeng-mods.json"));
+  f.version("example");
+  await expect(f.tasks.wait(f.mods.install("i", "example"))).rejects.toThrow(
+    "文件名冲突",
+  );
+  expect(f.requests.filter((r) => r === "/jar")).toHaveLength(0);
+  const incoming = join(f.root, "example.jar");
+  await writeFile(incoming, "replacement");
+  await expect(f.mods.importJar("i", incoming)).rejects.toThrow("已存在");
+  expect((await readFile(join(f.root, "mods", "Example.jar"))).toString()).toBe(
+    "original imported bytes",
+  );
+  expect(await readFile(join(f.root, "mods", ".zhumeng-mods.json"))).toEqual(
+    sources,
+  );
+});
