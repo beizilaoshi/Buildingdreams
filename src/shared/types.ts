@@ -26,6 +26,10 @@ export interface Settings {
   microsoftClientId: string;
 }
 export type LoaderKind = "fabric" | "quilt" | "forge" | "neoforge";
+export interface LoaderVersion {
+  version: string;
+  stable: boolean;
+}
 export interface JavaRuntime {
   path: string;
   version: string;
@@ -72,6 +76,25 @@ export interface TaskSnapshot {
 }
 /** Extend this map and register a runtime validator when adding a capability. */
 export interface CommandMap {
+  "tasks.list": { payload: undefined; result: TaskSnapshot[] };
+  "tasks.cancel": { payload: string; result: void };
+  "tasks.retry": { payload: string; result: string };
+  "install.versions": {
+    payload: undefined;
+    result: { id: string; url: string; type?: string }[];
+  };
+  "install.vanilla": {
+    payload: { name: string; version: string };
+    result: string;
+  };
+  "loaders.versions": {
+    payload: { kind: LoaderKind; minecraft: string };
+    result: LoaderVersion[];
+  };
+  "loaders.install": {
+    payload: { instanceId: string; kind: LoaderKind; version: string };
+    result: string;
+  };
   "instances.list": { payload: undefined; result: Instance[] };
   "instances.import": { payload: string; result: Instance[] };
   "instances.patch": {

@@ -4,6 +4,16 @@ import { InstanceService } from "./services/instances";
 import { JavaService } from "./services/java";
 import { LaunchService, type AccountProvider } from "./services/launch";
 import type { Instance } from "../shared/types";
+import type { LoaderKind } from "../shared/types";
+import { dirname, join } from "node:path";
+import { TaskService } from "./services/tasks";
+import { NetworkService } from "./services/network";
+import {
+  InstallService,
+  instanceName,
+  versionSegment,
+} from "./services/install";
+import { LoaderService, XmclLoaderAdapter } from "./services/loaders";
 function text(value: unknown): string {
   if (
     typeof value !== "string" ||
@@ -35,6 +45,61 @@ export function registerGameCommands(
   const instances = new InstanceService(file),
     java = new JavaService(),
     launch = new LaunchService(instances, java, accounts);
+  const tasks = new TaskService(),
+    network = new NetworkService();
+  const install = new InstallService(
+    instances,
+    tasks,
+    network,
+    join(dirname(file), "installations"),
+  );
+  const loaders = new LoaderService(
+    install,
+    new XmclLoaderAdapter(network, java),
+  );
+  const kind = (value: unknown): LoaderKind => {
+    if (!["fabric", "quilt", "forge", "neoforge"].includes(String(value)))
+      throw new Error("无效加载器");
+    return value as LoaderKind;
+  };
+  router.register("tasks.list", noPayload, async () => tasks.list());
+  router.register("tasks.cancel", text, (id) => tasks.cancel(id));
+  router.register("tasks.retry", text, async (id) => tasks.retry(id));
+  router.register("install.versions", noPayload, () => install.versions());
+  router.register(
+    "install.vanilla",
+    (value) => {
+      const data = fields(value, ["name", "version"]);
+      return {
+        name: instanceName(text(data.name)),
+        version: versionSegment(text(data.version)),
+      };
+    },
+    async (data) => install.installVanilla(data.name, data.version),
+  );
+  router.register(
+    "loaders.versions",
+    (value) => {
+      const data = fields(value, ["kind", "minecraft"]);
+      return {
+        kind: kind(data.kind),
+        minecraft: versionSegment(text(data.minecraft)),
+      };
+    },
+    (data) => loaders.versions(data.kind, data.minecraft),
+  );
+  router.register(
+    "loaders.install",
+    (value) => {
+      const data = fields(value, ["instanceId", "kind", "version"]);
+      return {
+        instanceId: text(data.instanceId),
+        kind: kind(data.kind),
+        version: versionSegment(text(data.version)),
+      };
+    },
+    async (data) => loaders.install(data.instanceId, data.kind, data.version),
+  );
   router.register("instances.list", noPayload, () => instances.list());
   router.register("instances.import", text, (path) =>
     instances.importDirectory(path),
@@ -85,5 +150,5 @@ export function registerGameCommands(
     (data) => launch.launch(data.instanceId, data.accountId),
   );
   router.register("launch.logs", text, async (id) => launch.logs(id));
-  return { instances, java, launch };
+  return { instances, java, launch, tasks, network, install, loaders };
 }

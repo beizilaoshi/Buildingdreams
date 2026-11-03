@@ -7,6 +7,7 @@ export class InstanceService {
   private items: Instance[] = [];
   private saving: Promise<void> = Promise.resolve();
   private loading?: Promise<void>;
+  private registering: Promise<void> = Promise.resolve();
   constructor(private file?: string) {}
   async list(): Promise<Instance[]> {
     // All concurrent readers/mutations must await the same initial snapshot.
@@ -93,6 +94,43 @@ export class InstanceService {
     const item = (await this.list()).find((x) => x.id === id);
     if (!item) throw new Error("实例不存在");
     return item;
+  }
+  /** Atomically publish a fully installed instance, or compare-and-swap an existing one. */
+  async register(
+    item: Instance,
+    expected?: Instance,
+    signal?: AbortSignal,
+  ): Promise<Instance> {
+    const operation = this.registering.then(async () => {
+      await this.list();
+      signal?.throwIfAborted();
+      const index = this.items.findIndex((x) => x.id === item.id);
+      if (expected) {
+        if (
+          index < 0 ||
+          JSON.stringify(this.items[index]) !== JSON.stringify(expected)
+        )
+          throw new Error("实例已被修改，请重新安装加载器");
+      } else if (index >= 0 || this.items.some((x) => x.name === item.name)) {
+        throw new Error("实例已经存在");
+      }
+      const previous = index >= 0 ? this.items[index] : undefined;
+      if (index >= 0) this.items[index] = structuredClone(item);
+      else this.items.push(structuredClone(item));
+      try {
+        await this.save();
+      } catch (error) {
+        if (previous) this.items[index] = previous;
+        else this.items = this.items.filter((x) => x.id !== item.id);
+        throw error;
+      }
+      return structuredClone(item);
+    });
+    this.registering = operation.then(
+      () => {},
+      () => {},
+    );
+    return operation;
   }
   async resolve(id: string): Promise<ResolvedVersion> {
     const item = await this.get(id);
