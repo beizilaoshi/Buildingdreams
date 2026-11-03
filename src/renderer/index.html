@@ -1,2 +1,18 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; frame-src 'none'"><title>筑梦启动器</title></head><body><main><h1>筑梦启动器</h1><p id="status" role="status">正在读取配置…</p><button id="developer">杯艺宣 · GitHub</button></main><script type="module" src="./main.ts"></script></body></html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https: zhumeng-wallpaper:; connect-src 'none'; object-src 'none'; base-uri 'none'; frame-src 'none'"
+    />
+    <title>筑梦启动器</title>
+  </head>
+  <body>
+    <div id="wallpaper"></div>
+    <div id="app"></div>
+    <div id="toasts" role="status" aria-live="polite"></div>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

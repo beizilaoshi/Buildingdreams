@@ -21,6 +21,7 @@ export class LaunchService {
     private accounts: AccountProvider,
     private runner: typeof xmclLaunch = xmclLaunch,
     private memory = totalmem,
+    private defaultJava: () => Promise<string> = async () => "",
   ) {}
   logs(instanceId: string): LaunchEvent[] {
     return this.history
@@ -46,8 +47,9 @@ export class LaunchService {
     if (item.javaArgs.some((argument) => /^-Xm[sx]/i.test(argument)))
       throw new Error("Set memory through the instance memory setting.");
     const version = await this.instances.resolve(instanceId);
-    const java = item.javaPath
-      ? await this.java.inspect(item.javaPath)
+    const javaPath = item.javaPath || (await this.defaultJava());
+    const java = javaPath
+      ? await this.java.inspect(javaPath)
       : (await this.java.detect()).find(
           (runtime) =>
             runtime.major >= (version.javaVersion?.majorVersion ?? 8) &&

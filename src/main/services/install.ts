@@ -44,7 +44,7 @@ export class InstallService {
     readonly instances: InstanceService,
     readonly tasks: TaskService,
     readonly network: NetworkService,
-    readonly root: string,
+    public root: string,
     private sources: {
       manifestUrl?: string;
       assetUrl?: (hash: string) => string;
@@ -69,7 +69,11 @@ export class InstallService {
       };
     });
   }
-  installVanilla(name: string, version: string): string {
+  installVanilla(
+    name: string,
+    version: string,
+    prepare?: (item: Instance, context: TaskContext) => Promise<void>,
+  ): string {
     name = instanceName(name);
     versionSegment(version);
     return this.tasks.start(`安装 ${name} / ${version}`, async (context) => {
@@ -92,6 +96,7 @@ export class InstallService {
           javaArgs: [],
         };
         await mkdir(item.gameDir, { recursive: true });
+        if (prepare) await prepare(item, context);
         // No await between the final cancellation check and publication invocation.
         context.signal.throwIfAborted();
         return await this.instances.register(item, undefined, context.signal);

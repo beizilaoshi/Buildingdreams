@@ -192,3 +192,36 @@ it("auto-selects 64-bit Java after a 32-bit candidate when heap requires it", as
   await expect(service.launch(instance.id, "a")).resolves.toHaveProperty("pid");
   expect(selected).toBe(process.execPath);
 });
+it("uses global Java only when an instance has no explicit executable", async () => {
+  const { instances, instance, java } = await setup();
+  await instances.patch(instance.id, {
+    memoryMb: 1024,
+    javaArgs: [],
+    javaPath: undefined,
+  });
+  const inspect = vi
+    .spyOn(java, "inspect")
+    .mockResolvedValue({
+      path: "global-java",
+      major: 8,
+      version: "8",
+      arch: "amd64",
+    });
+  const service = new LaunchService(
+    instances,
+    java,
+    async () => ({ name: "Name", uuid: "uuid", accessToken: "secret" }),
+    vi.fn(),
+    undefined,
+    async () => "global-java",
+  );
+  await expect(service.launch(instance.id, "a")).rejects.toThrow("Java 17");
+  expect(inspect).toHaveBeenLastCalledWith("global-java");
+  await instances.patch(instance.id, {
+    memoryMb: 1024,
+    javaArgs: [],
+    javaPath: "instance-java",
+  });
+  await expect(service.launch(instance.id, "a")).rejects.toThrow("Java 17");
+  expect(inspect).toHaveBeenLastCalledWith("instance-java");
+});

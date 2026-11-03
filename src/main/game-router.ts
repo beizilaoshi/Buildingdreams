@@ -3,6 +3,7 @@ import { noPayload } from "./ipc";
 import { InstanceService } from "./services/instances";
 import { JavaService } from "./services/java";
 import { LaunchService, type AccountProvider } from "./services/launch";
+import type { Settings } from "../shared/types";
 import type { Instance } from "../shared/types";
 import type { LoaderKind } from "../shared/types";
 import { dirname, join } from "node:path";
@@ -41,10 +42,30 @@ export function registerGameCommands(
   accounts: AccountProvider = async () => {
     throw new Error("账号服务尚未连接");
   },
+  defaults?: () => Promise<Settings>,
 ) {
-  const instances = new InstanceService(file),
+  const instances = new InstanceService(
+      file,
+      defaults
+        ? async () => {
+            const s = await defaults();
+            return {
+              memoryMb: s.memoryMb,
+              javaArgs: s.javaArgs,
+              javaPath: s.javaPath || undefined,
+            };
+          }
+        : undefined,
+    ),
     java = new JavaService(),
-    launch = new LaunchService(instances, java, accounts);
+    launch = new LaunchService(
+      instances,
+      java,
+      accounts,
+      undefined,
+      undefined,
+      async () => (await defaults?.())?.javaPath ?? "",
+    );
   const tasks = new TaskService(),
     network = new NetworkService();
   const install = new InstallService(
@@ -69,13 +90,41 @@ export function registerGameCommands(
   router.register(
     "install.vanilla",
     (value) => {
-      const data = fields(value, ["name", "version"]);
+      const data = fields(value, ["name", "version", "loader"]);
       return {
         name: instanceName(text(data.name)),
         version: versionSegment(text(data.version)),
+        ...(data.loader === undefined
+          ? {}
+          : {
+              loader: (() => {
+                const l = fields(data.loader, ["kind", "version"]);
+                return {
+                  kind: kind(l.kind),
+                  version: versionSegment(text(l.version)),
+                };
+              })(),
+            }),
       };
     },
-    async (data) => install.installVanilla(data.name, data.version),
+    async (data) =>
+      install.installVanilla(
+        data.name,
+        data.version,
+        data.loader
+          ? async (item, context) => {
+              const loader = data.loader!;
+              item.versionId = await loaders.installInto(
+                item.resourceDir,
+                item,
+                loader.kind,
+                loader.version,
+                context,
+              );
+              item.loader = loader;
+            }
+          : undefined,
+      ),
   );
   router.register(
     "loaders.versions",

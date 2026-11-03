@@ -8,7 +8,12 @@ export class InstanceService {
   private saving: Promise<void> = Promise.resolve();
   private loading?: Promise<void>;
   private registering: Promise<void> = Promise.resolve();
-  constructor(private file?: string) {}
+  constructor(
+    private file?: string,
+    private defaults?: () => Promise<
+      Pick<Instance, "memoryMb" | "javaArgs" | "javaPath">
+    >,
+  ) {}
   async list(): Promise<Instance[]> {
     // All concurrent readers/mutations must await the same initial snapshot.
     this.loading ??= this.load();
@@ -114,6 +119,9 @@ export class InstanceService {
       } else if (index >= 0 || this.items.some((x) => x.name === item.name)) {
         throw new Error("实例已经存在");
       }
+      if (index < 0 && this.defaults)
+        item = { ...item, ...(await this.defaults()) };
+      signal?.throwIfAborted();
       const previous = index >= 0 ? this.items[index] : undefined;
       if (index >= 0) this.items[index] = structuredClone(item);
       else this.items.push(structuredClone(item));

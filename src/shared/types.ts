@@ -94,6 +94,15 @@ export interface TaskSnapshot {
 }
 /** Extend this map and register a runtime validator when adding a capability. */
 export interface CommandMap {
+  "window.action": { payload: "minimize" | "maximize" | "close"; result: void };
+  "dialog.choose": {
+    payload:
+      "wallpaper" | "java" | "game" | "mod" | "pack" | "supplied" | "export";
+    result: string | null;
+  };
+  "app.openInstance": { payload: string; result: void };
+  "app.openVerification": { payload: string; result: void };
+  "app.licenses": { payload: undefined; result: string };
   "accounts.list": { payload: undefined; result: AccountSummary[] };
   "accounts.addLocal": { payload: string; result: AccountSummary };
   "accounts.beginMicrosoftLogin": { payload: undefined; result: DeviceLogin };
@@ -160,7 +169,11 @@ export interface CommandMap {
     result: { id: string; url: string; type?: string }[];
   };
   "install.vanilla": {
-    payload: { name: string; version: string };
+    payload: {
+      name: string;
+      version: string;
+      loader?: { kind: LoaderKind; version: string };
+    };
     result: string;
   };
   "loaders.versions": {

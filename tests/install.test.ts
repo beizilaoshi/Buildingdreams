@@ -224,3 +224,20 @@ describe("installation and downloads", () => {
     );
   });
 });
+it("prepares a selected loader before publication and rolls back failed preparation", async () => {
+  const f = await fixture();
+  let seen = "";
+  const id = f.install.installVanilla(
+    "Loader world",
+    "1.fixture",
+    async (item) => {
+      seen = item.minecraft;
+      expect(await f.instances.list()).toEqual([]);
+      throw new Error("loader rejected");
+    },
+  );
+  await expect(f.tasks.wait(id)).rejects.toThrow("loader rejected");
+  expect(seen).toBe("1.fixture");
+  expect(await f.instances.list()).toEqual([]);
+  expect(await readdir(f.root)).toEqual([]);
+});

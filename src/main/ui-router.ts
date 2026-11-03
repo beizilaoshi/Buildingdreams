@@ -1,0 +1,136 @@
+import { app, BrowserWindow, dialog, shell, protocol, net } from "electron";
+import { copyFile, mkdir, stat, readFile } from "node:fs/promises";
+import { join, extname } from "node:path";
+import { randomUUID } from "node:crypto";
+import { pathToFileURL } from "node:url";
+import { noPayload, type CommandRouter } from "./ipc";
+import type { InstanceService } from "./services/instances";
+const purposes = [
+  "wallpaper",
+  "java",
+  "game",
+  "mod",
+  "pack",
+  "supplied",
+  "export",
+] as const;
+export function registerUiCommands(
+  router: CommandRouter,
+  instances: InstanceService,
+  getWindow: () => BrowserWindow | null,
+) {
+  router.register(
+    "window.action",
+    (value) => {
+      if (!["minimize", "maximize", "close"].includes(String(value)))
+        throw new Error("无效窗口操作");
+      return value as "minimize" | "maximize" | "close";
+    },
+    async (action) => {
+      const win = getWindow();
+      if (action === "close") win?.close();
+      else if (action === "minimize") win?.minimize();
+      else if (win?.isMaximized()) win.unmaximize();
+      else win?.maximize();
+    },
+  );
+  router.register(
+    "dialog.choose",
+    (value) => {
+      if (!purposes.includes(value as any)) throw new Error("无效文件选择");
+      return value as (typeof purposes)[number];
+    },
+    async (purpose) => {
+      if (purpose === "export") {
+        const result = await dialog.showSaveDialog(getWindow()!, {
+          title: "导出整合包",
+          defaultPath: "筑梦整合包.mrpack",
+          filters: [{ name: "Modrinth 整合包", extensions: ["mrpack"] }],
+        });
+        return result.canceled ? null : (result.filePath ?? null);
+      }
+      const filters =
+        purpose === "wallpaper"
+          ? [{ name: "壁纸", extensions: ["png", "jpg", "jpeg", "webp"] }]
+          : purpose === "java"
+            ? [{ name: "Java", extensions: ["exe"] }]
+            : purpose === "mod"
+              ? [{ name: "Mod", extensions: ["jar"] }]
+              : purpose === "pack"
+                ? [{ name: "整合包", extensions: ["mrpack", "zip"] }]
+                : [{ name: "文件", extensions: ["jar", "zip"] }];
+      const result = await dialog.showOpenDialog(getWindow()!, {
+        title: "选择文件",
+        properties: [purpose === "game" ? "openDirectory" : "openFile"],
+        filters,
+      });
+      if (result.canceled || !result.filePaths[0]) return null;
+      const file = result.filePaths[0];
+      if (purpose !== "wallpaper") return file;
+      const info = await stat(file);
+      if (
+        !info.isFile() ||
+        info.size > 30 * 1024 * 1024 ||
+        !/^\.(png|jpe?g|webp)$/i.test(extname(file))
+      )
+        throw new Error("请选择 30 MB 以内的图片");
+      const name = randomUUID() + extname(file).toLowerCase();
+      const root = join(app.getPath("userData"), "wallpapers");
+      await mkdir(root, { recursive: true });
+      await copyFile(file, join(root, name));
+      return "zhumeng-wallpaper://local/" + name;
+    },
+  );
+  router.register(
+    "app.openInstance",
+    (value) => {
+      if (typeof value !== "string" || value.length > 200)
+        throw new Error("无效实例");
+      return value;
+    },
+    async (id) => {
+      const instance = await instances.get(id);
+      const error = await shell.openPath(instance.gameDir);
+      if (error) throw new Error(error);
+    },
+  );
+  router.register(
+    "app.openVerification",
+    (value) => {
+      if (typeof value !== "string") throw new Error("无效网址");
+      const url = new URL(value);
+      if (
+        url.protocol !== "https:" ||
+        ![
+          "www.microsoft.com",
+          "microsoft.com",
+          "login.microsoftonline.com",
+        ].includes(url.hostname) ||
+        url.username ||
+        url.password
+      )
+        throw new Error("不允许的验证网址");
+      return url.href;
+    },
+    async (url) => {
+      await shell.openExternal(url);
+    },
+  );
+  router.register("app.licenses", noPayload, async () =>
+    readFile(join(__dirname, "../renderer/licenses.txt"), "utf8"),
+  );
+}
+export function installWallpaperProtocol() {
+  protocol.handle("zhumeng-wallpaper", (request) => {
+    const url = new URL(request.url);
+    const name = url.pathname.slice(1);
+    if (
+      url.hostname !== "local" ||
+      !/^[0-9a-f-]{36}\.(png|jpe?g|webp)$/i.test(name)
+    )
+      return new Response("", { status: 403 });
+    return net.fetch(
+      pathToFileURL(join(app.getPath("userData"), "wallpapers", name)).href,
+    );
+  });
+}

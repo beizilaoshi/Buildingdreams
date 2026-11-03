@@ -152,3 +152,37 @@ vi.mock("node:fs/promises", async (importOriginal) => {
   const actual = await importOriginal<typeof import("node:fs/promises")>();
   return { ...actual, readFile: vi.fn(actual.readFile) };
 });
+it("applies global defaults only to newly registered games and preserves replacement settings", async () => {
+  const root = await fixture();
+  const service = new (InstanceService as any)(undefined, async () => ({
+    memoryMb: 6144,
+    javaArgs: ["-Dglobal=yes"],
+    javaPath: "C:/Java/java.exe",
+  })) as InstanceService;
+  const item = {
+    id: "new",
+    name: "New world",
+    versionId: "base",
+    resourceDir: root,
+    gameDir: join(root, "game"),
+    minecraft: "base",
+    status: "ready" as const,
+    memoryMb: 2048,
+    javaArgs: [],
+  };
+  const created = await service.register(item);
+  expect(created.memoryMb).toBe(6144);
+  expect(created.javaArgs).toEqual(["-Dglobal=yes"]);
+  const custom = await service.patch("new", {
+    memoryMb: 1024,
+    javaArgs: ["-Dcustom=yes"],
+    javaPath: "C:/Other/java.exe",
+  });
+  const replaced = await service.register(
+    { ...custom, versionId: "loader" },
+    custom,
+  );
+  expect(replaced.memoryMb).toBe(1024);
+  expect(replaced.javaArgs).toEqual(["-Dcustom=yes"]);
+  expect(replaced.javaPath).toBe("C:/Other/java.exe");
+});

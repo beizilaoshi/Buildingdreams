@@ -1,3 +1,4 @@
+import { registerUiCommands, installWallpaperProtocol } from "./ui-router";
 import { AccountService } from "./services/accounts";
 import { registerAccountCommands } from "./account-router";
 import { registerPackCommands } from "./pack-router";
@@ -11,6 +12,7 @@ import {
   shell,
   dialog,
   safeStorage,
+  protocol,
 } from "electron";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -18,6 +20,14 @@ import { SettingsStore } from "./services/settings";
 import { assertTrustedSender, CommandRouter, noPayload } from "./ipc";
 import { validateSettingsPatch } from "../shared/settings";
 
+if (process.env.ZHUMENG_DATA_DIR)
+  app.setPath("userData", process.env.ZHUMENG_DATA_DIR);
+protocol.registerSchemesAsPrivileged([
+  {
+    scheme: "zhumeng-wallpaper",
+    privileges: { standard: true, secure: true, supportFetchAPI: true },
+  },
+]);
 const applicationFile = join(__dirname, "../renderer/index.html");
 const applicationUrl = pathToFileURL(applicationFile).href;
 let window: BrowserWindow | null = null;
@@ -38,16 +48,28 @@ async function createWindow(): Promise<void> {
     router,
     join(app.getPath("userData"), "instances.json"),
     (id) => accounts.getLaunchIdentity(id),
+    () => store.read(),
   );
+  game.install.root = (await store.read()).gameDirectory || game.install.root;
+  const defaultInstallRoot = join(app.getPath("userData"), "installations");
   const content = registerModCommands(router, game);
   registerPackCommands(router, game, content.modrinth);
+  registerUiCommands(router, game.instances, () => window);
   router.register("settings.read", noPayload, () => store.read());
   router.register(
     "settings.patch",
     (value) => validateSettingsPatch(value),
-    (patch) => store.patch(patch),
+    async (patch) => {
+      const settings = await store.patch(patch);
+      game.install.root = settings.gameDirectory || defaultInstallRoot;
+      return settings;
+    },
   );
-  router.register("settings.reset", noPayload, () => store.reset());
+  router.register("settings.reset", noPayload, async () => {
+    const settings = await store.reset();
+    game.install.root = defaultInstallRoot;
+    return settings;
+  });
   router.register("app.openDeveloper", noPayload, () =>
     shell.openExternal("https://github.com/beizilaoshi"),
   );
@@ -58,6 +80,8 @@ async function createWindow(): Promise<void> {
     minHeight: 640,
     title: "筑梦启动器",
     show: false,
+    frame: false,
+    backgroundColor: "#141b33",
     webPreferences: {
       preload: join(__dirname, "preload.js"),
       nodeIntegration: false,
@@ -105,6 +129,7 @@ else {
         (_contents, _permission, callback) => callback(false),
       );
       session.defaultSession.setPermissionCheckHandler(() => false);
+      installWallpaperProtocol();
       await createWindow();
       app.on("activate", () => {
         if (!window) void createWindow().catch(showFailure);

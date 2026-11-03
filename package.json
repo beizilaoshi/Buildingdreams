@@ -7,14 +7,16 @@
   "main": "dist/main/index.js",
   "scripts": {
     "dev": "npm run build && electron .",
-    "build": "tsc -p tsconfig.main.json && vite build",
+    "build": "node scripts/licenses.mjs && tsc -p tsconfig.main.json && vite build",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "dist": "npm run build && electron-builder --win",
     "verify": "npm run typecheck && npm test && npm run build",
-    "smoke:shell": "npm run build && electron scripts/smoke-shell.cjs"
+    "smoke:shell": "npm run build && electron scripts/smoke-shell.cjs",
+    "test:ui": "npm run build && playwright test tests/ui.spec.ts"
   },
   "devDependencies": {
+    "@playwright/test": "^1.64.1",
     "@types/node": "^24.0.0",
     "@types/yazl": "^3.3.1",
     "electron": "45.2.1",
