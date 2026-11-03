@@ -11,6 +11,9 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { createHash } from "node:crypto";
 import { spawn } from "node:child_process";
+import { createServer, type Server } from "node:http";
+import { createRequire } from "node:module";
+import type { Readable } from "node:stream";
 import { task, type Task } from "@xmcl/task";
 import * as xmcl from "@xmcl/installer";
 import {
@@ -28,11 +31,137 @@ import { registerGameCommands } from "../src/main/game-router";
 import type { LoaderKind } from "../src/shared/types";
 
 const roots: string[] = [];
+const servers: Server[] = [];
+async function zipBytes(files: Record<string, unknown>): Promise<Buffer> {
+  const { ZipFile } = createRequire(import.meta.url)("yazl") as {
+    ZipFile: new () => {
+      addBuffer(buffer: Buffer, path: string): void;
+      end(): void;
+      outputStream: Readable;
+    };
+  };
+  const zip = new ZipFile();
+  for (const [path, value] of Object.entries(files))
+    zip.addBuffer(Buffer.from(JSON.stringify(value)), path);
+  zip.end();
+  const chunks: Buffer[] = [];
+  for await (const chunk of zip.outputStream) chunks.push(chunk);
+  return Buffer.concat(chunks);
+}
 afterEach(async () => {
+  await Promise.all(
+    servers.splice(0).map(
+      (server) =>
+        new Promise<void>((resolve) => {
+          server.closeAllConnections();
+          server.close(() => resolve());
+        }),
+    ),
+  );
   await Promise.all(
     roots.splice(0).map((p) => rm(p, { recursive: true, force: true })),
   );
 });
+async function archiveFixture(
+  attack?: "batch" | "version" | "processor" | "archive",
+) {
+  const f = await fixture();
+  const { ZipFile } = createRequire(import.meta.url)("yazl") as {
+    ZipFile: new () => {
+      addBuffer(buffer: Buffer, path: string): void;
+      end(): void;
+      outputStream: Readable;
+    };
+  };
+  let base = "";
+  const payload = Buffer.from("library fixture");
+  const payloadSha = createHash("sha1").update(payload).digest("hex");
+  let archive: Buffer;
+  const server = createServer((req, res) => {
+    const body = req.url?.endsWith(".sha1")
+      ? Buffer.from(createHash("sha1").update(archive).digest("hex"))
+      : req.url?.includes("installer.jar")
+        ? archive
+        : payload;
+    res.setHeader("content-length", body.length);
+    res.end(body);
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  servers.push(server);
+  base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+  const library = {
+    name: "fixture:batch:1",
+    downloads: {
+      artifact: {
+        url: base + "/library",
+        path:
+          attack === "batch"
+            ? "../../escaped.jar"
+            : "fixture/batch/1/batch-1.jar",
+        sha1: payloadSha,
+        size: payload.length,
+      },
+    },
+  };
+  const profile = {
+    spec: 1,
+    profile: "NeoForge",
+    version: "neoforge-21.1.10",
+    minecraft: "1.21.1",
+    path: "net.neoforged:neoforge:21.1.10",
+    json: "/version.json",
+    libraries: [library],
+    processors:
+      attack === "processor"
+        ? [
+            {
+              jar: "fixture:processor:1",
+              classpath: [],
+              args: ["--output", "{ROOT}/../../processor-escape.jar"],
+            },
+          ]
+        : [],
+  };
+  const version = {
+    id: attack === "version" ? "../../escaped" : profile.version,
+    inheritsFrom: "1.21.1",
+    mainClass: "FixtureMain",
+    libraries: [],
+  };
+  const zip = new ZipFile();
+  zip.addBuffer(Buffer.from(JSON.stringify(profile)), "install_profile.json");
+  zip.addBuffer(Buffer.from(JSON.stringify(version)), "version.json");
+  zip.addBuffer(Buffer.from("safe"), "data/safe.txt");
+  zip.end();
+  const chunks: Buffer[] = [];
+  for await (const chunk of zip.outputStream) chunks.push(chunk);
+  archive = Buffer.concat(chunks);
+  if (attack === "archive")
+    archive = Buffer.from(
+      archive.toString("latin1").replaceAll("data/safe.txt", "../a/safe.txt"),
+      "latin1",
+    );
+  const network = new NetworkService({
+    allowHttpLocalhost: true,
+    fetch: (async (url: string | URL | Request, init?: RequestInit) => {
+      const value = String(url);
+      if (value.endsWith("maven-metadata.xml"))
+        return new Response("<metadata><version>21.1.10</version></metadata>");
+      if (value.includes("maven.neoforged.net/releases/"))
+        return fetch(base + "/" + value.split("/").at(-1), init);
+      return fetch(url, init);
+    }) as typeof fetch,
+  });
+  const java = new JavaService();
+  vi.spyOn(java, "detect").mockResolvedValue([
+    { path: process.execPath, version: "21", major: 21, arch: "amd64" },
+  ]);
+  const install = new InstallService(f.instances, f.tasks, network, f.store);
+  return {
+    ...f,
+    loaders: new LoaderService(install, new XmclLoaderAdapter(network, java)),
+  };
+}
 async function fixture(failProcessor = false) {
   const root = await mkdtemp(join(tmpdir(), "zhumeng-loader-"));
   roots.push(root);
@@ -52,11 +181,28 @@ async function fixture(failProcessor = false) {
   );
   const bytes = Buffer.from("verified artifact"),
     sha1 = createHash("sha1").update(bytes).digest("hex");
+  const installerBytes = await zipBytes({
+    "install_profile.json": {
+      version: "fixture-forge-1",
+      minecraft: "1.21.1",
+      libraries: [],
+      processors: [],
+    },
+    "version.json": {
+      id: "fixture-forge-1",
+      inheritsFrom: "1.21.1",
+      libraries: [],
+    },
+  });
+  const installerSha = createHash("sha1").update(installerBytes).digest("hex");
   const fetched: string[] = [];
   const network = new NetworkService({
     fetch: vi.fn(async (input) => {
       const url = String(input);
       fetched.push(url);
+      if (url.endsWith("installer.jar.sha1")) return new Response(installerSha);
+      if (url.endsWith("installer.jar"))
+        return new Response(Uint8Array.from(installerBytes));
       if (url.endsWith(".sha1")) return new Response(sha1);
       if (url.endsWith(".jar")) return new Response(bytes);
       if (url.includes("maven-metadata.xml"))
@@ -83,7 +229,7 @@ async function fixture(failProcessor = false) {
     task("fixtureForgeProcessor", async () => {
       if (failProcessor) throw new Error("Forge processor exited with code 1");
       const [, , options] = args;
-      const id = options!.versionId!;
+      const id = options?.versionId ?? "fixture-forge-1";
       await mkdir(join(String(args[1]), "versions", id), { recursive: true });
       await writeFile(
         join(String(args[1]), "versions", id, id + ".json"),
@@ -138,6 +284,50 @@ async function fixture(failProcessor = false) {
   };
 }
 describe("loader adapters", () => {
+  it("checks the actual DownloadMultipleTask destination array before running a batch", async () => {
+    const f = await fixture();
+    const library = (await import("@xmcl/core")).Version.resolveLibrary({
+      name: "fixture:batch:1",
+      downloads: {
+        artifact: {
+          path: "../../escaped.jar",
+          sha1: "0".repeat(40),
+          size: 1,
+          url: "https://invalid.test/library",
+        },
+      },
+    })!;
+    const batch = xmcl.installResolvedLibrariesTask([library], f.source);
+    const id = f.tasks.start("unsafe batch", (context) =>
+      runInstallerTask(batch, f.source, context),
+    );
+    await expect(f.tasks.wait(id)).rejects.toThrow(/目录/);
+    expect(await readdir(f.root)).toEqual(["original"]);
+  });
+  it("runs a real NeoForge archive through unpack and install-profile reread", async () => {
+    const f = await archiveFixture();
+    const result = await f.tasks.wait<
+      Awaited<ReturnType<InstanceService["get"]>>
+    >(f.loaders.install("original", "neoforge", "21.1.10"));
+    expect(result.versionId).toBe("neoforge-21.1.10");
+    expect(
+      await readFile(
+        join(result.resourceDir, "libraries/fixture/batch/1/batch-1.jar"),
+        "utf8",
+      ),
+    ).toBe("library fixture");
+  });
+  it.each(["batch", "version", "processor", "archive"] as const)(
+    "rejects %s paths in a real installer before unpack/download writes",
+    async (attack) => {
+      const f = await archiveFixture(attack);
+      await expect(
+        f.tasks.wait(f.loaders.install("original", "neoforge", "21.1.10")),
+      ).rejects.toThrow(/路径|版本|目录|path/);
+      expect(await readdir(f.store)).toEqual([]);
+      expect((await f.instances.get("original")).resourceDir).toBe(f.source);
+    },
+  );
   it.each<LoaderKind>(["fabric", "quilt", "forge", "neoforge"])(
     "installs %s and verifies dependencies before switching the instance",
     async (kind) => {

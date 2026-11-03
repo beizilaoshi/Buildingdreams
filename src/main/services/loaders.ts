@@ -5,12 +5,16 @@ import { join, isAbsolute } from "node:path";
 import { Version } from "@xmcl/core";
 import * as xmcl from "@xmcl/installer";
 import type { Task } from "@xmcl/task";
-import { Agent, Dispatcher } from "undici";
+import { Agent, Dispatcher, interceptors } from "undici";
 import type { Instance, LoaderKind, LoaderVersion } from "../../shared/types";
 import { InstallService, secureLibraryUrl, versionSegment } from "./install";
 import { JavaService } from "./java";
 import { NetworkService, contained } from "./network";
 import type { TaskContext } from "./tasks";
+import {
+  preflightInstaller,
+  checkInstallerDestination,
+} from "./installer-safety";
 
 type InstallerApi = Pick<
   typeof xmcl,
@@ -38,6 +42,17 @@ export interface LoaderAdapter {
 /** Guard every XMCL request, including its historical HTTP fallbacks and redirects. */
 class HttpsDispatcher extends Dispatcher {
   private agent = new Agent();
+  private checked = this.agent.compose(
+    (dispatch) => (options, handler) => {
+      this.network.validateUrl(
+        new URL(String(options.path), String(options.origin)).href,
+      );
+      const { maxRedirections: _legacy, ...clean } =
+        options as Dispatcher.DispatchOptions & { maxRedirections?: number };
+      return dispatch(clean, handler);
+    },
+    interceptors.redirect({ maxRedirections: 5 }),
+  );
   constructor(private network: NetworkService) {
     super();
   }
@@ -53,7 +68,7 @@ class HttpsDispatcher extends Dispatcher {
       handler.onError?.(error as Error);
       return false;
     }
-    return this.agent.dispatch(options, handler);
+    return this.checked.dispatch(options, handler);
   }
   async shutdown(): Promise<void> {
     await this.agent.close();
@@ -169,13 +184,18 @@ export class XmclLoaderAdapter implements LoaderAdapter {
       { url: installerUrl, sha1, path: "libraries/" + installerPath },
       context,
     );
+    await preflightInstaller(
+      contained(root, "libraries/" + installerPath),
+      root,
+      instance.minecraft,
+      this.network,
+    );
     const dispatcher = new HttpsDispatcher(this.network);
     const children = new Set<ReturnType<typeof spawn>>();
     const options: xmcl.InstallForgeOptions = {
       java: runtime.path,
       dispatcher,
       inheritsFrom: instance.minecraft,
-      versionId: `${instance.minecraft}-${kind}-${version}`,
       libraryHost: (library) => secureLibraryUrl(library.download.url),
       // Set an HTTPS installer URL explicitly; XMCL's legacy fallback is rejected by the dispatcher.
       spawn: (command, args, opts) => {
@@ -228,6 +248,18 @@ export async function runInstallerTask<T>(
   try {
     const result = await task.startAndWait({
       onStart: (child) => {
+        if (
+          child instanceof xmcl.DownloadMultipleTask ||
+          child instanceof xmcl.DownloadTask
+        ) {
+          const options = (
+            child as unknown as {
+              options: { destination: string } | { destination: string }[];
+            }
+          ).options;
+          for (const option of Array.isArray(options) ? options : [options])
+            checkInstallerDestination(root, option.destination);
+        }
         if (
           child.to &&
           (isAbsolute(child.to) ||

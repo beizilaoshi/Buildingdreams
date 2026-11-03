@@ -25,7 +25,7 @@ afterEach(async () => {
     roots.splice(0).map((p) => rm(p, { recursive: true, force: true })),
   );
 });
-async function fixture(corrupt = false) {
+async function fixture(corrupt = false, corruptLogging = false) {
   const root = await mkdtemp(join(tmpdir(), "zhumeng-install-"));
   roots.push(root);
   const bytes = Buffer.from("fixture jar");
@@ -39,7 +39,12 @@ async function fixture(corrupt = false) {
       res.on("close", () => clearInterval(interval));
       return;
     }
-    if (req.url === "/jar" || req.url === "/library" || req.url === "/asset") {
+    if (
+      req.url === "/jar" ||
+      req.url === "/library" ||
+      req.url === "/asset" ||
+      req.url === "/logging"
+    ) {
       res.end(bytes);
       return;
     }
@@ -58,6 +63,18 @@ async function fixture(corrupt = false) {
       time: "2024-01-01T00:00:00Z",
       releaseTime: "2024-01-01T00:00:00Z",
       assets: "fixture",
+      logging: {
+        client: {
+          argument: "-Dlog4j.configurationFile=${path}",
+          file: {
+            id: "client.xml",
+            url: base + "/logging",
+            sha1: corruptLogging ? "0".repeat(40) : hash,
+            size: bytes.length,
+          },
+          type: "log4j2-xml",
+        },
+      },
       assetIndex: {
         id: "fixture",
         url: base + "/index",
@@ -108,6 +125,14 @@ async function fixture(corrupt = false) {
   return { root, base, network, tasks, instances, install };
 }
 describe("installation and downloads", () => {
+  it("rejects corrupt logging configuration before registration", async () => {
+    const f = await fixture(false, true);
+    await expect(
+      f.tasks.wait(f.install.installVanilla("logging", "1.fixture")),
+    ).rejects.toThrow(/SHA1/);
+    expect(await f.instances.list()).toEqual([]);
+    expect(await readdir(f.root)).toEqual([]);
+  });
   it("downloads vanilla metadata, libraries and assets before registration", async () => {
     const f = await fixture();
     const id = f.install.installVanilla("测试", "1.fixture");
@@ -124,6 +149,12 @@ describe("installation and downloads", () => {
       await readdir(join(item.resourceDir, "assets/objects")),
     ).toHaveLength(1);
     expect(f.tasks.list()[0].status).toBe("completed");
+    expect(
+      await readFile(
+        join(item.resourceDir, "assets/log_configs/client.xml"),
+        "utf8",
+      ),
+    ).toBe("fixture jar");
   });
   it("rejects a corrupt hash without registering or leaving staging files", async () => {
     const f = await fixture(true);

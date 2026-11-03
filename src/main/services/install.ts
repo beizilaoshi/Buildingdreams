@@ -125,6 +125,16 @@ export class InstallService {
       { ...client, path: `versions/${id}/${id}.jar` },
       context,
     );
+    const logging = version.logging?.client?.file;
+    if (logging) {
+      versionSegment(logging.id);
+      if (!logging.sha1) throw new Error("日志配置缺少校验和");
+      await this.network.download(
+        root,
+        { ...logging, path: `assets/log_configs/${logging.id}` },
+        context,
+      );
+    }
     await this.dependencies(version, context);
     return version;
   }
