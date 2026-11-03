@@ -327,6 +327,46 @@ export class LoaderService {
     private installService: InstallService,
     private adapter: LoaderAdapter,
   ) {}
+  async installInto(
+    root: string,
+    instance: Instance,
+    kind: LoaderKind,
+    version: string,
+    context: TaskContext,
+  ): Promise<string> {
+    versionSegment(version);
+    if (
+      !(
+        await this.adapter.versions(kind, instance.minecraft, context.signal)
+      ).some((x) => x.version === version)
+    )
+      throw new Error("加载器版本不支持此 Minecraft 版本");
+    const id = versionSegment(
+      await this.adapter.install(kind, version, instance, root, context),
+    );
+    const profile = JSON.parse(
+      await readFile(contained(root, `versions/${id}/${id}.json`), "utf8"),
+    );
+    this.installService.validateProfile(profile, id);
+    const local = new Set<string>();
+    if (kind === "forge" || kind === "neoforge")
+      for (const library of profile.libraries) {
+        if (
+          library.downloads?.artifact?.url === "" ||
+          (!library.downloads &&
+            /^(net\.minecraftforge|net\.neoforged):/.test(library.name))
+        ) {
+          const resolved = Version.resolveLibrary(library);
+          if (resolved) local.add(resolved.download.path);
+        }
+      }
+    const resolved = await Version.parse(root, id);
+    if (resolved.minecraftVersion !== instance.minecraft)
+      throw new Error("加载器继承了错误的 Minecraft 版本");
+    await this.installService.dependencies(resolved, context, local);
+    context.signal.throwIfAborted();
+    return id;
+  }
   versions(kind: LoaderKind, minecraft: string): Promise<LoaderVersion[]> {
     return this.adapter.versions(kind, versionSegment(minecraft));
   }

@@ -83,6 +83,28 @@ export interface TaskSnapshot {
 }
 /** Extend this map and register a runtime validator when adding a capability. */
 export interface CommandMap {
+  "packs.hashSupplied": { payload: string; result: string };
+  "packs.inspect": { payload: string; result: import("./packs").PackPreview };
+  "packs.install": {
+    payload: {
+      file: string;
+      name: string;
+      options?: import("./packs").PackInstallOptions;
+    };
+    result: string;
+  };
+  "packs.installModrinth": {
+    payload: {
+      versionId: string;
+      name: string;
+      options?: import("./packs").PackInstallOptions;
+    };
+    result: string;
+  };
+  "packs.export": {
+    payload: { instanceId: string; destination: string };
+    result: string;
+  };
   "content.search": {
     payload: { query: string; filter: ContentFilter };
     result: SearchPage;

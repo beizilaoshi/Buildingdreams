@@ -1,0 +1,486 @@
+import { randomUUID, createHash } from "node:crypto";
+import {
+  mkdir,
+  readFile,
+  writeFile,
+  rm,
+  rename,
+  lstat,
+  readdir,
+} from "node:fs/promises";
+import { createReadStream, createWriteStream } from "node:fs";
+import { join, dirname, basename } from "node:path";
+import { pipeline } from "node:stream/promises";
+import { ZipFile } from "yazl";
+import type { Instance, LoaderKind } from "../../shared/types";
+import type {
+  PackPreview,
+  PackFile,
+  PackInstallOptions,
+} from "../../shared/packs";
+import { archivePath, readArchive } from "./archive";
+import { contained, safeDestination } from "./network";
+import { InstallService, instanceName, versionSegment } from "./install";
+import type { LoaderService } from "./loaders";
+import type { TaskContext } from "./tasks";
+import type { ModrinthService } from "./modrinth";
+const kinds: Record<string, LoaderKind> = {
+  "fabric-loader": "fabric",
+  "quilt-loader": "quilt",
+  forge: "forge",
+  neoforge: "neoforge",
+};
+export function parsePack(
+  raw: any,
+  format: PackPreview["format"],
+): PackPreview {
+  if (!raw || typeof raw.name !== "string" || !Array.isArray(raw.files))
+    throw new Error("无效整合包清单");
+  let minecraft: string, loader: PackPreview["loader"];
+  if (format === "modrinth") {
+    if (
+      raw.formatVersion !== 1 ||
+      raw.game !== "minecraft" ||
+      !raw.dependencies ||
+      typeof raw.versionId !== "string"
+    )
+      throw new Error("无效 Modrinth 整合包");
+    minecraft = versionSegment(raw.dependencies.minecraft);
+    for (const [key, value] of Object.entries(raw.dependencies)) {
+      if (key === "minecraft") continue;
+      if (!kinds[key] || loader) throw new Error("不支持的整合包依赖");
+      loader = { kind: kinds[key], version: versionSegment(value as string) };
+    }
+    const paths = new Set<string>();
+    for (const f of raw.files) {
+      archivePath(f.path);
+      if (f.path.endsWith("/") || paths.has(f.path.toLowerCase()))
+        throw new Error("重复整合包路径");
+      paths.add(f.path.toLowerCase());
+      if (
+        !Array.isArray(f.downloads) ||
+        !f.downloads.length ||
+        f.downloads.some(
+          (u: unknown) =>
+            typeof u !== "string" || new URL(u).protocol !== "https:",
+        ) ||
+        !Number.isSafeInteger(f.fileSize) ||
+        f.fileSize < 0 ||
+        (!/^[a-f0-9]{40}$/i.test(f.hashes?.sha1 ?? "") &&
+          !/^[a-f0-9]{64}$/i.test(f.hashes?.sha256 ?? ""))
+      )
+        throw new Error("整合包文件缺少有效下载校验");
+      if (
+        f.env?.client &&
+        !["required", "optional", "unsupported"].includes(f.env.client)
+      )
+        throw new Error("无效客户端环境");
+    }
+  } else {
+    if (
+      raw.manifestType !== "minecraftModpack" ||
+      raw.manifestVersion !== 1 ||
+      !raw.minecraft ||
+      !Array.isArray(raw.minecraft.modLoaders)
+    )
+      throw new Error("无效 CurseForge 整合包");
+    minecraft = versionSegment(raw.minecraft.version);
+    for (const l of raw.minecraft.modLoaders) {
+      if (l.primary === false) continue;
+      const match = /^(forge|fabric|quilt|neoforge)-(.+)$/.exec(l.id);
+      if (!match || loader) throw new Error("不支持的加载器");
+      loader = {
+        kind: match[1] as LoaderKind,
+        version: versionSegment(match[2]),
+      };
+    }
+    for (const f of raw.files)
+      if (
+        !Number.isSafeInteger(f.projectID) ||
+        f.projectID <= 0 ||
+        !Number.isSafeInteger(f.fileID) ||
+        f.fileID <= 0
+      )
+        throw new Error("无效 CurseForge 文件标识");
+  }
+  const overrides =
+    format === "modrinth" ? "overrides" : (raw.overrides ?? "overrides");
+  archivePath(overrides);
+  return {
+    format,
+    name: instanceName(raw.name),
+    minecraft,
+    loader,
+    files: format === "modrinth" ? raw.files : [],
+    overrides,
+    missingFiles:
+      format === "curseforge"
+        ? raw.files
+            .filter((f: any) => f.required !== false)
+            .map((f: any) => ({ projectID: f.projectID, fileID: f.fileID }))
+        : [],
+  };
+}
+function publishable(path: string): boolean {
+  return (
+    /^(config|mods|resourcepacks|shaderpacks|kubejs|scripts|defaultconfigs)\//.test(
+      path,
+    ) &&
+    !/(^|\/)(accounts?[^/]*|.*token.*|.*secret.*|logs?|saves|worlds?)(\/|\.|$)/i.test(
+      path,
+    )
+  );
+}
+async function sha1(file: string) {
+  const hash = createHash("sha1");
+  for await (const c of createReadStream(file)) hash.update(c);
+  return hash.digest("hex");
+}
+export class PackService {
+  constructor(
+    readonly installService: InstallService,
+    readonly loaders: LoaderService,
+    readonly modrinth?: ModrinthService,
+    readonly secret: () => Promise<string | undefined> = async () =>
+      process.env.CURSEFORGE_API_KEY,
+  ) {}
+  async hashSupplied(file: string): Promise<string> {
+    const info = await lstat(file);
+    if (
+      !info.isFile() ||
+      info.isSymbolicLink() ||
+      info.size > 2 * 1024 * 1024 * 1024
+    )
+      throw new Error("无效补齐文件");
+    return sha1(file);
+  }
+  async inspect(file: string): Promise<PackPreview> {
+    const zip = await readArchive(file);
+    try {
+      const format = zip.entries.some(
+        (e) => e.fileName === "modrinth.index.json",
+      )
+        ? "modrinth"
+        : "curseforge";
+      return parsePack(
+        JSON.parse(
+          (
+            await zip.read(
+              format === "modrinth" ? "modrinth.index.json" : "manifest.json",
+            )
+          ).toString("utf8"),
+        ),
+        format,
+      );
+    } finally {
+      zip.close();
+    }
+  }
+  install(
+    file: string,
+    name: string,
+    options: PackInstallOptions = {},
+  ): string {
+    return this.installService.tasks.start(
+      `导入整合包 ${instanceName(name)}`,
+      (c) => this.installFile(file, name, options, c),
+    );
+  }
+  private async installFile(
+    file: string,
+    name: string,
+    options: PackInstallOptions,
+    context: TaskContext,
+  ) {
+    const preview = await this.inspect(file),
+      service = this.installService,
+      id = randomUUID(),
+      root = contained(service.root, id),
+      gameDir = join(root, "game");
+    const zip = await readArchive(file);
+    try {
+      const downloads: PackFile[] = [...preview.files];
+      for (const missing of preview.missingFiles) {
+        context.signal.throwIfAborted();
+        const supplied = options.suppliedFiles?.find(
+          (f) =>
+            f.projectID === missing.projectID && f.fileID === missing.fileID,
+        );
+        if (supplied) {
+          if (
+            !/^[a-f0-9]{40}$/i.test(supplied.sha1) ||
+            (await sha1(supplied.path)) !== supplied.sha1.toLowerCase()
+          )
+            throw new Error("补齐文件 SHA1 不匹配");
+          const path = "mods/" + basename(supplied.path);
+          archivePath(path);
+          await mkdir(join(gameDir, "mods"), { recursive: true });
+          await writeFile(
+            contained(gameDir, path),
+            await readFile(supplied.path),
+          );
+          continue;
+        }
+        const key = options.curseForgeKey ?? (await this.secret());
+        if (!key)
+          throw new Error(
+            "CurseForge 缺少文件: " +
+              JSON.stringify(
+                preview.missingFiles.filter(
+                  (m) =>
+                    !options.suppliedFiles?.some(
+                      (f) =>
+                        f.projectID === m.projectID && f.fileID === m.fileID,
+                    ),
+                ),
+              ),
+          );
+        const response = await fetch(
+          `https://api.curseforge.com/v1/mods/${missing.projectID}/files/${missing.fileID}`,
+          {
+            headers: { "x-api-key": key },
+            signal: context.signal,
+            redirect: "error",
+          },
+        );
+        if (!response.ok)
+          throw new Error("CurseForge API 请求失败 " + response.status);
+        const { data } = (await response.json()) as any;
+        const hash = data?.hashes?.find((h: any) => h.algo === 1)?.value;
+        if (
+          data?.id !== missing.fileID ||
+          data?.modId !== missing.projectID ||
+          !data.downloadUrl ||
+          !hash
+        )
+          throw new Error("CurseForge 文件不可下载或缺少 SHA1");
+        downloads.push({
+          path: "mods/" + data.fileName,
+          downloads: [data.downloadUrl],
+          hashes: { sha1: hash },
+          fileSize: data.fileLength,
+        });
+      }
+      await mkdir(gameDir, { recursive: true });
+      await service.installInto(root, preview.minecraft, context);
+      let item: Instance = {
+        id,
+        name: instanceName(name),
+        resourceDir: root,
+        gameDir,
+        minecraft: preview.minecraft,
+        versionId: preview.minecraft,
+        status: "ready",
+        memoryMb: 2048,
+        javaArgs: [],
+      };
+      if (preview.loader)
+        item = {
+          ...item,
+          versionId: await this.loaders.installInto(
+            root,
+            item,
+            preview.loader.kind,
+            preview.loader.version,
+            context,
+          ),
+          loader: preview.loader,
+        };
+      for (const f of downloads) {
+        context.signal.throwIfAborted();
+        archivePath(f.path);
+        if (
+          f.env?.client === "unsupported" ||
+          (f.env?.client === "optional" && !options.includeOptional)
+        )
+          continue;
+        let error: unknown;
+        for (const url of f.downloads) {
+          try {
+            await service.network.download(
+              gameDir,
+              { url, path: f.path, size: f.fileSize, ...f.hashes },
+              context,
+            );
+            error = undefined;
+            break;
+          } catch (e) {
+            error = e;
+            context.signal.throwIfAborted();
+          }
+        }
+        if (error) throw error;
+      }
+      await zip.extract(
+        gameDir,
+        preview.overrides.replace(/\/$/, "") + "/",
+        context.signal,
+      );
+      if (preview.format === "modrinth")
+        await zip.extract(gameDir, "client-overrides/", context.signal);
+      await writeFile(
+        join(root, "pack-source.json"),
+        JSON.stringify({
+          preview,
+          downloads,
+          manifest: JSON.parse(
+            (
+              await zip.read(
+                preview.format === "modrinth"
+                  ? "modrinth.index.json"
+                  : "manifest.json",
+              )
+            ).toString("utf8"),
+          ),
+        }),
+      );
+      context.signal.throwIfAborted();
+      return await service.instances.register(item, undefined, context.signal);
+    } catch (e) {
+      await rm(root, { recursive: true, force: true });
+      throw e;
+    } finally {
+      zip.close();
+    }
+  }
+  installModrinth(
+    versionId: string,
+    name: string,
+    options: PackInstallOptions = {},
+  ): string {
+    return this.installService.tasks.start(
+      `安装在线整合包 ${instanceName(name)}`,
+      async (c) => {
+        if (!this.modrinth) throw new Error("未配置 Modrinth");
+        const version = await this.modrinth.version(versionId, c.signal);
+        const file =
+          version.files.find(
+            (f) => f.filename.endsWith(".mrpack") && f.primary,
+          ) ?? version.files.find((f) => f.filename.endsWith(".mrpack"));
+        if (!file || (!file.hashes.sha1 && !file.hashes.sha256))
+          throw new Error("整合包缺少校验文件");
+        const root = contained(this.installService.root, randomUUID());
+        try {
+          const path = await this.installService.network.download(
+            root,
+            {
+              url: file.url,
+              path: "pack.mrpack",
+              size: file.size,
+              ...file.hashes,
+            },
+            c,
+          );
+          return await this.installFile(path, name, options, c);
+        } finally {
+          await rm(root, { recursive: true, force: true });
+        }
+      },
+    );
+  }
+  export(instanceId: string, destination: string): string {
+    return this.installService.tasks.start("导出整合包", async (c) => {
+      const item = await this.installService.instances.get(instanceId);
+      let source:
+        | {
+            preview: PackPreview;
+            downloads: PackFile[];
+            manifest?: { versionId?: string };
+          }
+        | undefined;
+      try {
+        source = JSON.parse(
+          await readFile(join(item.resourceDir, "pack-source.json"), "utf8"),
+        );
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
+      }
+      const files: PackFile[] = [];
+      for (const f of source?.downloads ?? []) {
+        if (!publishable(f.path) || f.env?.client === "unsupported") continue;
+        try {
+          const path = await safeDestination(item.gameDir, f.path);
+          const bytes = await readFile(path);
+          const algorithm = f.hashes.sha256 ? "sha256" : "sha1";
+          if (
+            createHash(algorithm).update(bytes).digest("hex") ===
+              (f.hashes.sha256 ?? f.hashes.sha1) &&
+            bytes.length === f.fileSize
+          )
+            files.push(f);
+        } catch (e) {
+          if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
+        }
+      }
+      const zip = new ZipFile();
+      const temporary = destination + "." + randomUUID() + ".partial";
+      await mkdir(dirname(destination), { recursive: true });
+      const dependencies: Record<string, string> = {
+        minecraft: item.minecraft,
+      };
+      if (item.loader)
+        dependencies[
+          Object.keys(kinds).find((k) => kinds[k] === item.loader!.kind)!
+        ] = item.loader.version;
+      zip.addBuffer(
+        Buffer.from(
+          JSON.stringify(
+            {
+              formatVersion: 1,
+              game: "minecraft",
+              versionId: source?.manifest?.versionId ?? "1.0.0",
+              name: item.name,
+              dependencies,
+              files,
+            },
+            null,
+            2,
+          ),
+        ),
+        "modrinth.index.json",
+      );
+      async function walk(dir: string, prefix = "") {
+        for (const entry of await readdir(dir, { withFileTypes: true })) {
+          c.signal.throwIfAborted();
+          const path = prefix + entry.name;
+          archivePath(path);
+          if (entry.isSymbolicLink()) throw new Error("导出不能包含符号链接");
+          if (entry.isDirectory()) {
+            if (
+              [
+                "config",
+                "mods",
+                "resourcepacks",
+                "shaderpacks",
+                "kubejs",
+                "scripts",
+                "defaultconfigs",
+              ].includes(path) ||
+              publishable(path + "/")
+            )
+              await walk(join(dir, entry.name), path + "/");
+          } else if (publishable(path) && !files.some((f) => f.path === path)) {
+            zip.addFile(
+              await safeDestination(item.gameDir, path),
+              "overrides/" + path,
+            );
+          }
+        }
+      }
+      try {
+        await walk(item.gameDir);
+        zip.end();
+        await pipeline(
+          zip.outputStream,
+          createWriteStream(temporary, { flags: "wx" }),
+          { signal: c.signal },
+        );
+        c.signal.throwIfAborted();
+        await rename(temporary, destination);
+      } finally {
+        (zip.outputStream as import("node:stream").Readable).destroy();
+        await rm(temporary, { force: true });
+      }
+    });
+  }
+}
