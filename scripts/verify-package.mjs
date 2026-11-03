@@ -4,11 +4,14 @@ import { createHash } from 'node:crypto';
 import { join, resolve, normalize } from 'node:path';
 const require = createRequire(import.meta.url);
 const asar = require('@electron/asar');
+const { assertArtifacts } = require('./package-smoke-guards.cjs');
 const root = resolve('release/win-unpacked'), archive = join(root, 'resources/app.asar');
 const files = asar.listPackage(archive).map(p => p.replaceAll('\\', '/').replace(/^\//, ''));
 const has = path => { if (!files.includes(path)) throw new Error('Missing packaged file: ' + path); };
 const extract = path => asar.extractFile(archive, normalize(path));
 const pkg = JSON.parse(extract('package.json').toString());
+const current = JSON.parse(await readFile('package.json', 'utf8'));
+if (pkg.version !== current.version) throw new Error('Packaged version does not match current workspace package');
 if (pkg.name !== 'zhumeng-launcher' || pkg.author !== '杯艺宣') throw new Error('Incorrect package identity/author');
 for (const path of ['dist/main/index.js', 'dist/main/preload.js', 'dist/renderer/index.html', 'dist/renderer/licenses.txt', 'dist/renderer/runtime-dependencies.json']) has(path);
 for (const file of files) {
@@ -41,8 +44,7 @@ for (const file of ['LICENSE.electron.txt', 'LICENSES.chromium.html', 'icudtl.da
 if ((await stat(join(root, 'LICENSES.chromium.html'))).size < 1000000) throw new Error('Chromium notices incomplete');
 if (!(await readFile(join(root, 'LICENSES.chromium.html'))).equals(await readFile('node_modules/electron/dist/LICENSES.chromium.html'))) throw new Error('Chromium notices differ from runtime');
 if (!(await readFile(join(root, 'resources/notices/licenses.txt'))).equals(await readFile('public/licenses.txt'))) throw new Error('Runtime notices differ from generated licenses');
-const artifacts = (await readdir('release')).filter(f => /-(portable|nsis)\.exe$/.test(f)).sort();
-if (artifacts.length !== 2) throw new Error('Expected portable and NSIS installers');
+const artifacts = assertArtifacts(await readdir('release'), pkg);
 const hashes = [];
 for (const file of artifacts) {
   const bytes = await readFile(join('release', file));

@@ -81,3 +81,11 @@
 - 真实认证 CurseForge API：没有 key；缺失文件、手动映射/哈希、受限 ZIP 与回滚由 fixture/实际本地 ZIP 测试覆盖。
 - 四种加载器均真实安装，游戏运行初始化只测原版；不声称所有 Mod/加载器组合可实际游玩。
 - NSIS 仅构建和静态 payload 校验，未在系统安装/卸载；代码签名未配置。下载源与版本随时间改变，本文记录的是本机本次实际结果。
+
+## 审阅后验收脚本加固
+
+便携测试改用 `--remote-debugging-port=0`，只读取新建隔离数据目录中的 DevToolsActivePort；先通过只读 CDP 握手核对本次随机 nonce、精确 user-data-dir 和动态端口启动参数，确认 bootstrap 尚未退出，才连接页面、截图或发出关闭命令。对身份未确认的端点，仅断开自己创建的协议连接，不发送浏览器关闭或产品 IPC。无测试后门加入产品。
+
+GPU 页面可用性、portable Node/Process 隔离和桥存在性均先断言为 true，再写成功记录/输出 PASS。包检查要求与当前工作区 package.json 版本一致，且精确存在该版本 x64 portable 和 NSIS 各一个；旧版本或同目标两个文件不能通过。
+
+`node --test scripts/package-smoke-guards.test.cjs`：7/7 通过（含真实外来 Electron 测试端点碰撞，拒绝后其窗口/PID 仍存活；仅测试自己的 fixture 随后清理）。其余负例覆盖 false 接受条件、早退、握手中退出、nonce/目录不匹配、畸形/缺失端点、旧版本/错误架构文件。`node scripts/smoke-package.cjs` 和 `npm run verify:package` 重新通过，记录为 validation-package-desktop-review1.log、validation-package-review1.log。产品包字节未修改，SHA256SUMS 重新生成且保持上表数值。

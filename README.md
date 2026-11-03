@@ -37,6 +37,7 @@ npm run smoke:network   # 真实上游下载，隔离到 validation/live，可�
 npm run dist            # release/ 下生成 portable 和 NSIS
 npm run verify:package  # 检查 asar/资源/许可/产物并生成 SHA256SUMS
 node scripts/smoke-package.cjs # 启动实际发行版、DPAPI/页面截图/禁用GPU/便携解压启动
+node --test scripts/package-smoke-guards.test.cjs # 验收脚本的失败/端点碰撞回归（需已有发行版）
 ```
 
 联网脚本只操作工作区 `validation/live`，不会触碰已有游戏。重跑可复用已发布的成功实例；下载仍执行服务校验。可用 `$env:SMOKE_STAGES='metadata,fabric,mods'` 只重跑对应阶段。完整阶段为 metadata、vanilla、fabric、quilt、forge、neoforge、mods、pack、launch；后一阶段依赖前一阶段产生的隔离实例。首次运行需要完整网络与磁盘空间。launch 使用临时本地身份启动真实原版 Java 子进程，达到初始化标记后仅停止此次返回的 PID。

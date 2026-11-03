@@ -2,6 +2,8 @@ const { _electron: electron, chromium } = require('@playwright/test');
 const { mkdir, readFile, writeFile, readdir, mkdtemp } = require('node:fs/promises');
 const { join, resolve } = require('node:path');
 const { spawn } = require('node:child_process');
+const { randomUUID } = require('node:crypto');
+const { requirePredicates, expectedArtifacts, ownedEndpoint } = require('./package-smoke-guards.cjs');
 const assert = require('node:assert/strict');
 (async () => {
   const evidence = resolve('validation/package');
@@ -50,27 +52,27 @@ const assert = require('node:assert/strict');
     const accounts = await p.evaluate(() => window.launcher.invoke('accounts.list', undefined));
     assert(accounts.some(a => a.name === 'PackageTest'));
     await p.screenshot({ path: join(evidence, 'home-gpu-disabled.png') });
-    await writeFile(join(evidence, 'gpu-disabled-report.json'), JSON.stringify({ restartedWithDisabledGpu: true, persistedLocalIdentityReadable: true, rendererUsable: await p.getByRole('button', { name: '启动游戏', exact: true }).isVisible() }, null, 2));
+    const gpu = requirePredicates({ restartedWithDisabledGpu: true, persistedLocalIdentityReadable: true, rendererUsable: await p.getByRole('button', { name: '启动游戏', exact: true }).isVisible() });
+    await writeFile(join(evidence, 'gpu-disabled-report.json'), JSON.stringify(gpu, null, 2));
   }
   finally { await restart.close(); }
   console.log('BUILT_DESKTOP_PASS: DPAPI, encrypted local identity restart, 9 screenshots, runtime licenses');
-  const portable = (await readdir('release')).find(f => /-portable\.exe$/.test(f));
-  assert(portable, 'Build portable artifact with npm run dist before this test');
+  const pkg = JSON.parse(await readFile('package.json', 'utf8'));
+  const portable = expectedArtifacts(pkg)[0];
+  assert((await readdir('release')).includes(portable), 'Build current portable artifact with npm run dist before this test');
   const portableData = await mkdtemp(join(evidence, 'portable-data-'));
-  const port = 19383;
-  const child = spawn(resolve('release', portable), [`--remote-debugging-port=${port}`], { windowsHide: true, shell: false, env: { ...process.env, ZHUMENG_DATA_DIR: portableData }, stdio: 'ignore' });
+  const nonce = randomUUID();
+  const child = spawn(resolve('release', portable), ['--remote-debugging-port=0', '--enable-automation', `--user-data-dir=${portableData}`, `--zhumeng-smoke-nonce=${nonce}`], { windowsHide: true, shell: false, env: { ...process.env, ZHUMENG_DATA_DIR: portableData }, stdio: 'ignore' });
   let browser;
   try {
-    for (let i = 0; i < 60; i++) {
-      try { browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`); break; } catch { await new Promise(r => setTimeout(r, 500)); }
-    }
-    assert(browser, 'Portable bootstrap never exposed its actual Electron browser');
+    const ownership = await ownedEndpoint({ child, data: portableData, nonce });
+    browser = await chromium.connectOverCDP(ownership.endpoint);
     const page = browser.contexts()[0].pages()[0];
     await page.waitForSelector('.home-intro');
     await page.keyboard.press('Escape');
-    assert(await page.evaluate(() => typeof window.launcher.invoke === 'function'));
+    const predicates = requirePredicates({ actualRendererLoaded: await page.locator('.home-intro').isVisible(), bridgeAvailable: await page.evaluate(() => typeof window.launcher?.invoke === 'function'), nodeIsolated: await page.evaluate(() => typeof require === 'undefined' && typeof process === 'undefined') });
     await page.screenshot({ path: join(evidence, 'portable-home.png') });
-    await writeFile(join(evidence, 'portable-report.json'), JSON.stringify({ artifact: portable, bootstrapPid: child.pid, actualRendererLoaded: true, nodeIsolated: await page.evaluate(() => typeof require === 'undefined'), installedSystemwide: false }, null, 2));
+    await writeFile(join(evidence, 'portable-report.json'), JSON.stringify({ artifact: portable, bootstrapPid: child.pid, ownership, ...predicates, installedSystemwide: false }, null, 2));
     await page.evaluate(() => window.launcher.invoke('window.action', 'close')).catch(() => {});
     await new Promise(r => setTimeout(r, 1500));
     console.log('PORTABLE_BOOTSTRAP_PASS', portable);
