@@ -1,4 +1,4 @@
-# 2026-11-03 Windows 发行验收
+# 2026-11-04 Windows 发行验收
 
 ## 最新卡片界面修订（源码验收）
 
@@ -6,11 +6,15 @@
 
 实际 Electron 截图读取此前联网验收的七个游戏实例，使用独立临时配置与新建本地身份；未启动或修改游戏文件。首页、库、下载、个性化、设置、整合包、关于共 7 页 × 2 尺寸（1280×820、960×640）× 深/浅主题，**28/28** 截图完成；逐页断言全部导航位于视口内、无横向内容溢出、无 select/details。证据位于 `.superpowers/sdd/2026-11-03-zhumeng-launcher/card-*.png` 与 `card-screenshot-checks.json`，日志为 `card-layout-verify.log` / `card-layout-electron-final.log`。
 
-本段仅证明当前源码界面验收；以下发行物/哈希与联网记录为此前已完成的历史证据。新界面尚未重建发行物，须待独立审阅通过后更新包和验收记录。
+卡片修订 `8c507e5` 已通过独立的规格与代码审阅，无待处理发现；前一轮核心修复 `60db7c6` 的 Java 默认值、原有数据目录映射、明确导出选择、外部 Mod 文件冲突保护与退出信息也经独立复审通过。源码截图验收与发行版验收分别记录，以下联网结果仍为此前实际执行的记录，本轮没有重复下载全部游戏。
+
+2026-11-04 重新执行 `npm run dist`、`npm run verify:package`、`node scripts/smoke-package.cjs`，全部退出码 0。日志为 `validation-card-dist.log`、`validation-card-package.log`、`validation-card-desktop.log`。当前发行物包含此卡片修订，非旧版界面；另将当前 `dist` 下全部 **68 个文件**与新包 `app.asar` 逐字节比较，全部一致。新包 **766** 项，32 项运行时许可清单，所有美术字节、依赖版本与私有开发数据排除检查通过。
+
+实际新包读取七个此前成功安装的实例，Windows DPAPI 加密/解密及账号库无明文、关闭后重启身份恢复、禁用 GPU 界面可用、许可查看均通过。当前 portable EXE 真正自解压并启动，独立随机端点和命令行所有权核验、受限桥与 Node 隔离检查通过。新截图在 `validation/package/`，首页为 `home-installed.png`。NSIS 仅重新构建和静态内容测试，仍未执行系统安装/卸载；未配置代码签名。以下表格和 SHA256SUMS 已更新为当前文件。
 
 环境：Windows 11（10.0.26100）、x64，Node 25.6.0、Java 21.0.10、Electron 45.2.1。工作区 `E:\筑梦启动器`。所有联网游戏/账号测试使用 `validation/` 内隔离目录，未使用用户实际游戏、微软账户或 CurseForge key。源码来源说明：新架构，少量 PCL 数据目录兼容规则参考，详见 [兼容规则](source-references.md)；复用用户许可美术与 MIT XMCL，详见 [来源清单](source-inventory.md)。
 
-## 自动化 fixture 与桌面功能
+## 首次自动化 fixture 与桌面功能（历史记录）
 
 `npm run verify`（输出 `E:\筑梦启动器\validation-verify.log`）：
 
@@ -53,25 +57,25 @@
 
 | 发行文件（release/） | 字节 | SHA256 |
 | --- | --- | --- |
-| 筑梦启动器-0.1.0-x64-portable.exe | 130625070 | 5b732e5c94aecdfa7eb87e178182306f20f1eb57551a98b08caa1814891874ff |
-| 筑梦启动器-0.1.0-x64-nsis.exe | 142186952 | f4205e68249d4ed4f34bcace57a43bc53d7e0139676e673fdeec6c01866421fd |
+| 筑梦启动器-0.1.0-x64-portable.exe | 130635330 | 3ea6084829c9547934fb8bc83d2d81b3d3ed62ac8a8bb57eabedf3c546ab58e4 |
+| 筑梦启动器-0.1.0-x64-nsis.exe | 142197583 | 1e252fe85badee75c7288b080d47da963c306b78f1ec36e01c4e1c828b4cb741 |
 
 另有 `release/SHA256SUMS`、NSIS blockmap 与 `release/win-unpacked/筑梦启动器.exe`。未配置签名证书，electron-builder 明确跳过签名；不能声称 Windows 发布者已认证。
 
-`npm run verify:package` 通过，最终日志 `validation-package-final.log`，机器记录 `validation/package/package-report.json`：
+`npm run verify:package` 通过，当前日志 `validation-card-package.log`，机器记录 `validation/package/package-report.json`：
 
-- asar 754 项；package.name 为 zhumeng-launcher，author 为杯艺宣。
+- 当前 asar 766 项；package.name 为 zhumeng-launcher，author 为杯艺宣（首次验收为 754 项）。
 - 32 项解析运行时许可清单（含类型依赖与嵌套版本）；实际运行依赖均存在并匹配版本。
 - 所有复制美术逐字节匹配，主页/开场等资源在包内；预加载和生产 JS/CSS/HTML 均在包内。
 - 自有编译资源无来源绝对路径或已知令牌形态；包中无 tests、scripts、validation、旧项目、账号库、settings/instances 或 .env。扫描范围与规则写在脚本中，不能保证识别任意未知秘密；本次构建本就未引入真实凭据。
 - Electron 运行文件、完整 LICENSE.electron.txt、约 5.7 MB LICENSES.chromium.html，以及 resources/notices 的完整正文/来源/补充许可证均存在。
 - 两个有效 MZ Windows 发行文件并生成 SHA256SUMS。Windows EXE ProductName/FileDescription 为筑梦启动器，CompanyName 为杯艺宣。
 
-用 electron-builder 缓存自带 7za 对 NSIS 执行 `l` 与 `t`，嵌入 payload 为 78 files / 4 folders / 402241778 bytes，`Everything is Ok`；出现 `There are data after the end of archive` 单条警告，原因是对可执行安装器内嵌 7z 的检查，文件尾仍有 NSIS 安装器内容。未通过运行安装器来验证卸载/系统注册。
+用 electron-builder 缓存自带 7za 对当前 NSIS 执行 `t`，嵌入 payload 为 78 files / 4 folders / 402608345 bytes，`Everything is Ok`，退出码 0，日志 `validation-card-nsis.log`；出现 `There are data after the end of archive` 单条警告，原因是对可执行安装器内嵌 7z 的检查，文件尾仍有 NSIS 安装器内容。未通过运行安装器来验证卸载/系统注册。
 
 ## 实际发行版桌面与截图
 
-`node scripts/smoke-package.cjs`，输出 `validation-package-desktop-final.log`：
+`node scripts/smoke-package.cjs`，当前输出 `validation-card-desktop.log`：
 
 `BUILT_DESKTOP_PASS: DPAPI, encrypted local identity restart, 9 screenshots, runtime licenses`
 
@@ -96,4 +100,4 @@
 
 GPU 页面可用性、portable Node/Process 隔离和桥存在性均先断言为 true，再写成功记录/输出 PASS。包检查要求与当前工作区 package.json 版本一致，且精确存在该版本 x64 portable 和 NSIS 各一个；旧版本或同目标两个文件不能通过。
 
-`node --test scripts/package-smoke-guards.test.cjs`：7/7 通过（含真实外来 Electron 测试端点碰撞，拒绝后其窗口/PID 仍存活；仅测试自己的 fixture 随后清理）。其余负例覆盖 false 接受条件、早退、握手中退出、nonce/目录不匹配、畸形/缺失端点、旧版本/错误架构文件。`node scripts/smoke-package.cjs` 和 `npm run verify:package` 重新通过，记录为 validation-package-desktop-review1.log、validation-package-review1.log。产品包字节未修改，SHA256SUMS 重新生成且保持上表数值。
+`node --test scripts/package-smoke-guards.test.cjs`：7/7 通过（含真实外来 Electron 测试端点碰撞，拒绝后其窗口/PID 仍存活；仅测试自己的 fixture 随后清理）。其余负例覆盖 false 接受条件、早退、握手中退出、nonce/目录不匹配、畸形/缺失端点、旧版本/错误架构文件。最初加固复测记录为 validation-package-desktop-review1.log、validation-package-review1.log；本轮脚本未修改，使用这些所有权保护成功验证了新包，最新记录与哈希见本文开头和上表。
