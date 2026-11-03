@@ -1,3 +1,4 @@
+import { registerModCommands } from "./mod-router";
 import { registerGameCommands } from "./game-router";
 import { app, BrowserWindow, ipcMain, session, shell, dialog } from "electron";
 import { join } from "node:path";
@@ -20,6 +21,7 @@ async function createWindow(): Promise<void> {
     router,
     join(app.getPath("userData"), "instances.json"),
   );
+  registerModCommands(router, game);
   router.register("settings.read", noPayload, () => store.read());
   router.register(
     "settings.patch",

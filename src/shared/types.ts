@@ -1,3 +1,10 @@
+import type {
+  ContentFilter,
+  SearchPage,
+  ContentVersion,
+  LocalMod,
+  ModUpdate,
+} from "./content";
 export interface Settings {
   theme: "light" | "dark" | "system";
   wallpaper: string;
@@ -76,6 +83,36 @@ export interface TaskSnapshot {
 }
 /** Extend this map and register a runtime validator when adding a capability. */
 export interface CommandMap {
+  "content.search": {
+    payload: { query: string; filter: ContentFilter };
+    result: SearchPage;
+  };
+  "content.versions": {
+    payload: { projectId: string; filter: ContentFilter };
+    result: ContentVersion[];
+  };
+  "mods.install": {
+    payload: { instanceId: string; versionId: string };
+    result: string;
+  };
+  "mods.update": {
+    payload: { instanceId: string; versionId: string };
+    result: string;
+  };
+  "mods.list": { payload: string; result: LocalMod[] };
+  "mods.checkUpdates": { payload: string; result: ModUpdate[] };
+  "mods.import": {
+    payload: { instanceId: string; path: string };
+    result: void;
+  };
+  "mods.remove": {
+    payload: { instanceId: string; fileName: string };
+    result: void;
+  };
+  "mods.toggle": {
+    payload: { instanceId: string; fileName: string; enabled: boolean };
+    result: void;
+  };
   "tasks.list": { payload: undefined; result: TaskSnapshot[] };
   "tasks.cancel": { payload: string; result: void };
   "tasks.retry": { payload: string; result: string };

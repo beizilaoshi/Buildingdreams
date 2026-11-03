@@ -59,6 +59,7 @@ export class NetworkService {
       const response = await (this.options.fetch ?? fetch)(url, {
         signal,
         redirect: "manual",
+        headers: { "User-Agent": "ZhumengLauncher/0.1.0 (github.com/beizilaoshi)" },
       });
       if ([301, 302, 303, 307, 308].includes(response.status)) {
         const location = response.headers.get("location");
