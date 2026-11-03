@@ -73,6 +73,9 @@ export interface AccountSummary {
   status: "ready" | "expired" | "unlicensed";
   uuid: string;
 }
+export type AccountAppearance =
+  | { accountId: string; source: "official"; png: string }
+  | { accountId: string; source: "default"; reason: "local" | "missing" | "unavailable" };
 export interface DeviceLogin {
   loginId: string;
   userCode: string;
@@ -110,6 +113,7 @@ export interface CommandMap {
   "app.openVerification": { payload: string; result: void };
   "app.licenses": { payload: undefined; result: string };
   "accounts.list": { payload: undefined; result: AccountSummary[] };
+  "accounts.appearance": { payload: string; result: AccountAppearance };
   "accounts.addLocal": { payload: string; result: AccountSummary };
   "accounts.beginMicrosoftLogin": { payload: undefined; result: DeviceLogin };
   "accounts.pollMicrosoftLogin": { payload: string; result: DevicePoll };

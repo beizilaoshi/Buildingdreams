@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { readFile, writeFile, rename, mkdir } from "node:fs/promises";
 import { dirname } from "node:path";
+import { AppearanceService, activeTexture } from "./appearance";
 import type {
   AccountSummary,
   DeviceLogin,
@@ -17,6 +18,7 @@ interface StoredAccount {
   refreshToken?: string;
   expiresAt?: number;
   clientId?: string;
+  texture?: string | null;
 }
 interface Pending {
   public: DeviceLogin;
@@ -106,6 +108,16 @@ export class AccountService {
       await this.load();
       return this.accounts.map((a) => this.summary(a));
     });
+  }
+  async appearance(id: string) {
+    // Snapshot under the vault queue; a slow CDN must not block switching/removing accounts.
+    const a = await this.serialized(async () => {
+      await this.load();
+      const value = this.accounts.find((item) => item.summary.id === id);
+      if (!value) throw new Error("账户不存在");
+      return { id, uuid: value.summary.uuid, kind: value.summary.kind, texture: value.texture };
+    });
+    return new AppearanceService(this.fetcher).get(a.id, a.uuid, a.kind, a.texture);
   }
   addLocal(name: string): Promise<AccountSummary> {
     return this.serialized(async () => {
@@ -354,6 +366,7 @@ export class AccountService {
       refreshToken: refresh,
       expiresAt,
       clientId,
+      texture: activeTexture(profile),
     };
   }
   getLaunchIdentity(

@@ -15,6 +15,7 @@ export function registerAccountCommands(
   accounts: AccountService,
 ): void {
   router.register("accounts.list", noPayload, () => accounts.list());
+  router.register("accounts.appearance", text, (id) => accounts.appearance(id));
   router.register("accounts.addLocal", text, (name) => accounts.addLocal(name));
   router.register("accounts.beginMicrosoftLogin", noPayload, () =>
     accounts.beginMicrosoftLogin(),

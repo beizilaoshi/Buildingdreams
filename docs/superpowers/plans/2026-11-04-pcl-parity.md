@@ -1,0 +1,98 @@
+# PCL feature expansion implementation plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development. Execute one implementation task then independent review at a time.
+
+**Goal:** Restore the requested cinematic home with real player appearance, then reach explicit feature coverage against the supplied PCL archive.
+**Architecture:** Retain working Electron/TypeScript services and selectively port PCL behavior. Inventory source methods before decomposing each additional subsystem; no wholesale renamed binary or unmeasured percentage claim.
+**Tech Stack:** Electron45/TypeScript/XMCL, current tested versions.
+**Spec:** docs/superpowers/specs/2026-11-04-pcl-parity-design.md
+
+## Global constraints
+- User opted out of questions; choose sound defaults, report technical blockers to controller.
+- Each task has separate implementation and scoped independent review. No concurrent source implementers.
+- Preserve original archive/art; keep source attribution and independent third-party notices.
+- Card choices, no folding/dropdown menus; screenshot home supersedes compact home.
+- Credentials remain encrypted in main process; real network evidence distinguished from fixtures.
+
+## Review focus
+- Host/redirect/image bounds on texture URLs and no bearer leakage.
+- Stale appearance result after identity change must never show another player's head.
+- Old encrypted vaults without texture metadata still load and launch.
+- Small/light layout keeps launch/account controls and all navigation usable.
+- Partial feature coverage must remain visible in inventory, never a false full-parity claim.
+
+### Task 1: Cinematic home and real player avatar
+Files: renderer home/styles (and main nav only if needed for screenshot), focused renderer avatar component; main account appearance service or focused skin service; account-router/shared typed command; account auth metadata; tests/accounts.test.ts or focused appearance.test.ts and tests/ui.spec.ts; source-reference docs.
+- [ ] Write meaningful failing service/UI cases for official active texture, fallback, legacy and malicious/oversized input and screenshot home structure.
+- [ ] Read original PCL home/login/skin source and record exact reference paths/methods.
+- [ ] Implement original cinematic structure and responsive clear launch/account actions with visible choice cards/dialogs.
+- [ ] Add typed accounts.appearance command, persist safe official texture metadata on auth/refresh; bounded official public fallback for legacy Microsoft accounts. Return bounded data, no token.
+- [ ] Render face+hat correctly with stale response guard and honest default/error fallback. Switch account/game, login/settings actions remain functional.
+- [ ] Run affected tests while iterating, full typecheck/unit/build/Electron once final; capture4home screenshots and inspect pixels/layout.
+- [ ] Update documentation, commit, self-review/report; controller independent review before packaging.
+
+### Remaining subsystem plans
+Source-derived inventory is being written to docs/pcl-parity-inventory.md. Controller will turn each missing/partial category into focused tasks with exact commands, backend/UI integration and verification before implementation. Categories already observed: external auth and skin management; OptiFine/LiteLoader; version lifecycle/repair/per-game launch options; all content types and pack formats; multiplayer; custom-home/music/help/crash/update/system settings. None are silently excluded or marked done by this first task.
+
+### Task 2: PCL-style version browser (latest user screenshot override)
+Files: create focused renderer components/version-browser.ts and shared/minecraft-versions.ts as needed; modify services/install.ts, game-router.ts, shared/types.ts for validated real catalogue metadata; renderer/views/download.ts and styles.css; tests/install.test.ts, tests/ui.spec.ts; source-reference docs.
+- [ ] Read original PageDownloadClient/ModDownload source for precise release/snapshot/ancient/April-Fools classification and newest selection, copy permitted small icon assets with exact provenance.
+- [ ] Write failing tests for latestrelease/snapshot, known historical/April-Fools groups, releaseTime preserved, invalid entries, initial bounded rows/search/loadmore and expand collapse choice.
+- [ ] Preserve install.versions compatibility; expose typed install.catalog with real latest IDs and release timestamps. Share fetching/validation rather than duplicate network logic. Do not claim unknown timestamp.
+- [ ] Replace generic Minecraft choice grid with top latestversion card and four independently expandable groups, icon+version+date rows. Selection visible, search fullcatalogue and bound render count. Screenshot style adapted to glass surfaces.
+- [ ] Selecting a version opens its installation detail with visible chosen version/name, name input and component loader cards, Back to versionlist. Preserve async loader generation guards, pending/error/empty states, and tasks/progress retention; don't auto-install merely on selection.
+- [ ] Update previous UI tests for explicit version browser exception and real new navigation; all other choices stay cards. Test category toggles, searchhidden/versionselection, old stale-loader test and keyboard interaction. Capture collapsed/expanded/installselected at1280/960.
+- [ ] Verify focused/full suite, self-review, commit/report then independent scoped review.
+
+### Task 3: PCL-style Mod and modpack project browser/details
+Files: extract content search from views/mods.ts to focused components/content-browser.ts; create project detail component; shared/content.ts, shared/types.ts; services/modrinth.ts and mod-router.ts typed project details command; views/mods.ts and packs.ts integration; styles.css; tests/mods.test.ts or focused content.test.ts and tests/ui.spec.ts; source-reference docs.
+- [ ] Read PCL PageDownloadCompDetail and ResourceSearcher source for result/detail/version behavior. Use existing real Modrinth services, extend project info instead of fake metadata.
+- [ ] Define validated ContentProject (name/icon/description/body, author/team where available, categories/downloads/followers, license, source/issues/wiki links, gallery if provided). Fetch actual project/team data in main; strictly validate shape and bound strings/collections. Publicexternal links must go via typed allowlisted HTTPS opening, no arbitrary schemes.
+- [ ] Write failing cases for both mod and modpack hits with metadata, project/version API failure, out-of-order searches/project switching, empty/incompatible versions and real selected install path.
+- [ ] Search results are accessible clickable rows/cards with image or honest fallback, project title/author/summary/download metrics. Preserve query, MC/loader/source filters, paging, scroll/selection when returning from details.
+- [ ] Details open as actual navigable view/panel with Back, projectidentity header, overview and versions sections; safely render remote Markdown as text/approved bounded formatting (never raw remote HTML), show screenshots safely if used. Version rows show game/loader/version/date/file names, install explicit selected version via existing mods.install or packs.installModrinth. Capture install target before async to avoid wronginstance.
+- [ ] Modpack entry point prominently exposes online search, local import/export remain visible secondary cards. Both types show logos/names/author before and after drilldown.
+- [ ] Test rendered actual fixturedetails, safe hostiletext/links, back preserving results, stale-response isolation and compatible install actual tasks. Capture mod+pack result/detail/error/min/light screens; fullverify once then commit/report and independent review.
+
+### Tasks 4 onward: source-derived parity groups
+Use docs/pcl-parity-inventory.md as authoritative gap list, refine one medium subsystem plan before dispatching it. Account/server and full skins; version lifecycle/repair; launchcompatibility/crash; missing loaders; all resources/providers; otherpackformats; EasyTier; customhome/music/help; systemnetwork/update/support. Full parity remains OPEN until each matrix row has implementation and test evidence, or a specific external prerequisite that cannot be inherited is recorded. Do not stop merely because Tasks1-3 are attractive UI.
+
+### Task 4: Complete resource categories and provider-backed browsing
+Prerequisites: Task3 shared contentbrowser. Files: shared/content.ts+types, mod-router; focused services/curseforge-content.ts and content-install.ts; extend modrinth service supported project types; renderer resource hub (reuse contentbrowser) and navigation; tests/content*.test.ts and UI.
+- [ ] Extend project types to resourcepack/shader/datapack, define explicit install destination: instance/resourcepacks, instance/shaderpacks, selected existing save/datapacks. Enumerate real save directories in main, no arbitrary relative destination accepted.
+- [ ] Add Modrinth filters/type behavior and CurseForge search/project/versions/download adapter with explicit temporary/userconfigured key held main only. Missingkey/forbidden distributions have real explainable states, not empty success. Reuse known classID mapping and provider identity to avoid cross-provider ID collision.
+- [ ] Normalize project/version data without dropping provider source, version compatibility and dependency relationships. Support user provider chips and project icon/name/details likeTask3; no unverified fabricated translations.
+- [ ] Stage verified downloads with hashes, reject traversal/reserved aliases, detect target conflicts, preserve existing bytes on fail/cancel and never install datapack into mods.
+- [ ] Test each5resource type bothproviderfixtures, zero/wrongkey, failed/blockeddownload, target-worldsafe paths, gameversion/loader filtering, wrongproject IDs and rollback; actual live publicModrinth resourcepack+shader sample download if permitted, no credentialclaim forCF.
+- [ ] Preserve local modbatchselection/filter/type metadata and explicit batch result report; no accidental batchdelete without selectednames.
+- [ ] Fullverify/scopedreview, update corresponding inventoryrows only with evidence.
+
+### Task 5: Version lifecycle and repair
+Files: instances.ts, new services/instance-maintenance.ts, game-router/shared types; renderer instance-detail.ts integratedlibrary; tests/instances+maintenance+UI.
+- [ ] Extend optional backwardcompatible name/description/icon/category/favorite metadata, full persisted validator; keep physical versionId stable on displayrename. Directory registry supports add/scan/displayrename/remove mapping, separate physicaldelete action.
+- [ ] Detail screen shows actual Minecraft+components, directory shortcuts (root/mods/saves/resourcepacks/screenshots), perinstance settings, explicit rename/description/icon/category. Customicons managedcopy bound image validation.
+- [ ] Safe unregister and explicitdelete: never recursively delete imported resource root/sharedgameDir; user-visible planlists exact paths and requires explicit destructive confirmation. New launcher-owned isolated directories can be deleted only after ownership/path/reference validation and runninggame/active tasks blocked.
+- [ ] Repair task calculates hashes for required client/assets/libraries/native prerequisites, downloads official manifests/rules via existing guardednetwork and task infrastructure, rechecks results. Preserve version JSON modifications, usermods/saves/config; no substitute freshinstall that losesfiles. Imported/custom loaders error clearly if upstream reference cannotbevalidated.
+- [ ] Export launchscript through the same launchoption builder, redact identity tokens by default and require separate explicit choice for credentialbearing runtime env; don't write secretliteral to script. Use platformproperquoting/testpathspaces.
+- [ ] Test legacyrecords/metadata persist, root/sharedfolder deletionrejection, unregisterretainsfiles, repair missing/corrupt samplebytes+cancelrollback, no changes to saves/mods, launchscript whitespaceand token exclusion; real repair one previouslyvalidated vanilla fixture corruptedcopy only.
+- [ ] Fullverify/review/inventoryevidence.
+
+### Task 6: Launch options, process lifecycle and crash diagnosis
+Files: shared launch-settings.ts, settings+instances schema/defaults, launch.ts with focused launch-options.ts and crash.ts, game-router/indexwindow lifecycle; renderersettings/instance detail/logdetail; tests/launch/crash/UI.
+- [ ] Backwardcompatible global/default and perinstance inherit/override settings: resolution/fullscreen, serveraddress, game/JVMargs, GCmode, customwindowtitle/info, prelaunchcommand+wait, launcher hide/minimize/restore, processpriority/GPUchoice where platform supports. Keep userenteredvalues separatedfromshell; explicit precommand only runs whenenabled, never from remotecontent silently.
+- [ ] Central pure optionbuilder consumed actuallaunch+script export. Java compatibility includes legacynewversions via metadata/rules with explicit incompatible warning decision; do not silently treat every higherJava compatible with alloldMinecraft. Automaticruntime install only verified vendor/manifests and userchoice.
+- [ ] Track ownedgame PIDs, lifecycle+state stream and boundlogs; cancel/stop only selected ownedprocess, never global imagekill. Restart/failedspawn/windowrestore handled; no duplicatecontroller mutation when gamealreadyclosed.
+- [ ] Port PCL crashreason rules selectively with sourcecredit: collect bounded latest.log/crashreports/hs_err from selected game, importeddiagnosticfile explicitpicker, name implicatedmods conservatively, evidence excerpt+reason+suggestion, unknownfallback and exportredactedreport. No guarantee heuristiccausecertain.
+- [ ] Tests actualdummychild lifecycle and secretredaction, neverkillforeignfixture, optioninheritance/ranges/quoting, oldJava compatible cases, crashsample missingdependency/outofmemory/incompatibleJava/driver/unknown; run actualexistingvanilla initialization with changedresolution thenstop ownPID if needed.
+- [ ] Fullverify/review; platformunsupportedoperations explicitstate, not false success.
+
+### Task 7: External authentication and complete skin management
+Files: focused services/yggdrasil.ts, authlib.ts, skin-management.ts; accounts service/router/types, instanceloginpolicy, launchinjector options, rendereraccountdetail/settings; tests/authlib+accounts+UI.
+- [ ] Reuse PCL protocolbehavior source, verify against provider primarydocs/actualrequests. PublicHTTPStypedAPI validation for userconfigured Yggdrasil, Nide server ID/metadata, challenge/error states, profile selection, refresh/validate/logout invalidation. Never persistpasswords, vaultencrypted tokens/clienttokens and publicsummary separated. Multipleprofiles actualselection beforelaunch.
+- [ ] Verified authlib-injector binary retrieval/version/hash, per-instance loginpolicy, JVMagent injection onlyforselectedserver. Existing Microsoft/localaccounts remaincompatible. Prevent untrustedremoteprofileURL redirects leaking credentials; endpoint origins distinctfromtextureorigins.
+- [ ] Complete real Microsoft skinupload(reset/model) and capeenable/disable, fetch current profile skins/capes, uploadPNGbound check, savecurrentPNGtochosenpath, explicit refreshcache. Handle unauthorized/revoked/ratelimit and don't show success before APIacknowledgment. Optionallegacyprofile canupgrade onreauth.
+- [ ] Offline choice default/Steve/Alex/random/officialplayer/customPNG and model; displayedskin vs actualgameinjection clearly distinguished with versiondependentcorrectlytested mechanism. No claim modern offlinegame skinchanged merely because launcheravatar changes.
+- [ ] Mockprovider roundtrips + actualowned localHTTPStest authority with explicittestconfiguration only, multipleprofiles/refresh races/cancel/remove, authlib Javaarg safety and no logs/tokens. Realprivateaccountcredential remains externalcondition if unavailable.
+- [ ] Fullverify/review/inventoryupdate.
+
+Further distinctplans required before remainingmissingloaders/combinationinstall, otherpackformats, EasyTier, customhome+music+help, systemnetwork+updates+toolbox. Inventoryrows for each remainOPEN; do not mark them absentbecause not neededforTasks1-7.

@@ -4,7 +4,7 @@
 
 自有实现：src/main 的 Electron 窗口/IPC/路由，src/main/services 的设置、实例、Java、启动、下载、安装、加载器、账户、Mod 与整合包服务；src/shared 的类型/验证；src/renderer 的八个页面、UI、样式与开场动画。测试位于 tests，发行与验收脚本位于 scripts。
 
-直接与全部解析传递依赖（含嵌套不同版本）及仓库/许可字段以 public/runtime-dependencies.json 为准确清单，当前32项；完整正文为 public/licenses.txt。Electron/Chromium/Node/V8 自带组件以发行根目录 LICENSE.electron.txt 和 LICENSES.chromium.html 为准。构建工具与依赖锁定版本见 package-lock.json。MIT XMCL 作为独立 npm 依赖使用，无上游实现代码复制。
+直接与全部解析传递依赖（含嵌套不同版本）及仓库/许可字段以 public/runtime-dependencies.json 为准确清单，当前33项；完整正文为 public/licenses.txt。Electron/Chromium/Node/V8 自带组件以发行根目录 LICENSE.electron.txt 和 LICENSES.chromium.html 为准。构建工具与依赖锁定版本见 package-lock.json。MIT XMCL 与 pngjs 作为独立 npm 依赖使用，无上游实现代码复制。首页头像参考的 PCL 路径和方法见 source-references.md。
 
 下列美术来自用户许可的既有素材，逐个 SHA256 用于核对复制结果。原始来源与文件角色见 ASSET-SOURCES.md。build/icon.ico 从 opening-lunar.png 缩放生成，脚本为 scripts/make-icon.cjs。
 

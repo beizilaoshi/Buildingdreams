@@ -349,6 +349,19 @@
     ]
   },
   {
+    "name": "pngjs",
+    "version": "7.0.0",
+    "license": "MIT",
+    "repository": {
+      "type": "git",
+      "url": "git://github.com/pngjs/pngjs.git"
+    },
+    "packagePath": "node_modules/pngjs",
+    "licenseFiles": [
+      "LICENSE"
+    ]
+  },
+  {
     "name": "undici",
     "version": "7.30.1",
     "license": "MIT",

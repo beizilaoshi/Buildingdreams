@@ -2,6 +2,118 @@ import { test, expect, _electron as electron } from "@playwright/test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { PNG } from "pngjs";
+
+test("real account appearance IPC composites face and hat, handles legacy skins, and ignores stale identity responses", async () => {
+  const data = await mkdtemp(join(tmpdir(), "zhumeng-avatar-"));
+  const { mkdir, writeFile } = await import("node:fs/promises");
+  const root = join(data, "minecraft");
+  await mkdir(join(root, "versions", "DreamWorld"), { recursive: true });
+  await writeFile(join(root, "versions", "DreamWorld", "DreamWorld.json"), JSON.stringify({ id: "DreamWorld", mainClass: "Main", libraries: [], minecraftArguments: "" }));
+  const makeSkin = (height: number, opaque = false) => {
+    const image = new PNG({ width: 64, height });
+    image.data.fill(opaque ? 255 : 0);
+    for (let y = 8; y < 16; y++) for (let x = 8; x < 16; x++) image.data.set([200, 90, 40, 255], (y * 64 + x) * 4);
+    const face = ["11111111", "00000000", "01111110", "11211211", "11311311", "11144111", "11444411", "11144111"];
+    const colors = [[73, 48, 37, 255], [185, 137, 105, 255], [244, 240, 223, 255], [91, 104, 177, 255], [112, 69, 53, 255]];
+    face.forEach((row, y) => [...row].forEach((v, x) => { if (x || y) image.data.set(colors[Number(v)], ((y + 8) * 64 + x + 8) * 4); }));
+    image.data.set([20, 180, 240, opaque ? 255 : 128], (8 * 64 + 40) * 4);
+    return PNG.sync.write(image).toString("base64");
+  };
+  const app = await electron.launch({ args: ["."], env: { ...process.env, ZHUMENG_DATA_DIR: data } });
+  try {
+    const page = await app.firstWindow();
+    await page.waitForSelector(".home-intro"); await page.keyboard.press("Escape");
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await app.evaluate(async ({ app, safeStorage }, fixture) => {
+      const require = (process as any).mainModule.require.bind((process as any).mainModule);
+      const fs = require("node:fs/promises"), path = require("node:path");
+      const { AccountService } = require(path.join(fixture.cwd, "dist/main/services/accounts.js"));
+      const accounts = ["SlowPlayer", "Dreamer", "LegacyPlayer"].map((name, i) => ({ summary: { id: "official-" + i, uuid: String(i + 1).repeat(32), name, kind: "microsoft", status: "ready" }, texture: "https://textures.minecraft.net/texture/" + String(i + 1).repeat(64), expiresAt: Date.now() + 3600000 }));
+      await fs.writeFile(path.join(app.getPath("userData"), "accounts.vault"), safeStorage.encryptString(JSON.stringify(accounts)));
+      let once = false;
+      const original = AccountService.prototype.list;
+      const originalAppearance = AccountService.prototype.appearance;
+      AccountService.prototype.appearance = async function (id: string) {
+        const result = await originalAppearance.call(this, id);
+        (globalThis as any).finishedAppearance = id;
+        return result;
+      };
+      AccountService.prototype.list = function () {
+        if (!once) { once = true; this.loaded = false; }
+        this.fetcher = async (url: string, init: RequestInit) => {
+          if ((init?.headers as any)?.Authorization) throw new Error("credential leak");
+          if (url.endsWith("1".repeat(64))) return new Promise((resolve) => { (globalThis as any).releaseAvatar = () => resolve(new Response(Buffer.from(fixture.modern, "base64"))); });
+          return new Response(Buffer.from(url.endsWith("3".repeat(64)) ? fixture.legacy : fixture.modern, "base64"));
+        };
+        return original.call(this);
+      };
+    }, { cwd: process.cwd(), modern: makeSkin(64), legacy: makeSkin(32, true) });
+    await page.evaluate(async (root) => {
+      await window.launcher.invoke("instances.import", root);
+      await window.launcher.invoke("settings.patch", { openingEnabled: false, reducedMotion: true });
+      localStorage.setItem("account", "official-0");
+    }, root);
+    await page.reload(); await page.waitForSelector(".home-intro");
+    await expect(page.locator(".home-aside h3")).toHaveText("SlowPlayer");
+    const pixel = () => page.locator(".avatar-head").evaluate((canvas: HTMLCanvasElement) => [...canvas.getContext("2d")!.getImageData(0, 0, 1, 1).data]);
+    const switchTo = async (name: string) => {
+      await page.getByRole("button", { name: "切换账号", exact: true }).click();
+      await page.getByRole("radiogroup", { name: "当前账号", exact: true }).getByRole("radio", { name, exact: true }).click();
+    };
+    await expect.poll(() => app.evaluate(() => typeof (globalThis as any).releaseAvatar)).toBe("function");
+    await switchTo("Dreamer");
+    await expect(page.locator(".avatar-head")).toHaveAttribute("aria-label", "Dreamer 的 Minecraft 皮肤头像");
+    await expect.poll(pixel).toEqual([110, 135, 140, 255]);
+    await page.screenshot({ path: "validation/cinematic-home-official-avatar.png" });
+    await app.evaluate(() => (globalThis as any).releaseAvatar());
+    await expect.poll(() => app.evaluate(() => (globalThis as any).finishedAppearance)).toBe("official-0");
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await expect(page.locator(".home-aside h3")).toHaveText("Dreamer");
+    await expect.poll(pixel).toEqual([110, 135, 140, 255]);
+    await switchTo("LegacyPlayer");
+    await expect(page.locator(".avatar-head")).toHaveAttribute("aria-label", "LegacyPlayer 的 Minecraft 皮肤头像");
+    await expect.poll(pixel).toEqual([200, 90, 40, 255]);
+    expect(errors).toEqual([]);
+  } finally { await app.close(); await rm(data, { recursive: true, force: true }); }
+});
+
+test("cinematic home keeps scenery and both action cards visible at all supported sizes", async () => {
+  const data = await mkdtemp(join(tmpdir(), "zhumeng-cinematic-"));
+  const app = await electron.launch({ args: ["."], env: { ...process.env, ZHUMENG_DATA_DIR: data } });
+  try {
+    const page = await app.firstWindow();
+    await page.waitForSelector(".home-intro");
+    await page.keyboard.press("Escape");
+    await page.evaluate(() => window.launcher.invoke("settings.patch", { openingEnabled: false, reducedMotion: true }));
+    for (const theme of ["dark", "light"] as const) {
+      await page.evaluate((theme) => window.launcher.invoke("settings.patch", { theme }), theme);
+      await page.reload();
+      await page.waitForSelector(".home-intro");
+      for (const [width, height] of [[1280, 820], [960, 640]]) {
+        await app.evaluate(({ BrowserWindow }, [w, h]) => BrowserWindow.getAllWindows()[0].setSize(w, h), [width, height]);
+        await expect(page.locator(".home-intro h1")).toContainText("让每一个世界");
+        await expect(page.locator(".home-intro h1")).toHaveCSS("white-space", "pre-line");
+        expect(await page.locator(".home-intro h1").evaluate((n) => parseFloat(getComputedStyle(n).fontSize))).toBeGreaterThanOrEqual(38);
+        const rail = await page.locator(".navigation").boundingBox();
+        expect(rail!.width).toBeLessThanOrEqual(100);
+        for (const card of [".launch-panel", ".home-aside"])
+          await expect(page.locator(card)).toBeInViewport({ ratio: 1 });
+        for (const nav of await page.locator(".nav-item").all()) {
+          await expect(nav).toBeInViewport({ ratio: 1 });
+          await expect(nav.locator(".nav-label")).toBeVisible();
+        }
+        const geometry = await page.locator(".home-lower").evaluate((n) => ({ top: n.getBoundingClientRect().top, bottom: n.getBoundingClientRect().bottom, viewport: innerHeight }));
+        expect(geometry.top).toBeGreaterThan(geometry.viewport * .48);
+        expect(geometry.bottom).toBeLessThanOrEqual(geometry.viewport - 20);
+        await expect(page.locator("select, details")).toHaveCount(0);
+        await expect(page.locator(".avatar-status")).toContainText("默认头像");
+        await page.screenshot({ path: `validation/cinematic-home-${theme}-${width}x${height}.png` });
+      }
+    }
+  } finally { await app.close(); await rm(data, { recursive: true, force: true }); }
+});
 
 test("real imported-data mapping, explicit export checklist, IPC exclusions and exit details", async () => {
   const data = await mkdtemp(join(tmpdir(), "zhumeng-final-ui-"));
@@ -860,11 +972,13 @@ test("visible choice cards persist appearance, selected game/account and runtime
     }, root);
     await page.reload();
     await page.waitForSelector(".home-intro");
+    await page.getByRole("button", { name: "切换游戏", exact: true }).click();
     await page
       .locator(".home-game-card")
       .filter({ has: page.getByRole("heading", { name: "Beta", exact: true }) })
       .click();
     await expect(page.locator(".launch-panel h2")).toHaveText("Beta");
+    await page.getByRole("button", { name: "切换账号", exact: true }).click();
     await page
       .getByRole("radiogroup", { name: "当前账号", exact: true })
       .getByRole("radio", { name: "PlayerTwo", exact: true })

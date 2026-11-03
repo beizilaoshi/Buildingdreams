@@ -1,9 +1,10 @@
 import { beforeEach, afterEach, expect, test } from "vitest";
-import { mkdtemp, rm, readFile } from "node:fs/promises";
+import { mkdtemp, rm, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createCipheriv, createDecipheriv } from "node:crypto";
 import { AccountService } from "../src/main/services/accounts";
+import { PNG } from "pngjs";
 let dir: string, now: number, replies: any[], requests: any[];
 const key = Buffer.alloc(32, 7),
   iv = Buffer.alloc(12, 2);
@@ -31,6 +32,7 @@ function service(
       requests.push({ url, init });
       const r = replies.shift();
       if (r instanceof Error) throw r;
+      if (r instanceof Response) return r;
       return new Response(JSON.stringify(r), { status: r?.error ? 400 : 200 });
     },
     () => now,
@@ -42,6 +44,12 @@ const device = {
   expires_in: 900,
   interval: 5,
 };
+test("local account appearance is explicit default and performs no network requests", async () => {
+  const s = service();
+  const a = await s.addLocal("Steve");
+  expect(await s.appearance(a.id)).toEqual({ accountId: a.id, source: "default", reason: "local" });
+  expect(requests).toHaveLength(0);
+});
 function success(items = [{ name: "game_minecraft" }]) {
   return [
     { access_token: "SECRET_MS", refresh_token: "SECRET_REFRESH" },
@@ -114,6 +122,39 @@ test("successful ownership persists only encrypted bytes and returns redacted su
   });
   expect(requests.every((r) => r.init.redirect === "error")).toBe(true);
 });
+test("active texture metadata survives encrypted login/refresh without entering public account summaries", async () => {
+  const url = "https://textures.minecraft.net/texture/" + "b".repeat(64);
+  const s = service();
+  const chain = success();
+  (chain[5] as any).skins = [{ state: "INACTIVE", url: "https://evil.invalid/a" }, { state: "ACTIVE", url }];
+  replies = [device, ...chain];
+  const d = await s.beginMicrosoftLogin(); now += 5000;
+  await s.pollMicrosoftLogin(d.loginId);
+  const persisted = JSON.parse(protector.decryptString(await readFile(join(dir, "accounts.vault"))));
+  expect(persisted[0].texture).toBe(url);
+  expect(JSON.stringify(await s.list())).not.toMatch(/texture|SECRET|skins/);
+  replies = [new Response(new Uint8Array(PNG.sync.write(new PNG({ width: 64, height: 64 }))))];
+  const appearance = await service().appearance((await s.list())[0].id);
+  expect(appearance.source).toBe("official");
+  expect(requests.at(-1).url).toBe(url);
+  expect(requests.at(-1).init.headers).toBeUndefined();
+  now += 3600000;
+  const next = success();
+  (next[5] as any).skins = [];
+  replies = next;
+  await s.getLaunchIdentity((await s.list())[0].id);
+  expect(JSON.parse(protector.decryptString(await readFile(join(dir, "accounts.vault"))))[0].texture).toBeNull();
+});
+test("legacy encrypted vault without texture remains launch compatible and fetches only its public official UUID", async () => {
+  const uuid = "0123456789abcdef0123456789abcdef";
+  await writeFile(join(dir, "accounts.vault"), protector.encryptString(JSON.stringify([{ summary: { id: "legacy", name: "Steve", uuid, kind: "microsoft", status: "ready" }, accessToken: "SECRET_GAME", expiresAt: now + 3600000 }])));
+  const s = service();
+  replies = [{ id: uuid, properties: [] }];
+  expect(await s.appearance("legacy")).toMatchObject({ source: "default", reason: "missing" });
+  expect(requests[0].url).toBe("https://sessionserver.mojang.com/session/minecraft/profile/" + uuid);
+  expect(requests[0].init.headers).toBeUndefined();
+  expect((await s.getLaunchIdentity("legacy")).accessToken).toBe("SECRET_GAME");
+});
 test("without entitlement cannot produce launch identity", async () => {
   const s = service();
   replies = [device, ...success([])];
@@ -158,6 +199,7 @@ test("runtime IPC rejects malformed payloads and strict client IDs", async () =>
     ["accounts.remove", {}],
     ["accounts.pollMicrosoftLogin", ""],
     ["accounts.addLocal", 42],
+    ["accounts.appearance", {}],
   ])
     await expect(router.invoke(command, payload)).rejects.toThrow();
   expect(() =>

@@ -1462,6 +1462,77 @@ body {
   border-color: var(--accent);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent), transparent 60%);
 }
+
+/* Cinematic home restored from the user's reference; other pages keep their cards. */
+.app-shell { padding: 0 22px 22px; gap: 30px; }
+.navigation,
+html[data-labels="false"] .navigation,
+html[data-density="compact"] .navigation {
+  width: 98px; align-items: center; padding: 25px 9px 14px; gap: 7px;
+}
+.nav-logo { width: 43px; height: 43px; flex-shrink: 0; margin: 0 0 20px; }
+.nav-item,
+html[data-labels="false"] .nav-item,
+html[data-density="compact"] .nav-item {
+  flex: 1; min-height: 0; width: 100%; flex-direction: column; justify-content: center;
+  gap: 5px; padding: 6px 4px; border-color: transparent; font-size: 11px; text-align: center;
+}
+.nav-icon { font-size: 23px; line-height: 25px; }
+.nav-label, html[data-labels="false"] .nav-label { display: inline; }
+.nav-footer { flex-shrink: 0; margin-top: 12px; padding: 0; font-size: 9px; }
+.nav-item.active:before { display: block; left: -10px; top: calc(50% - 11px); }
+.content { padding: 25px 20px 10px 0; }
+.home-page { height: 100%; min-height: 0; display: flex; flex-direction: column; padding: 31px 0 36px; }
+.home-intro { padding-left: 18px; color: #f4f4ff; text-shadow: 0 3px 26px #07102755; }
+.home-intro .eyebrow { color: #d4dcff; }
+.home-intro h1 { font-size: clamp(38px, 4.5vw, 60px); line-height: 1.35; white-space: pre-line; letter-spacing: 4px; margin: 25px 0 0; font-weight: 500; }
+.home-caption { margin-top: 20px; font-size: 13px; color: #e2e7f8; letter-spacing: 1px; }
+.home-lower { margin-top: auto; padding-top: 28px; display: grid; grid-template-columns: minmax(0, 1fr) 290px; gap: 22px; }
+.launch-panel { padding: 30px 34px; }
+.launch-panel h2 { font-size: 25px; margin: 17px 0 9px; overflow-wrap: anywhere; }
+.launch-panel .row { margin-top: 24px; }
+.launch-button { min-width: 160px; padding: 15px 28px; font-size: 14px; }
+.home-aside { padding: 27px 24px; }
+.home-aside h3 { font-size: 19px; margin: 0 0 5px; overflow-wrap: anywhere; }
+.player-summary { display: flex; align-items: center; gap: 14px; margin-top: 18px; }
+.player-info { flex: 1; min-width: 0; }
+.player-avatar { width: 70px; flex-shrink: 0; text-align: center; }
+.avatar-head { display: block; width: 56px; height: 56px; margin: 0 auto; image-rendering: pixelated; border-radius: 6px; box-shadow: 0 4px 15px #060a2330; }
+.avatar-status { font-size: 9px; line-height: 1.5; margin-top: 6px; }
+.home-aside .text-button { margin-top: 0; padding: 8px 0; font-size: 11px; }
+.account-actions { margin-top: 14px; gap: 10px; }
+.account-actions .quiet { padding: 7px 10px; font-size: 11px; }
+.home-game-choices { display: grid; gap: 12px; max-height: 55vh; overflow-y: auto; margin-top: 18px; padding: 3px; }
+.home-page .glass, .navigation { background: linear-gradient(135deg, #ffffff12, #ffffff04), rgba(var(--surface), calc(var(--glass-opacity) * .74)); }
+html[data-theme="light"] .home-intro { color: #fff; text-shadow: 0 3px 26px #07102788; }
+html[data-theme="light"] .home-intro .eyebrow { color: #e1e7ff; }
+html:has(.home-page) .window-brand,
+html:has(.home-page) .window-control { color: #f4f4ff; }
+body:after { background: linear-gradient(180deg, #0c122826, transparent 40%, #0a0f216e); }
+html[data-theme="light"] body:after { background: #e7edff18; }
+@media (max-width: 1050px), (max-height: 710px) {
+  .app-shell { padding: 0 16px 16px; gap: 22px; }
+  .navigation, html[data-labels="false"] .navigation, html[data-density="compact"] .navigation { width: 86px; padding: 15px 8px 12px; gap: 4px; }
+  .nav-logo { width: 36px; height: 36px; margin-bottom: 10px; }
+  .nav-item, html[data-labels="false"] .nav-item, html[data-density="compact"] .nav-item { padding: 4px; min-height: 0; gap: 3px; }
+  .nav-icon { font-size: 21px; line-height: 23px; }
+  .nav-footer { display: block; margin-top: 8px; }
+  .content { padding: 14px 4px 8px 0; }
+  .home-page { padding: 22px 0 20px; }
+  .home-intro { padding-left: 12px; }
+  .home-intro h1 { font-size: 40px; margin-top: 20px; letter-spacing: 2px; }
+  .home-caption { margin-top: 15px; }
+  .home-lower { grid-template-columns: minmax(0, 1fr) 260px; gap: 16px; padding-top: 22px; }
+  .launch-panel { padding: 24px; }
+  .launch-panel h2 { font-size: 22px; margin-top: 13px; }
+  .launch-panel .row { margin-top: 18px; gap: 8px; }
+  .launch-button { min-width: 124px; padding: 12px 18px; }
+  .home-aside { padding: 22px 18px; }
+  .home-aside h3 { font-size: 17px; }
+  .player-summary { gap: 9px; margin-top: 14px; }
+  .player-avatar { width: 60px; }
+  .avatar-head { width: 48px; height: 48px; }
+}
 .game-card {
   display: flex;
   flex-direction: column;

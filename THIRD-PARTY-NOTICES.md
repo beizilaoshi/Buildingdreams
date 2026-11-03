@@ -8,6 +8,7 @@
 
 - XMCL 系列（@xmcl/core、installer、unzip、task、file-transfer、asm、forge-site-parser）：MIT，来源 https://github.com/Voxelum/minecraft-launcher-core-node 。使用 npm 发布包，未复制其源文件到本项目实现。
 - Undici：MIT；yazl：MIT；其余实际传递包及不同嵌套版本均列入生成清单，不能用直接依赖列表代替。
+- pngjs：MIT，来源 https://github.com/pngjs/pngjs 。用于有大小限制的 Minecraft 皮肤 PNG 验证和重编码，完整许可已并入生成清单。
 - Electron：MIT。随运行时保留根目录 `LICENSE.electron.txt` 和 `LICENSES.chromium.html`。后者包含 Chromium、Node.js、V8 及其组件的完整通知。Electron npm 下载器只用于构建，不在应用运行时依赖中。
 - boolbase@1.0.0 npm 包缺少独立 LICENSE；按包内 ISC 声明，从 https://raw.githubusercontent.com/fb55/boolbase/master/LICENSE 保存上游正文至 `notices/boolbase-LICENSE`，生成许可时并入。作者 Felix Boehm。
 
