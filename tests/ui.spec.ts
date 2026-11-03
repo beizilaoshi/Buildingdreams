@@ -172,7 +172,10 @@ test("real Electron empty library, keyboard opening skip, settings and identity 
       page.getByRole("button", { name: "安装游戏", exact: true }),
     ).toBeVisible();
     await page.getByRole("button", { name: "个性化", exact: true }).click();
-    await page.getByLabel("主题", { exact: true }).selectOption("light");
+    await page
+      .getByRole("radiogroup", { name: "主题", exact: true })
+      .getByRole("radio", { name: "浅色", exact: true })
+      .click();
     await page.getByLabel("减少动态效果", { exact: true }).check();
     await page.getByRole("button", { name: "设置", exact: true }).click();
     await page.getByLabel("本地玩家名").fill("Dreamer");
@@ -397,7 +400,9 @@ test("real IPC installs a fixture version and filters Modrinth versions by compa
       },
     );
     await page.getByRole("button", { name: "安装游戏", exact: true }).click();
-    await expect(page.getByLabel("Minecraft 版本")).toHaveValue("1.fixture");
+    await expect(
+      page.getByRole("radiogroup", { name: "Minecraft 版本", exact: true }),
+    ).toHaveAttribute("data-value", "1.fixture");
     await page.getByLabel("游戏名称").fill("Fixture World");
     await page.getByRole("button", { name: "开始安装", exact: true }).click();
     await expect(page.getByText("已完成", { exact: true })).toBeVisible();
@@ -443,7 +448,10 @@ test("real IPC installs a fixture version and filters Modrinth versions by compa
       };
     });
     await page.getByRole("button", { name: "模组", exact: true }).click();
-    await page.getByLabel("兼容加载器").selectOption("fabric");
+    await page
+      .getByRole("radiogroup", { name: "兼容加载器" })
+      .getByRole("radio", { name: "Fabric", exact: true })
+      .click();
     await page.getByLabel("搜索 Mod").fill("fixture");
     await page.getByRole("button", { name: "搜索", exact: true }).click();
     await expect(
@@ -451,7 +459,10 @@ test("real IPC installs a fixture version and filters Modrinth versions by compa
     ).toBeVisible();
     await page.getByRole("button", { name: "选择版本", exact: true }).click();
     await expect(
-      page.getByText("Compatible release · 1.fixture · fabric"),
+      page.getByRole("radio", {
+        name: "Compatible release · 1.fixture · fabric",
+        exact: true,
+      }),
     ).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -525,7 +536,10 @@ test("wallpaper import uses managed protocol and developer link remains constrai
       }, wallpaper),
     ).toBe(true);
     await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
-    await page.getByLabel("主题", { exact: true }).selectOption("system");
+    await page
+      .getByRole("radiogroup", { name: "主题", exact: true })
+      .getByRole("radio", { name: "跟随系统", exact: true })
+      .click();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
     await expect(page.locator("html")).toHaveAttribute(
       "data-motion",
@@ -589,13 +603,18 @@ test("out-of-order loader responses cannot repopulate a superseded selection", a
       };
     });
     await page.getByRole("button", { name: "下载", exact: true }).click();
-    await expect(page.getByLabel("Minecraft 版本")).toHaveValue("1.20.1");
-    const kind = page.getByLabel("加载器", { exact: true });
-    const versions = page.getByLabel("加载器版本", { exact: true });
+    await expect(
+      page.getByRole("radiogroup", { name: "Minecraft 版本", exact: true }),
+    ).toHaveAttribute("data-value", "1.20.1");
+    const kind = page.getByRole("radiogroup", { name: "加载器", exact: true });
+    const versions = page.getByRole("radiogroup", {
+      name: "加载器版本",
+      exact: true,
+    });
     const install = page.getByRole("button", { name: "开始安装", exact: true });
-    await kind.selectOption("forge");
+    await kind.getByRole("radio", { name: "Forge", exact: true }).click();
     await expect(install).toBeDisabled();
-    await kind.selectOption("fabric");
+    await kind.getByRole("radio", { name: "Fabric", exact: true }).click();
     await expect
       .poll(() =>
         app.evaluate(() => (globalThis as any).__loaderReplies.length),
@@ -606,31 +625,34 @@ test("out-of-order loader responses cannot repopulate a superseded selection", a
         JSON.stringify([{ loader: { version: "0.16.10", stable: true } }]),
       ),
     );
-    await expect(versions).toHaveValue("0.16.10");
+    await expect(versions).toHaveAttribute("data-value", "0.16.10");
     await expect(install).toBeEnabled();
     await app.evaluate(() =>
       (globalThis as any).__loaderReplies[0](
         "<metadata><versioning><versions><version>1.20.1-47.3.0</version></versions></versioning></metadata>",
       ),
     );
-    await expect(versions.locator("option")).toHaveCount(1);
-    await expect(versions).toHaveValue("0.16.10");
-    await page.getByLabel("Minecraft 版本").selectOption("1.21.1");
+    await expect(versions.getByRole("radio")).toHaveCount(1);
+    await expect(versions).toHaveAttribute("data-value", "0.16.10");
+    await page
+      .getByRole("radiogroup", { name: "Minecraft 版本", exact: true })
+      .getByRole("radio", { name: "1.21.1", exact: true })
+      .click();
     await expect(install).toBeDisabled();
     await expect
       .poll(() =>
         app.evaluate(() => (globalThis as any).__loaderReplies.length),
       )
       .toBe(3);
-    await kind.selectOption("");
+    await kind.getByRole("radio", { name: "原版", exact: true }).click();
     await expect(install).toBeEnabled();
     await app.evaluate(() =>
       (globalThis as any).__loaderReplies[2](
         JSON.stringify([{ loader: { version: "0.16.11", stable: true } }]),
       ),
     );
-    await expect(versions.locator("option")).toHaveCount(0);
-    await expect(versions).toHaveValue("");
+    await expect(versions.getByRole("radio")).toHaveCount(0);
+    await expect(versions).toHaveAttribute("data-value", "");
   } finally {
     await app.close();
     await rm(data, { recursive: true, force: true });
@@ -693,6 +715,261 @@ test("terminal device-login states dismiss through Close and Escape", async () =
         await modal.getByRole("button", { name: "关闭", exact: true }).click();
       else await page.keyboard.press("Escape");
       await expect(modal).toHaveCount(0);
+    }
+  } finally {
+    await app.close();
+    await rm(data, { recursive: true, force: true });
+  }
+});
+
+test("desktop cards keep navigation visible and version search bounded at minimum size", async () => {
+  const data = await mkdtemp(join(tmpdir(), "zhumeng-cards-"));
+  const app = await electron.launch({
+    args: ["."],
+    env: { ...process.env, ZHUMENG_DATA_DIR: data },
+  });
+  try {
+    const page = await app.firstWindow();
+    await page.waitForSelector(".home-intro");
+    await page.keyboard.press("Escape");
+    await app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()[0].setSize(960, 640),
+    );
+    for (const name of [
+      "首页",
+      "游戏库",
+      "下载",
+      "模组",
+      "整合包",
+      "个性化",
+      "设置",
+      "关于",
+    ]) {
+      const nav = page
+        .getByRole("navigation")
+        .getByRole("button", { name, exact: true });
+      await expect(nav).toBeInViewport();
+      await expect(nav.locator(".nav-label")).toBeVisible();
+    }
+    await app.evaluate(() => {
+      globalThis.fetch = async () =>
+        new Response(
+          JSON.stringify({
+            versions: Array.from({ length: 921 }, (_, i) => ({
+              id: `fixture-${i}`,
+              type: i % 2 ? "snapshot" : "release",
+              url: "https://fixture.invalid/version",
+            })),
+          }),
+        );
+    });
+    await page.getByRole("button", { name: "下载", exact: true }).click();
+    await expect(page.locator("select, details")).toHaveCount(0);
+    const choices = page.getByRole("radiogroup", {
+      name: "Minecraft 版本",
+      exact: true,
+    });
+    await expect(choices.getByRole("radio")).toHaveCount(24);
+    await choices
+      .getByRole("button", { name: "显示更多", exact: true })
+      .click();
+    await expect(choices.getByRole("radio")).toHaveCount(48);
+    await choices.getByRole("button", { name: "正式版", exact: true }).click();
+    await expect(choices.getByRole("radio")).toHaveCount(24);
+    await expect(choices.getByRole("radio").last()).toHaveText(
+      "fixture-46 · 正式版",
+    );
+    await choices.getByRole("button", { name: "快照", exact: true }).click();
+    await expect(choices.getByRole("radio").first()).toHaveText(
+      "fixture-1 · 快照",
+    );
+    await expect(choices).toHaveAttribute("data-value", "fixture-0");
+    await choices.getByRole("button", { name: "全部", exact: true }).click();
+    await page
+      .getByRole("searchbox", { name: "搜索 Minecraft 版本", exact: true })
+      .fill("fixture-920");
+    await page.keyboard.press("ArrowLeft");
+    await expect(choices).toHaveAttribute("data-value", "fixture-0");
+    expect(
+      await page
+        .getByRole("searchbox", { name: "搜索 Minecraft 版本", exact: true })
+        .evaluate((node: HTMLInputElement) => node.selectionStart),
+    ).toBe(10);
+    await choices
+      .getByRole("radio", { name: "fixture-920 · 正式版", exact: true })
+      .click();
+    await expect(choices.getByRole("radio", { checked: true })).toHaveAttribute(
+      "data-value",
+      "fixture-920",
+    );
+    await expect(
+      page.getByRole("button", { name: "开始安装", exact: true }),
+    ).toBeEnabled();
+    await page.getByRole("button", { name: "个性化", exact: true }).click();
+    await expect(page.locator("select, details")).toHaveCount(0);
+    await expect(page.getByText("游戏库视图", { exact: true })).toHaveCount(0);
+    await expect(page.getByText("显示导航文字", { exact: true })).toHaveCount(
+      0,
+    );
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+  } finally {
+    await app.close();
+    await rm(data, { recursive: true, force: true });
+  }
+});
+
+test("visible choice cards persist appearance, selected game/account and runtime scope values", async () => {
+  const data = await mkdtemp(join(tmpdir(), "zhumeng-choice-ui-"));
+  const { mkdir, writeFile } = await import("node:fs/promises");
+  const root = join(data, "games");
+  for (const id of ["Alpha", "Beta"]) {
+    await mkdir(join(root, "versions", id), { recursive: true });
+    await writeFile(
+      join(root, "versions", id, id + ".json"),
+      JSON.stringify({
+        id,
+        mainClass: "Main",
+        minecraftArguments: "",
+        libraries: [],
+      }),
+    );
+  }
+  const start = () =>
+    electron.launch({
+      args: ["."],
+      env: { ...process.env, ZHUMENG_DATA_DIR: data },
+    });
+  let app = await start();
+  try {
+    let page = await app.firstWindow();
+    await page.waitForSelector(".home-intro");
+    await page.keyboard.press("Escape");
+    await page.evaluate(async (root) => {
+      await window.launcher.invoke("instances.import", root);
+      await window.launcher.invoke("accounts.addLocal", "PlayerOne");
+      await window.launcher.invoke("accounts.addLocal", "PlayerTwo");
+      await window.launcher.invoke("settings.patch", {
+        libraryView: "list",
+        navigationLabels: false,
+        openingEnabled: false,
+      });
+    }, root);
+    await page.reload();
+    await page.waitForSelector(".home-intro");
+    await page
+      .locator(".home-game-card")
+      .filter({ has: page.getByRole("heading", { name: "Beta", exact: true }) })
+      .click();
+    await expect(page.locator(".launch-panel h2")).toHaveText("Beta");
+    await page
+      .getByRole("radiogroup", { name: "当前账号", exact: true })
+      .getByRole("radio", { name: "PlayerTwo", exact: true })
+      .click();
+    await expect(page.locator(".home-aside h3")).toHaveText("PlayerTwo");
+    await page
+      .getByRole("navigation")
+      .getByRole("button", { name: "设置", exact: true })
+      .click();
+    const scope = page.getByRole("radiogroup", {
+      name: "配置范围",
+      exact: true,
+    });
+    await scope
+      .getByRole("radio", { name: "新游戏默认值", exact: true })
+      .click();
+    await page.getByLabel("最大内存（MB）", { exact: true }).fill("6144");
+    await page
+      .getByRole("button", { name: "保存运行配置", exact: true })
+      .click();
+    await scope.getByRole("radio", { name: "当前实例", exact: true }).click();
+    await expect(
+      page.getByLabel("最大内存（MB）", { exact: true }),
+    ).toHaveValue("2048");
+    await page.getByLabel("最大内存（MB）", { exact: true }).fill("8192");
+    await page
+      .getByRole("button", { name: "保存运行配置", exact: true })
+      .click();
+    await expect
+      .poll(() =>
+        page.evaluate(async () => ({
+          defaults: (await window.launcher.invoke("settings.read", undefined))
+            .memoryMb,
+          game: (
+            await window.launcher.invoke("instances.list", undefined)
+          ).find((x) => x.name === "Beta")?.memoryMb,
+        })),
+      )
+      .toEqual({ defaults: 6144, game: 8192 });
+    await page
+      .getByRole("navigation")
+      .getByRole("button", { name: "个性化", exact: true })
+      .click();
+    for (const [group, name] of [
+      ["主题", "浅色"],
+      ["壁纸填充", "完整显示"],
+      ["界面密度", "紧凑"],
+      ["开场主题", "极简"],
+    ]) {
+      const radio = page
+        .getByRole("radiogroup", { name: group, exact: true })
+        .getByRole("radio", { name, exact: true });
+      await radio.click();
+      await expect(radio).toHaveAttribute("aria-checked", "true");
+    }
+    await expect
+      .poll(() =>
+        page.evaluate(() => window.launcher.invoke("settings.read", undefined)),
+      )
+      .toMatchObject({
+        theme: "light",
+        wallpaperFit: "contain",
+        density: "compact",
+        openingTheme: "minimal",
+      });
+    await app.close();
+    app = await start();
+    page = await app.firstWindow();
+    await page.waitForSelector(".home-intro");
+    await expect(page.locator(".launch-panel h2")).toHaveText("Beta");
+    await expect(page.locator(".home-aside h3")).toHaveText("PlayerTwo");
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+    await expect(page.locator("html")).toHaveAttribute(
+      "data-density",
+      "compact",
+    );
+    await page
+      .getByRole("navigation")
+      .getByRole("button", { name: "游戏库", exact: true })
+      .click();
+    await expect(page.locator(".library-grid > .game-card")).toHaveCount(2);
+    await expect(
+      page.getByRole("button", { name: "卡片 / 列表", exact: true }),
+    ).toHaveCount(0);
+    for (const name of [
+      "首页",
+      "游戏库",
+      "下载",
+      "模组",
+      "整合包",
+      "个性化",
+      "设置",
+      "关于",
+    ]) {
+      await page
+        .getByRole("navigation")
+        .getByRole("button", { name, exact: true })
+        .click();
+      await expect(page.locator("select,details")).toHaveCount(0);
+      await expect(
+        page
+          .getByRole("navigation")
+          .getByRole("button", { name, exact: true })
+          .locator(".nav-label"),
+      ).toBeVisible();
     }
   } finally {
     await app.close();

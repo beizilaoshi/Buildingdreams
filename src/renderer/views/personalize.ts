@@ -1,3 +1,4 @@
+import { choice } from "../components/choice";
 import {
   api,
   state,
@@ -6,7 +7,6 @@ import {
   heading,
   panel,
   field,
-  select,
   input,
   notify,
 } from "../ui";
@@ -18,13 +18,20 @@ export function personalize() {
   const node = e("div");
   node.append(
     heading(
-      "把筑梦，变成你的模样",
+      "个性化",
       "光影、玻璃与动效，随心而动。所有修改即时生效并自动保存。",
     ),
   );
   const save = async (patch: Partial<Settings>) => {
     state.settings = await api("settings.patch", patch);
     applySettings(state.settings);
+    for (const item of Array.from(
+      gallery.querySelectorAll<HTMLButtonElement>("[data-wallpaper]"),
+    ))
+      item.setAttribute(
+        "aria-pressed",
+        String(item.dataset.wallpaper === state.settings.wallpaper),
+      );
   };
   const wallpapers = panel("窗外的风景");
   const gallery = e("div", "wallpaper-gallery");
@@ -40,6 +47,11 @@ export function personalize() {
       title,
       () => save({ wallpaper: "builtin:" + id }),
       "wallpaper-choice",
+    );
+    choice.dataset.wallpaper = "builtin:" + id;
+    choice.setAttribute(
+      "aria-pressed",
+      String(state.settings.wallpaper === "builtin:" + id),
     );
     choice.style.backgroundImage = `linear-gradient(transparent,#101628aa),url("./assets/${file}.png")`;
     gallery.append(choice);
@@ -63,7 +75,7 @@ export function personalize() {
     label: string,
     options: [string, string][],
   ) => {
-    const control = select(options, String(state.settings[key]));
+    const control = choice(options, String(state.settings[key]));
     control.onchange = () => void save({ [key]: control.value }).catch(notify);
     grid.append(field(label, control));
   };
@@ -123,11 +135,7 @@ export function personalize() {
     ["comfortable", "舒适"],
     ["compact", "紧凑"],
   ]);
-  choices("libraryView", "游戏库视图", [
-    ["cards", "卡片"],
-    ["list", "列表"],
-  ]);
-  check("navigationLabels", "显示导航文字");
+
   glass.append(grid);
   node.append(glass);
   const motion = panel(

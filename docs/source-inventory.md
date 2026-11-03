@@ -1,6 +1,6 @@
 # 来源与文件清单
 
-本项目为新架构，未复制 PCL 代码。原始压缩包与原美术目录未修改。
+本项目采用新的 Electron / TypeScript 架构。导入游戏的数据目录兼容规则参考 PCL 2.12.7.3 的 PathIndie 与 PCL/Setup.ini 设置语义（VersionArgumentIndieV2 与旧值 1/2），在 instances.ts 中以 TypeScript 实现；这是少量兼容规则参考，未整份搬运上游项目、VB 实现、品牌或二进制。细节见 [兼容规则参考](source-references.md)。未测算代码复用百分比。原始压缩包与原美术目录未修改。
 
 自有实现：src/main 的 Electron 窗口/IPC/路由，src/main/services 的设置、实例、Java、启动、下载、安装、加载器、账户、Mod 与整合包服务；src/shared 的类型/验证；src/renderer 的八个页面、UI、样式与开场动画。测试位于 tests，发行与验收脚本位于 scripts。
 

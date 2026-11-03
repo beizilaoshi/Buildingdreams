@@ -1,6 +1,14 @@
 # 2026-11-03 Windows 发行验收
 
-环境：Windows 11（10.0.26100）、x64，Node 25.6.0、Java 21.0.10、Electron 45.2.1。工作区 `E:\筑梦启动器`。所有联网游戏/账号测试使用 `validation/` 内隔离目录，未使用用户实际游戏、微软账户或 CurseForge key。源码来源说明：新架构，未复制 PCL 代码；复用用户许可美术与 MIT XMCL，详见 [来源清单](source-inventory.md)。
+## 最新卡片界面修订（源码验收）
+
+新界面说明见 [卡片工作区修订](card-workspace.md)。本次 `npm run verify` 的类型检查、108 项单元测试与生产构建通过；Electron 首轮 9/10，唯一失败为旧 Mod 版本文本定位同时匹配新选择摘要与卡片。改用精确 radio 定位后，最终 `npx playwright test tests/ui.spec.ts` **10/10 通过（32.0s）**。新增覆盖 921 个版本仅首批渲染 24 个、搜索/选择、搜索输入方向键不改变选项、最小尺寸导航常显、主题/填充/密度/开场持久化、游戏/账号切换、运行配置范围隔离与全部页面无 select/details。原有导入数据、导出清单、包文件校验、账号与异步加载器响应回归保留。
+
+实际 Electron 截图读取此前联网验收的七个游戏实例，使用独立临时配置与新建本地身份；未启动或修改游戏文件。首页、库、下载、个性化、设置、整合包、关于共 7 页 × 2 尺寸（1280×820、960×640）× 深/浅主题，**28/28** 截图完成；逐页断言全部导航位于视口内、无横向内容溢出、无 select/details。证据位于 `.superpowers/sdd/2026-11-03-zhumeng-launcher/card-*.png` 与 `card-screenshot-checks.json`，日志为 `card-layout-verify.log` / `card-layout-electron-final.log`。
+
+本段仅证明当前源码界面验收；以下发行物/哈希与联网记录为此前已完成的历史证据。新界面尚未重建发行物，须待独立审阅通过后更新包和验收记录。
+
+环境：Windows 11（10.0.26100）、x64，Node 25.6.0、Java 21.0.10、Electron 45.2.1。工作区 `E:\筑梦启动器`。所有联网游戏/账号测试使用 `validation/` 内隔离目录，未使用用户实际游戏、微软账户或 CurseForge key。源码来源说明：新架构，少量 PCL 数据目录兼容规则参考，详见 [兼容规则](source-references.md)；复用用户许可美术与 MIT XMCL，详见 [来源清单](source-inventory.md)。
 
 ## 自动化 fixture 与桌面功能
 

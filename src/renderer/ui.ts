@@ -1,3 +1,4 @@
+import { choice } from "./components/choice";
 import { notify } from "./components/toast";
 export { notify } from "./components/toast";
 import type {
@@ -64,7 +65,7 @@ export function button(text: string, action: () => unknown, className = "") {
   return node;
 }
 export function field(label: string, input: HTMLElement) {
-  const node = e("label", "field");
+  const node = e(input.matches("input,textarea") ? "label" : "div", "field");
   node.append(e("span", "field-label", label), input);
   input.setAttribute("aria-label", label);
   return node;
@@ -75,17 +76,6 @@ export function input(value = "", placeholder = "") {
   node.placeholder = placeholder;
   return node;
 }
-export function select(options: [string, string][], value = "") {
-  const node = document.createElement("select");
-  for (const [id, label] of options) {
-    const option = document.createElement("option");
-    option.value = id;
-    option.textContent = label;
-    node.append(option);
-  }
-  node.value = value;
-  return node;
-}
 export function panel(title: string, subtitle = "") {
   const node = e("section", "glass panel");
   node.append(e("h2", "", title));
@@ -94,17 +84,13 @@ export function panel(title: string, subtitle = "") {
 }
 export function heading(title: string, subtitle: string) {
   const node = e("header", "page-heading");
-  node.append(
-    e("p", "eyebrow", "YOUR NEXT ADVENTURE"),
-    e("h1", "", title),
-    e("p", "muted", subtitle),
-  );
+  node.append(e("h1", "", title), e("p", "muted", subtitle));
   return node;
 }
 export const go = (page: string) =>
   window.dispatchEvent(new CustomEvent("navigate", { detail: page }));
 export function instancePicker() {
-  const node = select(
+  const node = choice(
     state.instances.length
       ? state.instances.map((x) => [x.id, x.name])
       : [["", "暂无游戏实例"]],

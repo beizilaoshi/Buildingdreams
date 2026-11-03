@@ -1,3 +1,4 @@
+import { choice } from "../components/choice";
 import {
   api,
   state,
@@ -8,7 +9,6 @@ import {
   panel,
   field,
   input,
-  select,
   instancePicker,
   notify,
   refresh,
@@ -17,15 +17,13 @@ import { dialog } from "../components/dialog";
 import type { DeviceLogin } from "../../shared/types";
 export function settings() {
   const node = e("div");
-  node.append(
-    heading("为旅程做好准备", "管理运行环境与身份，让每次启动都从容。"),
-  );
+  node.append(heading("设置", "管理运行环境与身份，让每次启动都从容。"));
   const runtime = panel(
     "Java 与内存",
     "当前实例的配置独立保存；全局默认应用到新安装的游戏。",
   );
   runtime.append(instancePicker());
-  const scope = select(
+  const scope = choice(
     [
       ["instance", "当前实例"],
       ["global", "新游戏默认值"],

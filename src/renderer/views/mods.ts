@@ -1,3 +1,4 @@
+import { choice } from "../components/choice";
 import {
   api,
   state,
@@ -8,7 +9,6 @@ import {
   panel,
   input,
   field,
-  select,
   instancePicker,
   notify,
 } from "../ui";
@@ -27,7 +27,7 @@ export function contentSearch(type: "mod" | "modpack") {
     "Minecraft 版本（可选）",
   );
   minecraft.setAttribute("aria-label", "兼容版本");
-  const loader = select(
+  const loader = choice(
     [
       ["", "所有加载器"],
       ["fabric", "Fabric"],
@@ -84,17 +84,25 @@ export function contentSearch(type: "mod" | "modpack") {
               body.append(
                 e("p", "muted", "没有符合当前游戏版本和加载器的版本。"),
               );
-            for (const version of versions) {
-              const line = e("div", "version-row");
-              line.append(
-                e(
-                  "span",
-                  "",
+            if (versions.length) {
+              const choices = choice(
+                versions.map((version) => [
+                  version.id,
                   `${version.name} · ${version.game_versions.join(", ")} · ${version.loaders.join(", ")}`,
-                ),
+                ]),
+                versions[0].id,
+                true,
+              );
+              choices.setAttribute("aria-label", "项目版本");
+              body.append(
+                choices,
                 button(
                   "安装",
                   async () => {
+                    const version = versions.find(
+                      (item) => item.id === choices.value,
+                    );
+                    if (!version) throw new Error("请选择项目版本");
                     if (type === "mod") {
                       const instance = selected();
                       if (!instance)
@@ -114,7 +122,6 @@ export function contentSearch(type: "mod" | "modpack") {
                   "primary",
                 ),
               );
-              body.append(line);
             }
             const modal = dialog(hit.title + " · 版本", body);
           },
@@ -154,10 +161,7 @@ export function contentSearch(type: "mod" | "modpack") {
 export function mods() {
   const node = e("div");
   node.append(
-    heading(
-      "为世界增添想象",
-      "寻找契合版本的模组，也照顾已经安装的每一份创意。",
-    ),
+    heading("模组", "寻找契合版本的模组，也照顾已经安装的每一份创意。"),
   );
   const current = panel("当前实例");
   current.append(instancePicker());

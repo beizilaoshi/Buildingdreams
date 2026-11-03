@@ -14,11 +14,11 @@ import {
 import { dialog } from "../components/dialog";
 export function library() {
   const node = e("div");
-  node.append(heading("你的世界", "把每一次出发，都留在这里。"));
+  node.append(heading("游戏库", "把每一次出发，都留在这里。"));
   const tools = e("div", "toolbar");
   const search = input("", "搜索游戏或版本");
   search.setAttribute("aria-label", "搜索游戏");
-  const grid = e("div", `library-grid ${state.settings.libraryView}`);
+  const grid = e("div", "library-grid");
   const render = () => {
     grid.replaceChildren();
     for (const item of state.instances
@@ -115,17 +115,6 @@ export function library() {
   search.oninput = render;
   tools.append(
     search,
-    button(
-      "卡片 / 列表",
-      async () => {
-        state.settings = await api("settings.patch", {
-          libraryView:
-            state.settings.libraryView === "cards" ? "list" : "cards",
-        });
-        go("library");
-      },
-      "quiet",
-    ),
     button(
       "导入游戏目录",
       async () => {

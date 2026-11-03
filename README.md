@@ -44,4 +44,6 @@ node --test scripts/package-smoke-guards.test.cjs # 验收脚本的失败/端点
 
 `npm run dist` 使用仓库内已复制素材和图标，不读取原始美术来源。可选 `electron scripts/make-icon.cjs` 从许可开场图重新生成 ICO。不得将 `validation/` 或自己的账号数据打入发行版。
 
-许可及来源见 THIRD-PARTY-NOTICES.md、ASSET-SOURCES.md、生成的 runtime-dependencies.json 与 licenses.txt；发行版附带 Electron/Chromium 完整通知。项目采用新架构，未复制 PCL 代码，复用许可美术和 MIT XMCL。测试、真实联网、桌面截图与限制分别记录于 docs/verification.md。
+许可及来源见 THIRD-PARTY-NOTICES.md、ASSET-SOURCES.md、生成的 runtime-dependencies.json 与 licenses.txt；发行版附带 Electron/Chromium 完整通知。项目采用新架构；导入游戏的数据目录兼容规则参考 PCL 少量相关代码并以 TypeScript 实现，详见 docs/source-references.md。复用许可美术和 MIT XMCL。测试、真实联网、桌面截图与限制分别记录于 docs/verification.md。
+
+界面使用常显侧栏与卡片工作区：主题、加载器、账号、实例等选项直接呈现，不使用折叠或下拉选择菜单。长版本列表支持搜索、正式版/快照筛选和分批显示；游戏库始终使用卡片，密度可在个性化页调整。

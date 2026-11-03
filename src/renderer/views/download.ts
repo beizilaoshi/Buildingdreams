@@ -1,3 +1,4 @@
+import { choice } from "../components/choice";
 import {
   api,
   state,
@@ -7,7 +8,6 @@ import {
   panel,
   field,
   input,
-  select,
   notify,
 } from "../ui";
 import type { LoaderKind } from "../../shared/types";
@@ -59,20 +59,18 @@ export function taskCards() {
 }
 export function download() {
   const node = e("div");
-  node.append(
-    heading("发现新的开始", "选择 Minecraft 版本，再为世界添一点可能。"),
-  );
+  node.append(heading("下载与安装", "选择游戏与加载器版本，查看安装任务。"));
   const form = panel("安装 Minecraft", "所有文件经过校验后才会加入游戏库。");
   const name = input("我的世界", "游戏名称");
-  const version = select([["", "正在获取官方版本…"]]);
-  const loader = select([
+  const version = choice([], "", true);
+  const loader = choice([
     ["", "原版"],
     ["fabric", "Fabric"],
     ["quilt", "Quilt"],
     ["forge", "Forge"],
     ["neoforge", "NeoForge"],
   ]);
-  const loaderVersion = select([["", "先选择加载器"]]);
+  const loaderVersion = choice([], "", true);
   let loading = false;
   let loadersPending = false;
   let loaderGeneration = 0;
@@ -87,7 +85,7 @@ export function download() {
     const generation = ++loaderGeneration;
     const requestedKind = loader.value;
     const requestedMinecraft = version.value;
-    loaderVersion.replaceChildren();
+    loaderVersion.setOptions([]);
     loadersPending = Boolean(requestedKind && requestedMinecraft);
     loaderVersion.disabled = true;
     updateInstallState();
@@ -102,11 +100,11 @@ export function download() {
         minecraft: requestedMinecraft,
       });
       if (!current()) return;
-      loaderVersion.replaceChildren(
-        ...versions.map(
-          (x) =>
-            new Option(`${x.version}${x.stable ? " · 稳定" : ""}`, x.version),
-        ),
+      loaderVersion.setOptions(
+        versions.map((x) => ({
+          value: x.version,
+          label: `${x.version}${x.stable ? " · 稳定" : ""}`,
+        })),
       );
       loaderVersion.disabled = !versions.length;
     } catch (error) {
@@ -163,19 +161,17 @@ export function download() {
   node.append(form, e("h2", "section-title", "下载任务"), taskCards());
   void api("install.versions", undefined)
     .then((versions) => {
-      version.replaceChildren();
-      for (const item of versions) {
-        version.add(
-          new Option(
-            `${item.id}${item.type === "release" ? " · 正式版" : item.type === "snapshot" ? " · 快照" : ""}`,
-            item.id,
-          ),
-        );
-      }
+      version.setOptions(
+        versions.map((item) => ({
+          value: item.id,
+          label: `${item.id}${item.type === "release" ? " · 正式版" : item.type === "snapshot" ? " · 快照" : ""}`,
+          category: item.type,
+        })),
+      );
       void reloadLoaders();
     })
     .catch((error) => {
-      version.replaceChildren(new Option("获取失败，请重新进入重试", ""));
+      version.setOptions([]);
       notify(error);
     });
   return node;

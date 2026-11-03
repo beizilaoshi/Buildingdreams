@@ -1,3 +1,4 @@
+import { choice } from "../components/choice";
 import {
   api,
   selected,
@@ -7,7 +8,6 @@ import {
   panel,
   field,
   input,
-  select,
   notify,
 } from "../ui";
 import { contentSearch } from "./mods";
@@ -15,10 +15,7 @@ import type { PackInstallOptions, PackPreview } from "../../shared/packs";
 export function packs() {
   const node = e("div");
   node.append(
-    heading(
-      "带着整个世界出发",
-      "在线发现、导入与导出，让精心搭配的冒险触手可及。",
-    ),
+    heading("整合包", "在线发现、导入与导出，让精心搭配的冒险触手可及。"),
   );
   const local = panel(
     "本地整合包",
@@ -90,7 +87,7 @@ export function packs() {
               "",
               `项目 ${missing.projectID} / 文件 ${missing.fileID} · 尚未提供`,
             );
-            const target = select([
+            const target = choice([
               ["mods", "Mod"],
               ["resourcepacks", "资源包"],
               ["shaderpacks", "光影包"],
