@@ -1,3 +1,4 @@
+import { versionBrowser } from "../components/version-browser";
 import { choice } from "../components/choice";
 import {
   api,
@@ -61,8 +62,10 @@ export function download() {
   const node = e("div");
   node.append(heading("下载与安装", "选择游戏与加载器版本，查看安装任务。"));
   const form = panel("安装 Minecraft", "所有文件经过校验后才会加入游戏库。");
+  form.classList.add("version-install-detail");
   const name = input("我的世界", "游戏名称");
-  const version = choice([], "", true);
+  const version = { value: "" };
+  const detailTitle = form.querySelector("h2")!;
   const loader = choice([
     ["", "原版"],
     ["fabric", "Fabric"],
@@ -71,6 +74,9 @@ export function download() {
     ["neoforge", "NeoForge"],
   ]);
   const loaderVersion = choice([], "", true);
+  const loaderVersionField = field("加载器版本", loaderVersion);
+  const loaderStatus = e("p", "muted");
+  loaderStatus.setAttribute("role", "status");
   let loading = false;
   let loadersPending = false;
   let loaderGeneration = 0;
@@ -88,7 +94,11 @@ export function download() {
     loaderVersion.setOptions([]);
     loadersPending = Boolean(requestedKind && requestedMinecraft);
     loaderVersion.disabled = true;
+    loaderVersionField.hidden = !requestedKind;
     updateInstallState();
+    loaderStatus.textContent = loadersPending
+      ? "正在获取加载器版本…"
+      : "原版安装无需加载器。";
     if (!loadersPending) return;
     const current = () =>
       generation === loaderGeneration &&
@@ -107,8 +117,14 @@ export function download() {
         })),
       );
       loaderVersion.disabled = !versions.length;
+      loaderStatus.textContent = versions.length
+        ? "请选择需要安装的加载器版本。"
+        : "此 Minecraft 版本暂无可用加载器。";
     } catch (error) {
-      if (current()) notify(error);
+      if (current()) {
+        loaderStatus.textContent = "加载器版本获取失败，请切换加载器后重试。";
+        notify(error);
+      }
     } finally {
       if (current()) {
         loadersPending = false;
@@ -116,15 +132,15 @@ export function download() {
       }
     }
   };
-  version.onchange = () => void reloadLoaders().catch(notify);
+
   loader.onchange = () => void reloadLoaders().catch(notify);
   loaderVersion.onchange = updateInstallState;
   const grid = e("div", "form-grid");
   grid.append(
     field("游戏名称", name),
-    field("Minecraft 版本", version),
+
     field("加载器", loader),
-    field("加载器版本", loaderVersion),
+    loaderVersionField,
   );
   const installButton = button(
     "开始安装",
@@ -156,22 +172,36 @@ export function download() {
     },
     "primary",
   );
-  form.append(grid, installButton);
+  form.append(grid, loaderStatus, installButton);
   updateInstallState();
-  node.append(form, e("h2", "section-title", "下载任务"), taskCards());
-  void api("install.versions", undefined)
-    .then((versions) => {
-      version.setOptions(
-        versions.map((item) => ({
-          value: item.id,
-          label: `${item.id}${item.type === "release" ? " · 正式版" : item.type === "snapshot" ? " · 快照" : ""}`,
-          category: item.type,
-        })),
-      );
-      void reloadLoaders();
-    })
+  const browser = versionBrowser((item) => {
+    version.value = item.id;
+    detailTitle.textContent = `安装 ${item.id}`;
+    browser.node.hidden = true;
+    form.hidden = false;
+    node.closest("main")?.scrollTo({ top: 0 });
+    void reloadLoaders();
+    detailTitle.tabIndex = -1;
+    detailTitle.focus({ preventScroll: true });
+  });
+  form.prepend(
+    button(
+      "返回版本列表",
+      () => {
+        form.hidden = true;
+        browser.node.hidden = false;
+      },
+      "quiet",
+    ),
+  );
+  form.hidden = true;
+  const tasks = panel("下载任务");
+  tasks.append(taskCards());
+  node.append(browser.node, form, tasks);
+  void api("install.catalog", undefined)
+    .then((catalog) => browser.setCatalog(catalog))
     .catch((error) => {
-      version.setOptions([]);
+      browser.error();
       notify(error);
     });
   return node;

@@ -1,3 +1,7 @@
+import {
+  sortMinecraftVersions,
+  type MinecraftCatalog,
+} from "../../shared/minecraft-versions";
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rm, access } from "node:fs/promises";
 import { join } from "node:path";
@@ -35,6 +39,7 @@ interface ManifestEntry {
   url: string;
   sha1?: string;
   type?: string;
+  releaseTime?: string;
 }
 interface AssetIndex {
   objects: Record<string, { hash: string; size: number }>;
@@ -51,23 +56,81 @@ export class InstallService {
     } = {},
   ) {}
   async versions(signal?: AbortSignal): Promise<ManifestEntry[]> {
-    const manifest = await this.network.json<{ versions: ManifestEntry[] }>(
+    return (await this.catalog(signal)).versions;
+  }
+  async catalog(signal?: AbortSignal): Promise<MinecraftCatalog> {
+    const manifest = await this.network.json<{
+      versions: ManifestEntry[];
+      latest?: { release?: string; snapshot?: string };
+    }>(
       this.sources.manifestUrl ??
         "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json",
       signal,
     );
-    if (!Array.isArray(manifest.versions))
+    if (
+      !manifest ||
+      !Array.isArray(manifest.versions) ||
+      manifest.versions.length > 10000
+    )
       throw new Error("无效 Minecraft 清单");
-    return manifest.versions.map((entry) => {
-      versionSegment(entry.id);
-      this.network.validateUrl(entry.url);
-      return {
-        id: entry.id,
-        url: entry.url,
-        sha1: entry.sha1,
-        type: entry.type,
-      };
-    });
+    const ids = new Set<string>();
+    const versions = sortMinecraftVersions(
+      manifest.versions.map((entry) => {
+        if (!entry || typeof entry !== "object")
+          throw new Error("无效 Minecraft 清单项");
+        versionSegment(entry.id);
+        if (ids.has(entry.id)) throw new Error("重复 Minecraft 版本");
+        ids.add(entry.id);
+        if (typeof entry.url !== "string") throw new Error("无效版本地址");
+        this.network.validateUrl(entry.url);
+        if (
+          entry.type !== undefined &&
+          ![
+            "release",
+            "snapshot",
+            "old_alpha",
+            "old_beta",
+            "special",
+            "pending",
+          ].includes(entry.type)
+        )
+          throw new Error("无效版本类型");
+        if (
+          entry.releaseTime !== undefined &&
+          (typeof entry.releaseTime !== "string" ||
+            entry.releaseTime.length > 64 ||
+            !Number.isFinite(Date.parse(entry.releaseTime)))
+        )
+          throw new Error("无效版本时间");
+        if (
+          entry.sha1 !== undefined &&
+          (typeof entry.sha1 !== "string" ||
+            !/^[a-f0-9]{40}$/i.test(entry.sha1))
+        )
+          throw new Error("无效版本校验和");
+        return {
+          id: entry.id,
+          url: entry.url,
+          type: entry.type,
+          sha1: entry.sha1,
+          releaseTime: entry.releaseTime,
+        };
+      }),
+    );
+    const latest: MinecraftCatalog["latest"] = {};
+    if (manifest.latest !== undefined) {
+      if (!manifest.latest || typeof manifest.latest !== "object")
+        throw new Error("无效最新版本信息");
+      for (const kind of ["release", "snapshot"] as const) {
+        const id = manifest.latest[kind];
+        if (id !== undefined) {
+          if (typeof id !== "string" || !ids.has(id))
+            throw new Error("最新版本不存在");
+          latest[kind] = id;
+        }
+      }
+    }
+    return { latest, versions };
   }
   installVanilla(
     name: string,

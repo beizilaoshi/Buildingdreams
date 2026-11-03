@@ -2,7 +2,9 @@
 
 筑梦启动器，开发者：杯艺宣。
 
-本项目采用新架构，未复制 PCL 实现代码。仅复用用户许可的既有美术资源和 MIT 许可的 XMCL 依赖。素材逐项清单见 ASSET-SOURCES.md；复制后的文件随应用分发，构建和运行无需原始素材目录。
+本项目采用 Electron/TypeScript 架构，并按用户授权选择性参考、移植 PCL 行为与少量图标；未整体替换为改名的 PCL 二进制。具体来源见 docs/pcl-source-references.md。素材逐项清单见 ASSET-SOURCES.md；复制后的文件随应用分发，构建和运行无需原始素材目录。
+
+PCL 版本浏览器四个方块图标与分类规则的来源及权利归属见 notices/pcl-version-assets.txt；该通知并入应用第三方许可。未宣称原始档案或 Minecraft 美术采用 MIT 许可。
 
 运行时软件的准确版本、仓库和许可位置由 `node scripts/licenses.mjs` 从实际解析的直接与传递依赖生成，见 `public/runtime-dependencies.json`。完整许可正文见 `public/licenses.txt`，应用“关于 → 第三方许可”读取同一份文件。发行版同时保留 `resources/notices/` 中的清单和许可。
 

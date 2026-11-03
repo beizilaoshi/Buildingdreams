@@ -96,3 +96,54 @@ Files: focused services/yggdrasil.ts, authlib.ts, skin-management.ts; accounts s
 - [ ] Fullverify/review/inventoryupdate.
 
 Further distinctplans required before remainingmissingloaders/combinationinstall, otherpackformats, EasyTier, customhome+music+help, systemnetwork+updates+toolbox. Inventoryrows for each remainOPEN; do not mark them absentbecause not neededforTasks1-7.
+
+### Task3 source-based refinement (latest Mod/整合包 user instruction)
+
+Read .superpowers/sdd/2026-11-03-zhumeng-launcher/pcl-content-detail-flow.md alongside Task3. Version-group expansion exception also applies to Mod/pack detail version groups, as user explicitly said these should behave similarly. General settings/identity choices remain cards.
+
+PCL default detail is project identity/summary header, source/openwiki-if-known/copyname actions, version filter, then expandable Minecraft+loader groups; it does NOT require a giant unverified richdescription page. If adding actual Modrinth body, use an optional overview tab and safe Markdown renderer; defaultversiondrilldown matchesPCL. Fullresult rowclick opens detail only, neverdownloads. Versions sort actualdate descending and distinguish duplicate displaynames with file names. Recommended/currentMinecraft+loader group pinsfirst and opens, otherskeepcollapsed; independentexpandstate restored onback. Grouping based exactMC thenminorDrop/ancientfold untilfewerthan9filterchips; share testednew26.x/old1.xcomparison fromTask2. Ifmanyversions, bound/lazyrender and showmore.
+
+Dependencies should be navigableproject rows above modfileversions (nested detail/back preservesparentgroups); use actualprojectmetadata and displayunknownstate onfailedfetch. Mod defaultfileactionisSaveAs, optional explicitInstallToSelectedInstance retainsourdependencyflow. Modpack defaultactionprompts/validatesnewinstancenameandinstallsnewinstance; separateSaveAsbutton must not bubble/alsoinstall. Add typed content.saveVersion main entry that resolves exactactualversionfile, showsnativeSaveDialog+overwriteconfirmation, downloadsverifiedbytesusingTaskService/NetworkService, returns cancelorTaskId. Existingrenderer cannotfetchcontentdirectly. Do not treat openingexternalprojectwebsite as projectdetailimplementation. No hardcoded upstreamcredentials/keys borrowedfromPCLsource.
+
+### Task 8: Missing installers and download-only actions
+Files: shared loader/component model, loaders.ts plus focused installer adapter modules, installer-safety.ts, install/game-router; installationdetail component; tests/loaders+installers+UI.
+- [ ] Consult exact installed XMCL optifine.d.ts/liteloader.d.ts and original ModDownload/ModDownloadLib compatibility and JSONmerge rules. Generalize multiple components without silently overwriting singleloader legacy field. Model base loader plus OptiFine/FabricAPI/OptiFabric components, validate allowed combinations before any filesystemwrites.
+- [ ] Add real OptiFine/LiteLoader catalogue adapters, verified actual installer retrieval or explicit localofficialinstaller picker if provider accessrestricted. Existing preflightchecks apply to archives/processors/paths. Use installOptifine/installLiteloader where suitable, stage and publish version ID matching actualgeneratedJSON; explicitJava before anyprocessor.
+- [ ] Add Forge+OptiFine and supportedFabricAPI/OptiFabric recommendation rules, legacyversionmetadata and launcharguments tests. Original launcherfunctionality and source notices reused selectively; no redistributed thirdparty gamefiles inside launcherEXE.
+- [ ] Download-only server/client/loaderinstaller actions use actual selectedmetadata filename/hash/size, nativeSaveDialog with cancel/overwrite and trackedverifiednetworktask. Savinginstaller never registersfakeinstalledinstance.
+- [ ] Test supported/incompatible combos, legacy and current samples, manifestpath andzip attack cases, processorfail/cancel no partialregistration. Actualupstreamsmoke oneOptiFine+oneLiteLoader and Forgecombo ifdownloadsavailable; record preciseexternalprovider failures and don't label fixture a livepass.
+- [ ] Fullverify/review/inventoryupdate.
+
+### Task 9: Remaining pack formats
+Files: focused services/pack-formats/{hmcl,multimc,mcbbs,launcher,archive}.ts, existingpacks orchestration, shared packs/rendererpreview; tests/packs-formats+UI.
+- [ ] Read original ModModpack detectors/parsers performat; define normalizedpreview preserving name/MC/components/overrides/packicon. Distinguish format detection, not extensiononly. Existing ZIP limits/traversal/symlink/case-collision guards shared acrossallformats.
+- [ ] HMCL pack.json, MultiMC instance.cfg/mmc-pack.json, MCBBS mcbbs.packmeta, PCL launcherpack and ordinaryMinecraftarchive supported with correct overrides and versionmetadata. If no versionmetadata, actualuserdecision required inimportpreview, not a guessedlatestversion.
+- [ ] Install transaction stages realbase/loader/resources andoverrides, applies defaults beforeprocessor, respects optionalfiles and dataisolation, thenregisters; cancellation/failure doesn't remove sharedoriginals. Localpack importnever runs bundledlauncherexecutables/scripts.
+- [ ] Add completefixturearchives eachformat with meaningfulcontents; malformedmetadata/entry/path collisions/cancel rollback; actualgeneratedlocalpackroundtrips with hashes. Exportformat choices only if actuallyimplemented, no bogusziprenaming.
+- [ ] Fullverify/review/inventoryupdate.
+
+### Task 10: EasyTier multiplayer end-to-end
+Files: services/multiplayer.ts plus easiertier-binary.ts and focusedprocessadapter, router/sharedmodel, renderer multiplayer view/settings/nav; tests/multiplayer+UI.
+- [ ] Read PCL ModLink/modules for roomcode/node/coreCLI behavior and primary EasyTier protocol/CLI docs at pinnedversion; no reuseof privateoperatortokens. Trustedofficialrelease selection with assethash/provenance, safe extraction and explicitdownload/update task. Binaryinstalledonlyappmanageddir, neverexecuteunknownuserarchive.
+- [ ] Create/join/leave room with correct private network name/secret, roomcode encode/decode/versioning, selectedpublic/customnode, hostLAN gameport, actualcore/CLI inspect state/peer/IP/ping. Ownedprocess lifecycle/restart/error/disconnect, boundedredactedlogs andneverkillforeignprocess.
+- [ ] Meaningful networkstatus and actualnodeerrors, not fakeconnectedwhenchildspawned. Invitescopy andjoin UI integrated; runtimecommandargs validated, plaintextroomsecrets neverlogged or exported unintentionally.
+- [ ] Tests roomcodec/stalejoin/cancel/ownedPID/security; launch2ownedcores for actuallocalpeer/loopbackTCPmessage end-to-end ifplatformallows withoutsystemwideadapterchanges. Ifadapter/permissionneeded, record prerequisite and verifyprotocol plusactualcore readiness separately, don'tclaimnetworkplay proved.
+- [ ] Fullverify/review/inventoryupdate.
+
+### Task 11: Custom home, music and help
+Files: shared custom-home schema, services/home-content.ts, custom-events.ts, music.ts, help.ts; rendererhomecustompanel/music/help views/settings; tests eachboundary+UI.
+- [ ] Define bounded declarative homepageformat and safe subsetimporter for PCLXAML if practical; built-in/local/remote presets, refresh/cache/errorfallback. Preserve user'scinematichome asdefault; usersconfigurecustomcontent knowingly. RawremoteHTML/scripts/WPFcode never executes inrenderer.
+- [ ] Typed eventactions matchsource semantically: navigation/copy/notice/help/launch/packdownload/settings actions; webpageHTTPS via main, localfile/command actions onlyfromexplicittrustedlocalconfiguration with matchingruntimeconfirmation. Remotedata cannot silentlyexecutecommands/changecredentials. Variables boundednamesandvalues, persistenthomecache privateuserdata.
+- [ ] Localmusicfolder scanner+playlist, sequential/shuffle/next/pause/volume/startupchoice; reliable gamebefore/afterpause/resume using ownedlaunchstate, no autoplay surprises against saveddisabledpreference. Managedfileprotocol serves onlyselectedapprovedaudiofiles, notarbitrarydiskpaths.
+- [ ] Help index/search/detail with built-in actionable docs and boundedlocal/remotesources, safe eventlinks andcache/error refresh. Navigationhide choices+temporaryF12 reveal, privacyhideaccountmail if available; state persists andcannotmakeallsettingsunreachable.
+- [ ] Tests hostilecustomcontent/networkfailure/cachelimits/events trustboundary, musicplaylistordering/pause lifecycle and audioURLpath escape, helpsearch/back; Electronactualmediafixture controls and homefallback screens.
+- [ ] Fullverify/review/inventoryupdate.
+
+### Task 12: Network/system settings, updates and toolbox
+Files: sharedsystemschemas/settings, networkpolicy/cache/scheduler, update.ts and tools.ts, systemsettings/help/about/toolbox views; tests/networkpolicy/update/tools/UI.
+- [ ] Realofficial/mirror/catalogue/communitysourcepriorities with userconfig, verifiedfallbacks, concurrency/timeout/limit/caching; per-sourceidentity+TLSredirect/hashrules preserved. Don't turn TLSverificationoff. Centralpolicy actuallyused by allclient/assets/libraries/content/installer paths, not merelysettingsstored.
+- [ ] Settings import/export with strictschema/knownfields, skipcredentials/clientprivatekeys; selectablemanagedcachelocation, clearcache preview thatcannotdeleteactivefiles/usergames. Language/naming/version/updatepreferences whereverimplemented actuallyaffect output/UI.
+- [ ] Own筑梦updatemanifest+signedhashverification usingconfiguredpublisherpublickey, explicitcheck/download/restart/rollback transactional replacement; never fetch/replacewithPCLbinary. Withoutconfiguredreleasefeed show honestconfiguration/prerequisite and supportlocal signedfixturetesting; nofakeupdateavailable. Announcement/feedbackpointtoownprojectconfiguredURLs, notinheritedprivatePCLservices.
+- [ ] Toolbox actualcustomdownload withhash+task, selectedcachegarbagepreview/clear, memoryoptimization usingownedprocess/platformsupportedAPIs with explicituseraction andhonestpermissionerrors; date-seededrandomfortune/localtips workswithoutprivatePCLservers. Remoteecho/rank/themeentitlements requireownconfiguredbackend andcannotbeclaimed inherited.
+- [ ] Test settingsroundtrip/secret exclusion, eachnetworkconsumer fallback+ratecancel, updateinvalidsignature/hash/rollback/oldprocessownership, cleanup containment/symlinks/activefiles, toolboxownedprocessonly; freshpackagedsmoke+allrelevanttests. No testsperform machinewidecleanup/install/elevation.
+- [ ] Independentreview, complete source-derivedrow-by-rowassessment. Fullfunctionality claim ONLY after uncoveredrows are handled truthfully; credential/provider/private-service prerequisites remain named externalconditions, notimplemented-successstubs.

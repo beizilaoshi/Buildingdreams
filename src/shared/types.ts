@@ -1,3 +1,4 @@
+import type { MinecraftCatalog } from "./minecraft-versions";
 import type {
   ContentFilter,
   SearchPage,
@@ -182,6 +183,7 @@ export interface CommandMap {
   "tasks.list": { payload: undefined; result: TaskSnapshot[] };
   "tasks.cancel": { payload: string; result: void };
   "tasks.retry": { payload: string; result: string };
+  "install.catalog": { payload: undefined; result: MinecraftCatalog };
   "install.versions": {
     payload: undefined;
     result: { id: string; url: string; type?: string }[];

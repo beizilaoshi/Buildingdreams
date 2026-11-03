@@ -512,9 +512,8 @@ test("real IPC installs a fixture version and filters Modrinth versions by compa
       },
     );
     await page.getByRole("button", { name: "安装游戏", exact: true }).click();
-    await expect(
-      page.getByRole("radiogroup", { name: "Minecraft 版本", exact: true }),
-    ).toHaveAttribute("data-value", "1.fixture");
+    await page.getByRole("button", { name: "正式版", exact: true }).click();
+    await page.getByRole("button", { name: /选择 1.fixture/ }).click();
     await page.getByLabel("游戏名称").fill("Fixture World");
     await page.getByRole("button", { name: "开始安装", exact: true }).click();
     await expect(page.getByText("已完成", { exact: true })).toBeVisible();
@@ -715,13 +714,13 @@ test("out-of-order loader responses cannot repopulate a superseded selection", a
       };
     });
     await page.getByRole("button", { name: "下载", exact: true }).click();
-    await expect(
-      page.getByRole("radiogroup", { name: "Minecraft 版本", exact: true }),
-    ).toHaveAttribute("data-value", "1.20.1");
+    await page.getByRole("button", { name: "远古版", exact: true }).click();
+    await page.getByRole("button", { name: /选择 1.20.1/ }).click();
     const kind = page.getByRole("radiogroup", { name: "加载器", exact: true });
     const versions = page.getByRole("radiogroup", {
       name: "加载器版本",
       exact: true,
+      includeHidden: true,
     });
     const install = page.getByRole("button", { name: "开始安装", exact: true });
     await kind.getByRole("radio", { name: "Forge", exact: true }).click();
@@ -746,10 +745,8 @@ test("out-of-order loader responses cannot repopulate a superseded selection", a
     );
     await expect(versions.getByRole("radio")).toHaveCount(1);
     await expect(versions).toHaveAttribute("data-value", "0.16.10");
-    await page
-      .getByRole("radiogroup", { name: "Minecraft 版本", exact: true })
-      .getByRole("radio", { name: "1.21.1", exact: true })
-      .click();
+    await page.getByRole("button", { name: "返回版本列表", exact: true }).click();
+    await page.getByRole("button", { name: /选择 1.21.1/ }).click();
     await expect(install).toBeDisabled();
     await expect
       .poll(() =>
@@ -877,46 +874,31 @@ test("desktop cards keep navigation visible and version search bounded at minimu
     });
     await page.getByRole("button", { name: "下载", exact: true }).click();
     await expect(page.locator("select, details")).toHaveCount(0);
-    const choices = page.getByRole("radiogroup", {
-      name: "Minecraft 版本",
-      exact: true,
-    });
-    await expect(choices.getByRole("radio")).toHaveCount(24);
-    await choices
-      .getByRole("button", { name: "显示更多", exact: true })
-      .click();
-    await expect(choices.getByRole("radio")).toHaveCount(48);
-    await choices.getByRole("button", { name: "正式版", exact: true }).click();
-    await expect(choices.getByRole("radio")).toHaveCount(24);
-    await expect(choices.getByRole("radio").last()).toHaveText(
-      "fixture-46 · 正式版",
-    );
-    await choices.getByRole("button", { name: "快照", exact: true }).click();
-    await expect(choices.getByRole("radio").first()).toHaveText(
-      "fixture-1 · 快照",
-    );
-    await expect(choices).toHaveAttribute("data-value", "fixture-0");
-    await choices.getByRole("button", { name: "全部", exact: true }).click();
-    await page
-      .getByRole("searchbox", { name: "搜索 Minecraft 版本", exact: true })
-      .fill("fixture-920");
+    const browser = page.locator(".version-browser");
+    await expect(browser.locator(".version-group-toggle")).toHaveCount(4);
+    await expect(browser.locator(".version-row")).toHaveCount(0);
+    await browser.getByRole("button", { name: "正式版", exact: true }).click();
+    await expect(browser.locator(".version-row")).toHaveCount(24);
+    await browser.getByRole("button", { name: "显示更多", exact: true }).click();
+    await expect(browser.locator(".version-row")).toHaveCount(48);
+    await expect(browser.getByRole("button", {name:"显示更多",exact:true})).toBeFocused();
+    await browser.getByRole("button", { name: "正式版", exact: true }).click();
+    await expect(browser.locator(".version-row")).toHaveCount(0);
+    await page.getByRole("searchbox", { name: "搜索 Minecraft 版本", exact: true }).fill("fixture-920");
+    await expect(browser.locator(".version-row")).toHaveCount(1);
+    await browser.getByRole("button", {name:"正式版",exact:true}).click();
+    await expect(browser.locator(".version-row")).toHaveCount(0);
+    await browser.getByRole("button", {name:"正式版",exact:true}).click();
+    await page.getByRole("searchbox", { name: "搜索 Minecraft 版本", exact: true }).focus();
     await page.keyboard.press("ArrowLeft");
-    await expect(choices).toHaveAttribute("data-value", "fixture-0");
-    expect(
-      await page
-        .getByRole("searchbox", { name: "搜索 Minecraft 版本", exact: true })
-        .evaluate((node: HTMLInputElement) => node.selectionStart),
-    ).toBe(10);
-    await choices
-      .getByRole("radio", { name: "fixture-920 · 正式版", exact: true })
-      .click();
-    await expect(choices.getByRole("radio", { checked: true })).toHaveAttribute(
-      "data-value",
-      "fixture-920",
-    );
-    await expect(
-      page.getByRole("button", { name: "开始安装", exact: true }),
-    ).toBeEnabled();
+    expect(await page.getByRole("searchbox", { name: "搜索 Minecraft 版本", exact: true }).evaluate((n: HTMLInputElement)=>n.selectionStart)).toBe(10);
+    await browser.getByRole("button", { name: /选择 fixture-920/ }).focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("heading", { name: "安装 fixture-920", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "开始安装", exact: true })).toBeEnabled();
+    await expect(page.locator(".task-card")).toHaveCount(0);
+    await page.getByRole("button", { name: "返回版本列表", exact: true }).click();
+    await expect(page.getByRole("searchbox", { name: "搜索 Minecraft 版本", exact: true })).toHaveValue("fixture-920");
     await page.getByRole("button", { name: "个性化", exact: true }).click();
     await expect(page.locator("select, details")).toHaveCount(0);
     await expect(page.getByText("游戏库视图", { exact: true })).toHaveCount(0);
@@ -1089,4 +1071,84 @@ test("visible choice cards persist appearance, selected game/account and runtime
     await app.close();
     await rm(data, { recursive: true, force: true });
   }
+});
+
+test("PCL version browser shows source latest, independent groups and explicit installation details", async () => {
+  const data = await mkdtemp(join(tmpdir(), "zhumeng-version-browser-"));
+  const app = await electron.launch({args:["."],env:{...process.env,ZHUMENG_DATA_DIR:data}});
+  try {
+    const page=await app.firstWindow(); await page.waitForSelector(".home-intro"); await page.keyboard.press("Escape");
+    await page.evaluate(()=>window.launcher.invoke("settings.patch",{openingEnabled:false,reducedMotion:true}));
+    await app.evaluate(()=>{
+      globalThis.fetch=async (url:any)=> {
+        if(String(url).includes("version_manifest")) return new Response(JSON.stringify({latest:{release:"26.3",snapshot:"26.4-snapshot-7"},versions:[
+          {id:"26.3",type:"release",releaseTime:"2026-09-15T11:23:00Z"},
+          {id:"26.2",type:"release",releaseTime:"2026-06-16T12:03:00Z"},
+          {id:"1.9",type:"release",releaseTime:"2016-02-29T12:00:00Z"},
+          {id:"26.4-snapshot-7",type:"snapshot",releaseTime:"2026-11-03T13:08:00Z"},
+          {id:"a1.2.6",type:"old_alpha",releaseTime:"2010-12-03T12:00:00Z"},
+          {id:"20w14infinite",type:"snapshot",releaseTime:"2020-04-01T12:00:00Z"},
+        ].map(x=>({...x,url:"https://fixture.invalid/version"}))}));
+        return new Response("[]");
+      };
+    });
+    await page.getByRole("button",{name:"下载",exact:true}).click();
+    const browser=page.locator(".version-browser");
+    const overlay = await page.locator("body").evaluate(n => getComputedStyle(n, "::after").backgroundColor);
+    expect(overlay).toBe("rgba(231, 237, 255, 0.5)");
+    await expect(browser.locator(".version-latest .version-row")).toHaveCount(2);
+    await expect(browser.locator(".version-group .version-row")).toHaveCount(0);
+    await expect(browser.getByRole("button",{name:/选择 26.3/})).toContainText("2026");
+    for(const [width,height] of [[1280,820],[960,640]]) {
+      await app.evaluate(({BrowserWindow},[w,h])=>BrowserWindow.getAllWindows()[0].setSize(w,h),[width,height]);
+      await page.locator("main").evaluate(n=>n.scrollTo({top:0}));
+      await expect(page.locator("main")).toHaveCSS("opacity", "1");
+      await page.screenshot({path:`validation/pcl-versions-collapsed-${width}.png`});
+      await page.evaluate(()=>document.documentElement.dataset.theme="dark");
+      await page.screenshot({path:`validation/pcl-versions-collapsed-dark-${width}.png`});
+      await page.evaluate(()=>document.documentElement.dataset.theme="light");
+      await browser.getByRole("button",{name:"正式版",exact:true}).click();
+      await expect(browser.locator(".version-group .version-row").first()).toContainText("26.3");
+      await browser.getByRole("button",{name:"远古版",exact:true}).click();
+      await expect(browser.getByRole("button",{name:"正式版",exact:true})).toHaveAttribute("aria-expanded","true");
+      await page.locator("main").evaluate(n=>n.scrollTo({top:0}));
+      await page.screenshot({path:`validation/pcl-versions-expanded-${width}.png`});
+      await page.evaluate(()=>document.documentElement.dataset.theme="dark");
+      await page.screenshot({path:`validation/pcl-versions-expanded-dark-${width}.png`});
+      await page.evaluate(()=>document.documentElement.dataset.theme="light");
+      await browser.locator(".version-group").getByRole("button",{name:"选择 26.3",exact:true}).click();
+      await expect(page.getByRole("heading",{name:"安装 26.3",exact:true})).toBeVisible();
+      await expect(page.locator(".task-card")).toHaveCount(0);
+      await page.screenshot({path:`validation/pcl-versions-install-${width}.png`});
+      await page.evaluate(()=>document.documentElement.dataset.theme="dark");
+      await page.screenshot({path:`validation/pcl-versions-install-dark-${width}.png`});
+      await page.evaluate(()=>document.documentElement.dataset.theme="light");
+      await page.getByRole("radiogroup",{name:"加载器",exact:true}).getByRole("radio",{name:"Fabric",exact:true}).click();
+      await expect(page.getByText("此 Minecraft 版本暂无可用加载器。",{exact:true})).toBeVisible();
+      await expect(page.getByRole("button",{name:"开始安装",exact:true})).toBeDisabled();
+      await page.getByRole("radiogroup",{name:"加载器",exact:true}).getByRole("radio",{name:"原版",exact:true}).click();
+      await page.getByRole("button",{name:"返回版本列表",exact:true}).click();
+      await browser.getByRole("button",{name:"正式版",exact:true}).click();
+      await browser.getByRole("button",{name:"远古版",exact:true}).click();
+    }
+    await page.getByRole("searchbox",{name:"搜索 Minecraft 版本",exact:true}).fill("20w14");
+    await expect(browser.locator(".version-group .version-row")).toHaveCount(1);
+    await expect(browser.getByRole("button",{name:"愚人节版",exact:true})).toHaveAttribute("aria-expanded","true");
+    await browser.getByRole("button",{name:/选择 20w14infinite/}).click();
+    await app.evaluate(()=>{ globalThis.fetch=async()=>{throw new Error("fixture offline");}; });
+    await page.getByRole("radiogroup",{name:"加载器",exact:true}).getByRole("radio",{name:"Forge",exact:true}).click();
+    await expect(page.getByText("加载器版本获取失败，请切换加载器后重试。",{exact:true})).toBeVisible();
+    await expect(page.getByRole("button",{name:"开始安装",exact:true})).toBeDisabled();
+    await page.getByRole("button",{name:"首页",exact:true}).click();
+    await page.getByRole("button",{name:"下载",exact:true}).click();
+    await expect(page.getByText("无法获取版本列表，请稍后重试。",{exact:true})).toBeVisible();
+    await expect(page.getByRole("button",{name:"开始安装",exact:true})).toBeHidden();
+    await app.evaluate(()=>{ globalThis.fetch=async()=>new Response(JSON.stringify({versions:[]})); });
+    await page.getByRole("button",{name:"首页",exact:true}).click();
+    await page.getByRole("button",{name:"下载",exact:true}).click();
+    await page.getByRole("button",{name:"正式版",exact:true}).click();
+    await expect(page.getByText("此分类暂无版本",{exact:true})).toBeVisible();
+    await page.keyboard.press("Space");
+    await expect(page.getByRole("button",{name:"正式版",exact:true})).toHaveAttribute("aria-expanded","false");
+  } finally {await app.close();await rm(data,{recursive:true,force:true});}
 });

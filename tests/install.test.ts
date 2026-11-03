@@ -265,3 +265,59 @@ it("resolves manual global Java before combined loader preparation without early
     expect(item.memoryMb).toBe(4096);
   }
 });
+
+describe("Minecraft catalogue metadata", () => {
+  const make = (manifest: unknown) => {
+    const network = new NetworkService();
+    vi.spyOn(network, "json").mockResolvedValue(manifest);
+    return new InstallService(
+      new InstanceService(),
+      new TaskService(),
+      network,
+      "unused",
+    );
+  };
+  const entry = (id: string, releaseTime?: string) => ({
+    id,
+    type: "release",
+    url: "https://piston-meta.mojang.com/version",
+    releaseTime,
+  });
+  it("returns actual latest IDs, source dates and source-time ordering while keeping versions compatible", async () => {
+    const install = make({
+      latest: { release: "1.21", snapshot: "25w01a" },
+      versions: [
+        entry("1.9", "2016-01-01T00:00:00Z"),
+        entry("1.21", "2024-01-01T00:00:00Z"),
+        { ...entry("25w01a", "2025-01-01T00:00:00Z"), type: "snapshot" },
+      ],
+    });
+    const catalog = await install.catalog();
+    expect(catalog.latest).toEqual({ release: "1.21", snapshot: "25w01a" });
+    expect(catalog.versions.map((x) => x.id)).toEqual([
+      "25w01a",
+      "1.21",
+      "1.9",
+    ]);
+    expect(catalog.versions[1].releaseTime).toBe("2024-01-01T00:00:00Z");
+    expect(await install.versions()).toEqual(catalog.versions);
+    expect(
+      (await make({ versions: [entry("legacy")] }).catalog()).versions[0]
+        .releaseTime,
+    ).toBeUndefined();
+  });
+  it.each([
+    { versions: [entry("bad", "yesterday")] },
+    { versions: [entry("duplicate"), entry("duplicate")] },
+    { latest: { release: "missing" }, versions: [entry("valid")] },
+    { versions: [{ ...entry("valid"), type: "fabricated" }] },
+    { versions: [{ ...entry("valid"), url: "file:///secret" }] },
+    { versions: [{ ...entry("../escape") }] },
+    { versions: [null] },
+  ])(
+    "rejects malformed metadata before it reaches the renderer: %j",
+    async (manifest) => {
+      await expect(make(manifest).catalog()).rejects.toThrow();
+    },
+  );
+});

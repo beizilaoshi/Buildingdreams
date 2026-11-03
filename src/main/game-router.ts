@@ -86,6 +86,7 @@ export function registerGameCommands(
   router.register("tasks.list", noPayload, async () => tasks.list());
   router.register("tasks.cancel", text, (id) => tasks.cancel(id));
   router.register("tasks.retry", text, async (id) => tasks.retry(id));
+  router.register("install.catalog", noPayload, () => install.catalog());
   router.register("install.versions", noPayload, () => install.versions());
   router.register(
     "install.vanilla",
