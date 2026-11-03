@@ -9,7 +9,6 @@ import {
   input,
   select,
   notify,
-  refresh,
 } from "../ui";
 import type { LoaderKind } from "../../shared/types";
 export function taskCards() {
@@ -75,23 +74,53 @@ export function download() {
   ]);
   const loaderVersion = select([["", "先选择加载器"]]);
   let loading = false;
+  let loadersPending = false;
+  let loaderGeneration = 0;
+  const updateInstallState = () => {
+    installButton.disabled =
+      loading ||
+      !version.value ||
+      loadersPending ||
+      Boolean(loader.value && !loaderVersion.value);
+  };
   const reloadLoaders = async () => {
+    const generation = ++loaderGeneration;
+    const requestedKind = loader.value;
+    const requestedMinecraft = version.value;
     loaderVersion.replaceChildren();
-    if (!loader.value) return;
-    const versions = await api("loaders.versions", {
-      kind: loader.value as LoaderKind,
-      minecraft: version.value,
-    });
-    for (const x of versions) {
-      const option = new Option(
-        `${x.version}${x.stable ? " · 稳定" : ""}`,
-        x.version,
+    loadersPending = Boolean(requestedKind && requestedMinecraft);
+    loaderVersion.disabled = true;
+    updateInstallState();
+    if (!loadersPending) return;
+    const current = () =>
+      generation === loaderGeneration &&
+      loader.value === requestedKind &&
+      version.value === requestedMinecraft;
+    try {
+      const versions = await api("loaders.versions", {
+        kind: requestedKind as LoaderKind,
+        minecraft: requestedMinecraft,
+      });
+      if (!current()) return;
+      loaderVersion.replaceChildren(
+        ...versions.map(
+          (x) =>
+            new Option(`${x.version}${x.stable ? " · 稳定" : ""}`, x.version),
+        ),
       );
-      loaderVersion.add(option);
+      loaderVersion.disabled = !versions.length;
+    } catch (error) {
+      if (current()) notify(error);
+    } finally {
+      if (current()) {
+        loadersPending = false;
+        updateInstallState();
+      }
     }
   };
   version.onchange = () => void reloadLoaders().catch(notify);
   loader.onchange = () => void reloadLoaders().catch(notify);
+  loaderVersion.onchange = updateInstallState;
   const grid = e("div", "form-grid");
   grid.append(
     field("游戏名称", name),
@@ -99,37 +128,38 @@ export function download() {
     field("加载器", loader),
     field("加载器版本", loaderVersion),
   );
-  form.append(
-    grid,
-    button(
-      "开始安装",
-      async () => {
-        if (loading) return;
-        if (!version.value) throw new Error("请先选择 Minecraft 版本");
-        if (loader.value && !loaderVersion.value)
-          throw new Error("请选择加载器版本");
-        loading = true;
-        try {
-          await api("install.vanilla", {
-            name: name.value,
-            version: version.value,
-            ...(loader.value
-              ? {
-                  loader: {
-                    kind: loader.value as LoaderKind,
-                    version: loaderVersion.value,
-                  },
-                }
-              : {}),
-          });
-          notify("已加入下载任务");
-        } finally {
-          loading = false;
-        }
-      },
-      "primary",
-    ),
+  const installButton = button(
+    "开始安装",
+    async () => {
+      if (loading || loadersPending) return;
+      if (!version.value) throw new Error("请先选择 Minecraft 版本");
+      if (loader.value && !loaderVersion.value)
+        throw new Error("请选择加载器版本");
+      loading = true;
+      updateInstallState();
+      try {
+        await api("install.vanilla", {
+          name: name.value,
+          version: version.value,
+          ...(loader.value
+            ? {
+                loader: {
+                  kind: loader.value as LoaderKind,
+                  version: loaderVersion.value,
+                },
+              }
+            : {}),
+        });
+        notify("已加入下载任务");
+      } finally {
+        loading = false;
+        updateInstallState();
+      }
+    },
+    "primary",
   );
+  form.append(grid, installButton);
+  updateInstallState();
   node.append(form, e("h2", "section-title", "下载任务"), taskCards());
   void api("install.versions", undefined)
     .then((versions) => {
@@ -142,6 +172,7 @@ export function download() {
           ),
         );
       }
+      void reloadLoaders();
     })
     .catch((error) => {
       version.replaceChildren(new Option("获取失败，请重新进入重试", ""));

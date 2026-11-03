@@ -100,8 +100,10 @@ test("real pack inspection exposes missing CurseForge files and hashes supplied 
   const data = await mkdtemp(join(tmpdir(), "zhumeng-pack-ui-"));
   const file = join(data, "fixture.zip");
   const supplied = join(data, "example.jar");
+  const invalid = join(data, "invalid.zip");
   const { writeFile } = await import("node:fs/promises");
   await writeFile(supplied, "fixture-mod");
+  await writeFile(invalid, "not a ZIP archive");
   const { ZipFile } = await import("yazl");
   const { createWriteStream } = await import("node:fs");
   const zip = new ZipFile();
@@ -143,7 +145,7 @@ test("real pack inspection exposes missing CurseForge files and hashes supplied 
           filePaths: [paths[call++]],
         });
       },
-      [file, supplied],
+      [file, supplied, invalid],
     );
     await page.getByRole("button", { name: "整合包", exact: true }).click();
     await page
@@ -160,6 +162,15 @@ test("real pack inspection exposes missing CurseForge files and hashes supplied 
     await expect(
       page.getByLabel("临时 CurseForge API Key（不保存）"),
     ).toHaveValue("");
+    await page
+      .getByRole("button", { name: "选择整合包文件", exact: true })
+      .click();
+    await expect(
+      page.getByRole("heading", { name: "Fixture Journey", exact: true }),
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: "安装整合包", exact: true }),
+    ).toHaveCount(0);
   } finally {
     await app.close();
     await rm(data, { recursive: true, force: true });
@@ -387,6 +398,148 @@ test("wallpaper import uses managed protocol and developer link remains constrai
     await expect(page.getByRole("dialog")).toContainText("MIT");
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toHaveCount(0);
+  } finally {
+    await app.close();
+    await rm(data, { recursive: true, force: true });
+  }
+});
+
+test("out-of-order loader responses cannot repopulate a superseded selection", async () => {
+  const data = await mkdtemp(join(tmpdir(), "zhumeng-loader-race-"));
+  const app = await electron.launch({
+    args: ["."],
+    env: { ...process.env, ZHUMENG_DATA_DIR: data },
+  });
+  try {
+    const page = await app.firstWindow();
+    await page.waitForSelector(".home-intro");
+    await page.keyboard.press("Escape");
+    await app.evaluate(() => {
+      (globalThis as any).__loaderReplies = [];
+      globalThis.fetch = async (url: any) => {
+        const target = String(url);
+        if (target.includes("version_manifest"))
+          return new Response(
+            JSON.stringify({
+              versions: [
+                { id: "1.20.1", url: "https://fixture.invalid/120" },
+                { id: "1.21.1", url: "https://fixture.invalid/121" },
+              ],
+            }),
+          );
+        return new Promise<Response>((resolve) =>
+          (globalThis as any).__loaderReplies.push((body: string) =>
+            resolve(new Response(body)),
+          ),
+        );
+      };
+    });
+    await page.getByRole("button", { name: "下载", exact: true }).click();
+    await expect(page.getByLabel("Minecraft 版本")).toHaveValue("1.20.1");
+    const kind = page.getByLabel("加载器", { exact: true });
+    const versions = page.getByLabel("加载器版本", { exact: true });
+    const install = page.getByRole("button", { name: "开始安装", exact: true });
+    await kind.selectOption("forge");
+    await expect(install).toBeDisabled();
+    await kind.selectOption("fabric");
+    await expect
+      .poll(() =>
+        app.evaluate(() => (globalThis as any).__loaderReplies.length),
+      )
+      .toBe(2);
+    await app.evaluate(() =>
+      (globalThis as any).__loaderReplies[1](
+        JSON.stringify([{ loader: { version: "0.16.10", stable: true } }]),
+      ),
+    );
+    await expect(versions).toHaveValue("0.16.10");
+    await expect(install).toBeEnabled();
+    await app.evaluate(() =>
+      (globalThis as any).__loaderReplies[0](
+        "<metadata><versioning><versions><version>1.20.1-47.3.0</version></versions></versioning></metadata>",
+      ),
+    );
+    await expect(versions.locator("option")).toHaveCount(1);
+    await expect(versions).toHaveValue("0.16.10");
+    await page.getByLabel("Minecraft 版本").selectOption("1.21.1");
+    await expect(install).toBeDisabled();
+    await expect
+      .poll(() =>
+        app.evaluate(() => (globalThis as any).__loaderReplies.length),
+      )
+      .toBe(3);
+    await kind.selectOption("");
+    await expect(install).toBeEnabled();
+    await app.evaluate(() =>
+      (globalThis as any).__loaderReplies[2](
+        JSON.stringify([{ loader: { version: "0.16.11", stable: true } }]),
+      ),
+    );
+    await expect(versions.locator("option")).toHaveCount(0);
+    await expect(versions).toHaveValue("");
+  } finally {
+    await app.close();
+    await rm(data, { recursive: true, force: true });
+  }
+});
+
+test("terminal device-login states dismiss through Close and Escape", async () => {
+  const data = await mkdtemp(join(tmpdir(), "zhumeng-device-terminal-"));
+  const app = await electron.launch({
+    args: ["."],
+    env: { ...process.env, ZHUMENG_DATA_DIR: data },
+  });
+  try {
+    const page = await app.firstWindow();
+    await page.waitForSelector(".home-intro");
+    await page.keyboard.press("Escape");
+    await page.evaluate(() =>
+      window.launcher.invoke("settings.patch", {
+        microsoftClientId: "11111111-2222-3333-4444-555555555555",
+      }),
+    );
+    await app.evaluate(
+      ({}, modulePath) => {
+        const { MockAgent, setGlobalDispatcher } = (
+          process as any
+        ).mainModule.require(modulePath);
+        const agent = new MockAgent();
+        agent.disableNetConnect();
+        const authority = agent.get("https://login.microsoftonline.com");
+        authority
+          .intercept({
+            path: "/consumers/oauth2/v2.0/devicecode",
+            method: "POST",
+          })
+          .reply(200, {
+            user_code: "FIXTURE-CODE",
+            device_code: "fixture-device",
+            expires_in: 120,
+            interval: 5,
+          })
+          .persist();
+        authority
+          .intercept({ path: "/consumers/oauth2/v2.0/token", method: "POST" })
+          .reply(400, { error: "authorization_declined" })
+          .persist();
+        setGlobalDispatcher(agent);
+      },
+      join(process.cwd(), "node_modules", "undici", "index.js"),
+    );
+    await page.getByRole("button", { name: "设置", exact: true }).click();
+    for (const action of ["close", "escape"]) {
+      await page
+        .getByRole("button", { name: "登录 Microsoft", exact: true })
+        .click();
+      const modal = page.getByRole("dialog");
+      await expect(modal).toContainText("登录状态：declined", {
+        timeout: 10000,
+      });
+      if (action === "close")
+        await modal.getByRole("button", { name: "关闭", exact: true }).click();
+      else await page.keyboard.press("Escape");
+      await expect(modal).toHaveCount(0);
+    }
   } finally {
     await app.close();
     await rm(data, { recursive: true, force: true });

@@ -255,6 +255,7 @@ function deviceLogin(login: DeviceLogin, done: () => Promise<void>) {
     if (stopped) return;
     try {
       const result = await api("accounts.pollMicrosoftLogin", login.loginId);
+      if (stopped) return;
       if (result.status === "pending") {
         timer = setTimeout(() => void poll(), result.interval * 1000);
         return;
@@ -266,40 +267,33 @@ function deviceLogin(login: DeviceLogin, done: () => Promise<void>) {
         modal.close();
       } else status.textContent = `登录状态：${result.status}`;
     } catch (error) {
+      if (stopped) return;
       status.textContent = String(error);
       timer = setTimeout(() => void poll(), login.interval * 1000);
     }
   };
-  body.append(
-    button(
-      "取消登录",
-      async () => {
-        try {
-          await api("accounts.cancelMicrosoftLogin", login.loginId);
-          stopped = true;
-          clearTimeout(timer);
-          modal.close();
-        } catch (error) {
-          notify(error);
-          status.textContent = String(error);
-        }
-      },
-      "quiet",
-    ),
-  );
+  const cancelOrClose = async () => {
+    if (stopped) {
+      modal.close();
+      return;
+    }
+    try {
+      await api("accounts.cancelMicrosoftLogin", login.loginId);
+      stopped = true;
+      clearTimeout(timer);
+      modal.close();
+    } catch (error) {
+      notify(error);
+      status.textContent = String(error);
+    }
+  };
+  body.append(button("取消登录", cancelOrClose, "quiet"));
   modal.addEventListener("cancel", (event) => {
     event.preventDefault();
-    notify("请使用“取消登录”结束设备授权");
+    void cancelOrClose();
   });
   modal.querySelector("button")!.onclick = () => {
-    if (!stopped)
-      void api("accounts.cancelMicrosoftLogin", login.loginId)
-        .then(() => {
-          stopped = true;
-          clearTimeout(timer);
-          modal.close();
-        })
-        .catch(notify);
+    void cancelOrClose();
   };
   timer = setTimeout(() => void poll(), login.interval * 1000);
 }

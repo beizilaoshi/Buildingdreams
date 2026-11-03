@@ -27,6 +27,7 @@ export function packs() {
   const preview = e("div");
   let file = "",
     info: PackPreview | undefined;
+  let inspectionGeneration = 0;
   const mappings: NonNullable<PackInstallOptions["suppliedFiles"]> = [];
   const name = input();
   const key = input();
@@ -41,9 +42,25 @@ export function packs() {
       async () => {
         const chosen = await api("dialog.choose", "pack");
         if (!chosen) return;
-        file = chosen;
-        info = await api("packs.inspect", file);
+        const generation = ++inspectionGeneration;
+        file = "";
+        info = undefined;
         mappings.splice(0);
+        key.value = "";
+        preview.replaceChildren(e("p", "muted", "正在检查整合包…"));
+        let inspected: PackPreview;
+        try {
+          inspected = await api("packs.inspect", chosen);
+        } catch (error) {
+          if (generation === inspectionGeneration)
+            preview.replaceChildren(
+              e("p", "error", "无法读取此整合包，请重新选择文件。"),
+            );
+          throw error;
+        }
+        if (generation !== inspectionGeneration) return;
+        file = chosen;
+        info = inspected;
         preview.replaceChildren(
           e("h3", "", info.name),
           e(
