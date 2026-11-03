@@ -1,0 +1,165 @@
+import { it, expect, vi } from "vitest";
+import { spawn } from "node:child_process";
+import { writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { JavaService } from "../src/main/services/java";
+import { LaunchService } from "../src/main/services/launch";
+import { InstanceService } from "../src/main/services/instances";
+import { fixture } from "./minecraft-fixture";
+import { launch as xmclLaunch, type LaunchOption } from "@xmcl/core";
+it("rejects a non-Java executable", async () => {
+  await expect(new JavaService().inspect(process.execPath)).rejects.toThrow();
+});
+async function setup() {
+  const root = await fixture();
+  await writeFile(
+    join(root, "versions", "base", "base.jar"),
+    "fake fixture jar",
+  );
+  const instances = new InstanceService();
+  const [instance] = await instances.importDirectory(root);
+  await instances.patch(instance.id, {
+    memoryMb: 1024,
+    javaArgs: ["-Dtest=a & echo injected"],
+    javaPath: process.execPath,
+  });
+  const java = {
+    inspect: async () => ({
+      path: process.execPath,
+      version: "17.0.1",
+      major: 17,
+      arch: "amd64",
+    }),
+  } as unknown as JavaService;
+  return { root, instances, instance, java };
+}
+it("rejects Java and memory before launch runner", async () => {
+  const { instances, instance, java } = await setup();
+  const runner = vi.fn();
+  const service = new LaunchService(
+    instances,
+    java,
+    async () => ({ name: "Name", uuid: "uuid", accessToken: "secret" }),
+    runner,
+  );
+  vi.spyOn(java, "inspect").mockResolvedValue({
+    path: process.execPath,
+    major: 8,
+    version: "1.8",
+    arch: "amd64",
+  });
+  await expect(service.launch(instance.id, "a")).rejects.toThrow("Java 17");
+  expect(runner).not.toHaveBeenCalled();
+  await instances.patch(instance.id, {
+    memoryMb: 1048576,
+    javaArgs: [],
+    javaPath: process.execPath,
+  });
+  await expect(service.launch(instance.id, "a")).rejects.toThrow("内存");
+  expect(runner).not.toHaveBeenCalled();
+});
+it("runs an actual child without shell and observes redacted logs and exit", async () => {
+  const { root, instances, instance, java } = await setup();
+  const script = join(root, "假 Java.cjs");
+  await writeFile(
+    script,
+    "console.log(JSON.stringify(process.argv.slice(2)));console.log('very-secret-token');console.error('private-uuid');process.exitCode=7",
+  );
+  let captured: readonly string[] = [];
+  const runner = (options: LaunchOption) =>
+    xmclLaunch({
+      ...options,
+      spawn: (command, args, options) => {
+        expect(options?.shell).toBe(false);
+        expect(command).toBe(process.execPath);
+        captured = args ?? [];
+        return spawn(process.execPath, [script, ...captured], options ?? {});
+      },
+    });
+  const service = new LaunchService(
+    instances,
+    java,
+    async () => ({
+      name: "中文 玩家",
+      uuid: "private-uuid",
+      accessToken: "very-secret-token",
+    }),
+    runner,
+  );
+  const ended = new Promise<void>((resolve) =>
+    service.events.on("event", (e) => {
+      if (e.type === "exit") resolve();
+    }),
+  );
+  expect((await service.launch(instance.id, "a")).pid).toBeGreaterThan(0);
+  await ended;
+  expect(captured).toContain("-Dtest=a & echo injected");
+  expect(captured).toContain("中文 玩家");
+  expect(captured).toContain(instance.gameDir);
+  const logs = service.logs(instance.id);
+  expect(JSON.stringify(logs)).not.toContain("very-secret-token");
+  expect(JSON.stringify(logs)).not.toContain("private-uuid");
+  expect(logs.at(-1)?.code).toBe(7);
+});
+it("XMCL refuses missing version jar before spawn", async () => {
+  const { instances, instance, java } = await setup();
+  const { unlink } = await import("node:fs/promises");
+  await unlink(join(instance.resourceDir, "versions", "base", "base.jar"));
+  let called = false;
+  const service = new LaunchService(
+    instances,
+    java,
+    async () => ({ name: "Name", uuid: "uuid", accessToken: "secret" }),
+    (options) =>
+      xmclLaunch({
+        ...options,
+        spawn: () => {
+          called = true;
+          throw new Error("unexpected");
+        },
+      }),
+  );
+  await expect(service.launch(instance.id, "a")).rejects.toThrow();
+  expect(called).toBe(false);
+});
+
+it("applies platform library rules and diagnoses required missing libraries", async () => {
+  const { root, instances, instance, java } = await setup();
+  const file = join(root, "versions", "base", "base.json");
+  const { readFile } = await import("node:fs/promises");
+  const metadata = JSON.parse(await readFile(file, "utf8"));
+  metadata.libraries = [
+    { name: "test:ignored:1", rules: [{ action: "disallow" }] },
+    { name: "test:required:1" },
+  ];
+  await writeFile(file, JSON.stringify(metadata));
+  const version = await instances.resolve(instance.id);
+  expect(version.libraries.map((l) => l.name)).toEqual(["test:required:1"]);
+  const runner = vi.fn();
+  const service = new LaunchService(
+    instances,
+    java,
+    async () => ({ name: "N", uuid: "u", accessToken: "t" }),
+    runner,
+  );
+  await expect(service.launch(instance.id, "a")).rejects.toThrow(
+    "required-1.jar",
+  );
+  expect(runner).not.toHaveBeenCalled();
+});
+it("validates game IPC payloads at runtime", async () => {
+  const { CommandRouter } = await import("../src/main/ipc");
+  const { registerGameCommands } = await import("../src/main/game-router");
+  const router = new CommandRouter();
+  registerGameCommands(router, "unused");
+  for (const [command, payload] of [
+    ["instances.list", {}],
+    ["instances.import", 2],
+    ["instances.patch", { id: "i", memoryMb: NaN, javaArgs: [] }],
+    ["java.detect", {}],
+    ["java.inspect", ""],
+    ["launch.start", { instanceId: "i", accountId: "a", shell: true }],
+    ["launch.logs", {}],
+  ] as const)
+    await expect(router.invoke(command, payload)).rejects.toThrow();
+});

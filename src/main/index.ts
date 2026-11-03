@@ -1,3 +1,4 @@
+import { registerGameCommands } from './game-router';
 import { app, BrowserWindow, ipcMain, session, shell, dialog } from 'electron';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -13,6 +14,7 @@ async function createWindow(): Promise<void> {
   const store = new SettingsStore(join(app.getPath('userData'), 'settings.json'));
   await store.read();
   const router = new CommandRouter();
+  registerGameCommands(router, join(app.getPath('userData'), 'instances.json'));
   router.register('settings.read', noPayload, () => store.read());
   router.register('settings.patch', value => validateSettingsPatch(value), patch => store.patch(patch));
   router.register('settings.reset', noPayload, () => store.reset());
