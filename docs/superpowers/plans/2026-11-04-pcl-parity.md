@@ -11,7 +11,7 @@
 - User opted out of questions; choose sound defaults, report technical blockers to controller.
 - Each task has separate implementation and scoped independent review. No concurrent source implementers.
 - Preserve original archive/art; keep source attribution and independent third-party notices.
-- Card choices, no folding/dropdown menus; screenshot home supersedes compact home.
+- General choices use visible cards; Minecraft and project version browsers may use expandable groups per the latest screenshots. The cinematic screenshot supersedes the compact home.
 - Credentials remain encrypted in main process; real network evidence distinguished from fixtures.
 
 ## Review focus
@@ -23,36 +23,36 @@
 
 ### Task 1: Cinematic home and real player avatar
 Files: renderer home/styles (and main nav only if needed for screenshot), focused renderer avatar component; main account appearance service or focused skin service; account-router/shared typed command; account auth metadata; tests/accounts.test.ts or focused appearance.test.ts and tests/ui.spec.ts; source-reference docs.
-- [ ] Write meaningful failing service/UI cases for official active texture, fallback, legacy and malicious/oversized input and screenshot home structure.
-- [ ] Read original PCL home/login/skin source and record exact reference paths/methods.
-- [ ] Implement original cinematic structure and responsive clear launch/account actions with visible choice cards/dialogs.
-- [ ] Add typed accounts.appearance command, persist safe official texture metadata on auth/refresh; bounded official public fallback for legacy Microsoft accounts. Return bounded data, no token.
-- [ ] Render face+hat correctly with stale response guard and honest default/error fallback. Switch account/game, login/settings actions remain functional.
-- [ ] Run affected tests while iterating, full typecheck/unit/build/Electron once final; capture4home screenshots and inspect pixels/layout.
-- [ ] Update documentation, commit, self-review/report; controller independent review before packaging.
+- [x] Write meaningful failing service/UI cases for official active texture, fallback, legacy and malicious/oversized input and screenshot home structure.
+- [x] Read original PCL home/login/skin source and record exact reference paths/methods.
+- [x] Implement original cinematic structure and responsive clear launch/account actions with visible choice cards/dialogs.
+- [x] Add typed accounts.appearance command, persist safe official texture metadata on auth/refresh; bounded official public fallback for legacy Microsoft accounts. Return bounded data, no token.
+- [x] Render face+hat correctly with stale response guard and honest default/error fallback. Switch account/game, login/settings actions remain functional.
+- [x] Run affected tests while iterating, full typecheck/unit/build/Electron once final; capture4home screenshots and inspect pixels/layout.
+- [x] Update documentation, commit, self-review/report; controller independent review before packaging.
 
 ### Remaining subsystem plans
 Source-derived inventory is being written to docs/pcl-parity-inventory.md. Controller will turn each missing/partial category into focused tasks with exact commands, backend/UI integration and verification before implementation. Categories already observed: external auth and skin management; OptiFine/LiteLoader; version lifecycle/repair/per-game launch options; all content types and pack formats; multiplayer; custom-home/music/help/crash/update/system settings. None are silently excluded or marked done by this first task.
 
 ### Task 2: PCL-style version browser (latest user screenshot override)
 Files: create focused renderer components/version-browser.ts and shared/minecraft-versions.ts as needed; modify services/install.ts, game-router.ts, shared/types.ts for validated real catalogue metadata; renderer/views/download.ts and styles.css; tests/install.test.ts, tests/ui.spec.ts; source-reference docs.
-- [ ] Read original PageDownloadClient/ModDownload source for precise release/snapshot/ancient/April-Fools classification and newest selection, copy permitted small icon assets with exact provenance.
-- [ ] Write failing tests for latestrelease/snapshot, known historical/April-Fools groups, releaseTime preserved, invalid entries, initial bounded rows/search/loadmore and expand collapse choice.
-- [ ] Preserve install.versions compatibility; expose typed install.catalog with real latest IDs and release timestamps. Share fetching/validation rather than duplicate network logic. Do not claim unknown timestamp.
-- [ ] Replace generic Minecraft choice grid with top latestversion card and four independently expandable groups, icon+version+date rows. Selection visible, search fullcatalogue and bound render count. Screenshot style adapted to glass surfaces.
-- [ ] Selecting a version opens its installation detail with visible chosen version/name, name input and component loader cards, Back to versionlist. Preserve async loader generation guards, pending/error/empty states, and tasks/progress retention; don't auto-install merely on selection.
-- [ ] Update previous UI tests for explicit version browser exception and real new navigation; all other choices stay cards. Test category toggles, searchhidden/versionselection, old stale-loader test and keyboard interaction. Capture collapsed/expanded/installselected at1280/960.
-- [ ] Verify focused/full suite, self-review, commit/report then independent scoped review.
+- [x] Read original PageDownloadClient/ModDownload source for precise release/snapshot/ancient/April-Fools classification and newest selection, copy permitted small icon assets with exact provenance.
+- [x] Write failing tests for latestrelease/snapshot, known historical/April-Fools groups, releaseTime preserved, invalid entries, initial bounded rows/search/loadmore and expand collapse choice.
+- [x] Preserve install.versions compatibility; expose typed install.catalog with real latest IDs and release timestamps. Share fetching/validation rather than duplicate network logic. Do not claim unknown timestamp.
+- [x] Replace generic Minecraft choice grid with top latestversion card and four independently expandable groups, icon+version+date rows. Selection visible, search fullcatalogue and bound render count. Screenshot style adapted to glass surfaces.
+- [x] Selecting a version opens its installation detail with visible chosen version/name, name input and component loader cards, Back to versionlist. Preserve async loader generation guards, pending/error/empty states, and tasks/progress retention; don't auto-install merely on selection.
+- [x] Update previous UI tests for explicit version browser exception and real new navigation; all other choices stay cards. Test category toggles, searchhidden/versionselection, old stale-loader test and keyboard interaction. Capture collapsed/expanded/installselected at1280/960.
+- [x] Verify focused/full suite, self-review, commit/report then independent scoped review.
 
 ### Task 3: PCL-style Mod and modpack project browser/details
 Files: extract content search from views/mods.ts to focused components/content-browser.ts; create project detail component; shared/content.ts, shared/types.ts; services/modrinth.ts and mod-router.ts typed project details command; views/mods.ts and packs.ts integration; styles.css; tests/mods.test.ts or focused content.test.ts and tests/ui.spec.ts; source-reference docs.
-- [ ] Read PCL PageDownloadCompDetail and ResourceSearcher source for result/detail/version behavior. Use existing real Modrinth services, extend project info instead of fake metadata.
-- [ ] Define validated ContentProject (name/icon/description/body, author/team where available, categories/downloads/followers, license, source/issues/wiki links, gallery if provided). Fetch actual project/team data in main; strictly validate shape and bound strings/collections. Publicexternal links must go via typed allowlisted HTTPS opening, no arbitrary schemes.
-- [ ] Write failing cases for both mod and modpack hits with metadata, project/version API failure, out-of-order searches/project switching, empty/incompatible versions and real selected install path.
-- [ ] Search results are accessible clickable rows/cards with image or honest fallback, project title/author/summary/download metrics. Preserve query, MC/loader/source filters, paging, scroll/selection when returning from details.
-- [ ] Details open as actual navigable view/panel with Back, projectidentity header, overview and versions sections; safely render remote Markdown as text/approved bounded formatting (never raw remote HTML), show screenshots safely if used. Version rows show game/loader/version/date/file names, install explicit selected version via existing mods.install or packs.installModrinth. Capture install target before async to avoid wronginstance.
-- [ ] Modpack entry point prominently exposes online search, local import/export remain visible secondary cards. Both types show logos/names/author before and after drilldown.
-- [ ] Test rendered actual fixturedetails, safe hostiletext/links, back preserving results, stale-response isolation and compatible install actual tasks. Capture mod+pack result/detail/error/min/light screens; fullverify once then commit/report and independent review.
+- [x] Read PCL PageDownloadCompDetail and ResourceSearcher source for result/detail/version behavior. Use existing real Modrinth services, extend project info instead of fake metadata.
+- [x] Define validated ContentProject (name/icon/description/body, author/team where available, categories/downloads/followers, license, source/issues/wiki links, gallery if provided). Fetch actual project/team data in main; strictly validate shape and bound strings/collections. Publicexternal links must go via typed allowlisted HTTPS opening, no arbitrary schemes.
+- [x] Write failing cases for both mod and modpack hits with metadata, project/version API failure, out-of-order searches/project switching, empty/incompatible versions and real selected install path.
+- [x] Search results are accessible clickable rows/cards with image or honest fallback, project title/author/summary/download metrics. Preserve query, MC/loader/source filters, paging, scroll/selection when returning from details.
+- [x] Details open as actual navigable view/panel with Back, projectidentity header, overview and versions sections; safely render remote Markdown as text/approved bounded formatting (never raw remote HTML), show screenshots safely if used. Version rows show game/loader/version/date/file names, install explicit selected version via existing mods.install or packs.installModrinth. Capture install target before async to avoid wronginstance.
+- [x] Modpack entry point prominently exposes online search, local import/export remain visible secondary cards. Both types show logos/names/author before and after drilldown.
+- [x] Test rendered actual fixturedetails, safe hostiletext/links, back preserving results, stale-response isolation and compatible install actual tasks. Capture mod+pack result/detail/error/min/light screens; fullverify once then commit/report and independent review.
 
 ### Tasks 4 onward: source-derived parity groups
 Use docs/pcl-parity-inventory.md as authoritative gap list, refine one medium subsystem plan before dispatching it. Account/server and full skins; version lifecycle/repair; launchcompatibility/crash; missing loaders; all resources/providers; otherpackformats; EasyTier; customhome/music/help; systemnetwork/update/support. Full parity remains OPEN until each matrix row has implementation and test evidence, or a specific external prerequisite that cannot be inherited is recorded. Do not stop merely because Tasks1-3 are attractive UI.
@@ -147,3 +147,7 @@ Files: sharedsystemschemas/settings, networkpolicy/cache/scheduler, update.ts an
 - [ ] Toolbox actualcustomdownload withhash+task, selectedcachegarbagepreview/clear, memoryoptimization usingownedprocess/platformsupportedAPIs with explicituseraction andhonestpermissionerrors; date-seededrandomfortune/localtips workswithoutprivatePCLservers. Remoteecho/rank/themeentitlements requireownconfiguredbackend andcannotbeclaimed inherited.
 - [ ] Test settingsroundtrip/secret exclusion, eachnetworkconsumer fallback+ratecancel, updateinvalidsignature/hash/rollback/oldprocessownership, cleanup containment/symlinks/activefiles, toolboxownedprocessonly; freshpackagedsmoke+allrelevanttests. No testsperform machinewidecleanup/install/elevation.
 - [ ] Independentreview, complete source-derivedrow-by-rowassessment. Fullfunctionality claim ONLY after uncoveredrows are handled truthfully; credential/provider/private-service prerequisites remain named externalconditions, notimplemented-successstubs.
+
+### Task4 primary API references and adapter caution
+
+Checked2026-11-04 official primary sources: [Modrinth search projects](https://docs.modrinth.com/api/operations/searchprojects/), [Modrinth OpenAPI](https://github.com/modrinth/docs/blob/master/static/openapi.yaml), [CurseForge REST API](https://docs.curseforge.com/rest-api/). Searchfacetproject_type advertises mod/resourcepack/datapack/shader/modpack/plugin, while directprojectschema historicallyuses mod/modpack/resourcepack/shader; validate actualendpointresponse anddon'tassumeallsearchtypesmap1:1to project.project_type. Datapack/plugin compatibleversions/loaders and explicit destination must drive install, not genericmodfallback. CurseForgekey comesfrom user'sconfiguration/developerconsole; nevercopyupstreamPCLembeddedkeys oruseunofficialcredentialproxy.

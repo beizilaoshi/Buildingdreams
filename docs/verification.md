@@ -1,6 +1,23 @@
 # 2026-11-04 Windows 发行验收
 
-## 最新卡片界面修订（源码验收）
+## 当前首页与 PCL 浏览交互扩展验收
+
+当前源码交付基于 `d4fef61`，包含指定电影感首页、官方皮肤头像、PCL 式 Minecraft 版本分类、模组与整合包图标/名称/作者搜索、项目详情及版本分组。三项实现均经独立规格与代码审阅通过，版本页返回焦点的唯一小项已修复并复审。一般选项仍为卡片；版本浏览分组按最新截图允许展开/折叠。完整 PCL 功能仍在按 [对照清单](pcl-parity-inventory.md) 扩展，不将后续开放项计为已完成。
+
+`npm run verify` 退出码 0，完整原始输出 `scratch/pcl-content-verify.log`：类型检查、**143/143 单元测试（14 文件）**、生产构建、**16/16 真实 Electron 测试（56.4s）**通过。覆盖既有启动/导入/账号/皮肤/加载器竞态/导出清单，以及项目图标、前置浏览、分组/分页/焦点/返回状态、搜索乱序、捕获的安装目标、整合包名称与并发冲突、明确文件另存为和取消/哈希失败保留原文件。外部打开、剪贴板和保存对话框在自动化中使用受控替身，不改用户剪贴板或打开浏览器。
+
+控制器额外执行实际公开网络检查，均不使用账号凭据：
+
+- `validation/live-catalog.json`：官方清单 **922** 条，最新正式版 **26.3**、预览版 **26.4-snapshot-7**，全部保留有效发布日期；按移植的规则分为正式版 112、预览版 740、愚人节版 9、远古版 61。
+- `validation/live-appearance.json`：公开玩家 Dinnerbone 的 UUID 对应官方 session profile 与纹理读取成功，归一化 PNG 5488 字节；不代表真实 Microsoft OAuth 已验证。
+- `validation/content-live/report.json` / `validation-content-live.log`：真实 Electron、未替换网络请求，Sodium 与 Fabulously Optimized 的实际搜索、图标解码、项目详情、当前筛选的 21/12 个版本分组、返回后查询保留通过。截图在 `validation/content-live/`；该检查不安装游戏或下载 Mod 文件。
+- `validation/parity-audit.json`：当前生产依赖审计总漏洞数 0，生产依赖计数 33；未据此宣称开发工具依赖不存在问题。
+
+本批 `npm run dist`、`npm run verify:package`、`node scripts/smoke-package.cjs` 均退出码 0，日志为 `validation-parity-dist.log`、`validation-parity-package.log`、`validation-parity-desktop.log`。当前包 **823** 项、33 项解析许可清单；全部 **98** 个 `dist` 文件与 `app.asar` 逐字节相同（`validation/current-dist-asar.json`）。真实发行版的 DPAPI 加密/无明文、账号重启恢复、禁用 GPU、许可证查看、实际 portable 自解压启动与端点所有权/桥/Node 隔离检查通过。当前两个 EXE 的大小/哈希见下表和 `release/SHA256SUMS`。
+
+当前包截图位于 `validation/package/`，首页 `home-installed.png` 已恢复参考图的大背景、标题和底部双卡片。用户提供的两张 PCL 截图已先保存在 `docs/references/`，打包后也恢复原 `release/win-unpacked/` 文件位置。NSIS 静态内容测试 79 文件、4 目录、404382634 字节，退出码 0；`Everything is Ok` 与安装器尾部数据警告均记录在 `validation-parity-nsis.log`。未执行系统安装/卸载，未配置代码签名。此前九阶段真实游戏/加载器/Mod/整合包验证作为下方历史证据保留，本批不重复下载全部资源。
+
+## 午夜卡片工作区修订（历史记录）
 
 新界面说明见 [卡片工作区修订](card-workspace.md)。本次 `npm run verify` 的类型检查、108 项单元测试与生产构建通过；Electron 首轮 9/10，唯一失败为旧 Mod 版本文本定位同时匹配新选择摘要与卡片。改用精确 radio 定位后，最终 `npx playwright test tests/ui.spec.ts` **10/10 通过（32.0s）**。新增覆盖 921 个版本仅首批渲染 24 个、搜索/选择、搜索输入方向键不改变选项、最小尺寸导航常显、主题/填充/密度/开场持久化、游戏/账号切换、运行配置范围隔离与全部页面无 select/details。原有导入数据、导出清单、包文件校验、账号与异步加载器响应回归保留。
 
@@ -8,9 +25,9 @@
 
 卡片修订 `8c507e5` 已通过独立的规格与代码审阅，无待处理发现；前一轮核心修复 `60db7c6` 的 Java 默认值、原有数据目录映射、明确导出选择、外部 Mod 文件冲突保护与退出信息也经独立复审通过。源码截图验收与发行版验收分别记录，以下联网结果仍为此前实际执行的记录，本轮没有重复下载全部游戏。
 
-2026-11-04 重新执行 `npm run dist`、`npm run verify:package`、`node scripts/smoke-package.cjs`，全部退出码 0。日志为 `validation-card-dist.log`、`validation-card-package.log`、`validation-card-desktop.log`。当前发行物包含此卡片修订，非旧版界面；另将当前 `dist` 下全部 **68 个文件**与新包 `app.asar` 逐字节比较，全部一致。新包 **766** 项，32 项运行时许可清单，所有美术字节、依赖版本与私有开发数据排除检查通过。
+2026-11-04 午夜曾执行 `npm run dist`、`npm run verify:package`、`node scripts/smoke-package.cjs`，全部退出码 0。历史日志为 `validation-card-dist.log`、`validation-card-package.log`、`validation-card-desktop.log`；当时比较了 68 个构建文件，包中 766 项、许可清单 32 项。这版卡片首页已被上方当前电影感首页替代，不是本次交付的界面。
 
-实际新包读取七个此前成功安装的实例，Windows DPAPI 加密/解密及账号库无明文、关闭后重启身份恢复、禁用 GPU 界面可用、许可查看均通过。当前 portable EXE 真正自解压并启动，独立随机端点和命令行所有权核验、受限桥与 Node 隔离检查通过。新截图在 `validation/package/`，首页为 `home-installed.png`。NSIS 仅重新构建和静态内容测试，仍未执行系统安装/卸载；未配置代码签名。以下表格和 SHA256SUMS 已更新为当前文件。
+当时包的七个实例读取、DPAPI、重启、禁用 GPU 与 portable 启动均通过。这些相同验收在本批新包重新执行，`validation/package/` 已由当前记录和截图更新，当前结果以上方章节及下表为准。
 
 环境：Windows 11（10.0.26100）、x64，Node 25.6.0、Java 21.0.10、Electron 45.2.1。工作区 `E:\筑梦启动器`。所有联网游戏/账号测试使用 `validation/` 内隔离目录，未使用用户实际游戏、微软账户或 CurseForge key。源码来源说明：新架构，少量 PCL 数据目录兼容规则参考，详见 [兼容规则](source-references.md)；复用用户许可美术与 MIT XMCL，详见 [来源清单](source-inventory.md)。
 
@@ -57,25 +74,25 @@
 
 | 发行文件（release/） | 字节 | SHA256 |
 | --- | --- | --- |
-| 筑梦启动器-0.1.0-x64-portable.exe | 130635330 | 3ea6084829c9547934fb8bc83d2d81b3d3ed62ac8a8bb57eabedf3c546ab58e4 |
-| 筑梦启动器-0.1.0-x64-nsis.exe | 142197583 | 1e252fe85badee75c7288b080d47da963c306b78f1ec36e01c4e1c828b4cb741 |
+| 筑梦启动器-0.1.0-x64-portable.exe | 130761963 | 5f57d71c2d6c9bae83b37ef44e5680edbd6bbddb69e36eca2b7e4a2dfb373365 |
+| 筑梦启动器-0.1.0-x64-nsis.exe | 142359410 | 85c2fa40754bed488fef3a38da34372f62b73d6a3aa12484e95845bbf97a318d |
 
 另有 `release/SHA256SUMS`、NSIS blockmap 与 `release/win-unpacked/筑梦启动器.exe`。未配置签名证书，electron-builder 明确跳过签名；不能声称 Windows 发布者已认证。
 
-`npm run verify:package` 通过，当前日志 `validation-card-package.log`，机器记录 `validation/package/package-report.json`：
+`npm run verify:package` 通过，当前日志 `validation-parity-package.log`，机器记录 `validation/package/package-report.json`：
 
-- 当前 asar 766 项；package.name 为 zhumeng-launcher，author 为杯艺宣（首次验收为 754 项）。
-- 32 项解析运行时许可清单（含类型依赖与嵌套版本）；实际运行依赖均存在并匹配版本。
+- 当前 asar 823 项；package.name 为 zhumeng-launcher，author 为杯艺宣（首次验收为 754 项）。
+- 33 项解析运行时许可清单（含类型依赖与嵌套版本）；实际运行依赖均存在并匹配版本，包含新增 pngjs 与 PCL 方块资源通知。
 - 所有复制美术逐字节匹配，主页/开场等资源在包内；预加载和生产 JS/CSS/HTML 均在包内。
 - 自有编译资源无来源绝对路径或已知令牌形态；包中无 tests、scripts、validation、旧项目、账号库、settings/instances 或 .env。扫描范围与规则写在脚本中，不能保证识别任意未知秘密；本次构建本就未引入真实凭据。
 - Electron 运行文件、完整 LICENSE.electron.txt、约 5.7 MB LICENSES.chromium.html，以及 resources/notices 的完整正文/来源/补充许可证均存在。
 - 两个有效 MZ Windows 发行文件并生成 SHA256SUMS。Windows EXE ProductName/FileDescription 为筑梦启动器，CompanyName 为杯艺宣。
 
-用 electron-builder 缓存自带 7za 对当前 NSIS 执行 `t`，嵌入 payload 为 78 files / 4 folders / 402608345 bytes，`Everything is Ok`，退出码 0，日志 `validation-card-nsis.log`；出现 `There are data after the end of archive` 单条警告，原因是对可执行安装器内嵌 7z 的检查，文件尾仍有 NSIS 安装器内容。未通过运行安装器来验证卸载/系统注册。
+用 electron-builder 缓存自带 7za 对当前 NSIS 执行 `t`，嵌入 payload 为 79 files / 4 folders / 404382634 bytes，`Everything is Ok`，退出码 0，日志 `validation-parity-nsis.log`；出现 `There are data after the end of archive` 单条警告，原因是对可执行安装器内嵌 7z 的检查，文件尾仍有 NSIS 安装器内容。未通过运行安装器来验证卸载/系统注册。
 
 ## 实际发行版桌面与截图
 
-`node scripts/smoke-package.cjs`，当前输出 `validation-card-desktop.log`：
+`node scripts/smoke-package.cjs`，当前输出 `validation-parity-desktop.log`：
 
 `BUILT_DESKTOP_PASS: DPAPI, encrypted local identity restart, 9 screenshots, runtime licenses`
 
