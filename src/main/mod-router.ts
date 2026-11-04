@@ -1,11 +1,16 @@
 import type { CommandRouter } from "./ipc";
-import type { ContentFilter } from "../shared/content";
+import type {
+  ContentFilter,
+  ContentKind,
+  ResourceKind,
+} from "../shared/content";
 import type { LoaderKind } from "../shared/types";
 import { ModService, modFile } from "./services/mods";
 import { ModrinthService } from "./services/modrinth";
 import type { InstanceService } from "./services/instances";
 import type { TaskService } from "./services/tasks";
 import type { NetworkService } from "./services/network";
+import { ContentInstallService } from "./services/content-install";
 import { ContentSaveService } from "./services/content-save";
 function text(v: unknown): string {
   if (typeof v !== "string" || !v.trim() || v.length > 4096 || v.includes("\0"))
@@ -32,9 +37,13 @@ function filter(v: unknown): ContentFilter {
   ]);
   const result: ContentFilter = {};
   if (d.projectType !== undefined) {
-    if (d.projectType !== "mod" && d.projectType !== "modpack")
+    if (
+      !["mod", "modpack", "resourcepack", "shader", "datapack"].includes(
+        String(d.projectType),
+      )
+    )
       throw new Error("无效内容类型");
-    result.projectType = d.projectType;
+    result.projectType = d.projectType as ContentKind;
   }
   if (d.minecraft !== undefined) result.minecraft = text(d.minecraft);
   if (d.loader !== undefined) {
@@ -69,6 +78,44 @@ export function registerModCommands(
       services.network,
       modrinth,
     );
+  const resources = new ContentInstallService(
+    services.instances,
+    modrinth,
+    services.network,
+    services.tasks,
+  );
+  router.register(
+    "content.worlds",
+    (v) => {
+      const d = fields(v, ["instanceId"]);
+      return { instanceId: text(d.instanceId) };
+    },
+    (d) => resources.worlds(d.instanceId),
+  );
+  router.register(
+    "content.installResource",
+    (v) => {
+      const d = fields(v, [
+        "instanceId",
+        "kind",
+        "projectId",
+        "versionId",
+        "filename",
+        "worldId",
+      ]);
+      if (!["resourcepack", "shader", "datapack"].includes(String(d.kind)))
+        throw new Error("无效资源类型");
+      return {
+        instanceId: text(d.instanceId),
+        kind: d.kind as ResourceKind,
+        projectId: text(d.projectId),
+        versionId: text(d.versionId),
+        filename: text(d.filename),
+        ...(d.worldId !== undefined ? { worldId: text(d.worldId) } : {}),
+      };
+    },
+    (d) => resources.install(d),
+  );
   const save = new ContentSaveService(
     modrinth,
     services.network,

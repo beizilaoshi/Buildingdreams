@@ -1,6 +1,25 @@
 import type { LoaderKind } from "./types";
+export type ContentKind =
+  | "mod"
+  | "modpack"
+  | "resourcepack"
+  | "shader"
+  | "datapack";
+export type ResourceKind = Exclude<ContentKind, "mod" | "modpack">;
+export interface ContentWorld {
+  id: string;
+  name: string;
+}
+export interface ResourceInstall {
+  instanceId: string;
+  kind: ResourceKind;
+  projectId: string;
+  versionId: string;
+  filename: string;
+  worldId?: string;
+}
 export interface ContentFilter {
-  projectType?: "mod" | "modpack";
+  projectType?: ContentKind;
   minecraft?: string;
   loader?: LoaderKind;
   offset?: number;
@@ -62,7 +81,7 @@ export interface ModUpdate {
 export interface ContentProject {
   id: string;
   slug: string;
-  projectType: "mod" | "modpack";
+  projectType: ContentKind;
   title: string;
   description: string;
   body: string;

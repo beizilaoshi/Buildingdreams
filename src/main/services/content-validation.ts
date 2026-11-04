@@ -57,7 +57,7 @@ export function validateProject(
   if (
     !raw ||
     (raw.id !== requested && raw.slug !== requested) ||
-    !["mod", "modpack"].includes(raw.project_type)
+    !["mod", "modpack", "resourcepack", "shader", "datapack"].includes(raw.project_type)
   )
     throw invalid();
   const slug = id(raw.slug),

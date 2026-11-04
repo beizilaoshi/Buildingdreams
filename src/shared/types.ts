@@ -154,6 +154,14 @@ export interface CommandMap {
     payload: string;
     result: import("./packs").PackExportPreview;
   };
+  "content.worlds": {
+    payload: { instanceId: string };
+    result: import("./content").ContentWorld[];
+  };
+  "content.installResource": {
+    payload: import("./content").ResourceInstall;
+    result: string;
+  };
   "content.search": {
     payload: { query: string; filter: ContentFilter };
     result: SearchPage;

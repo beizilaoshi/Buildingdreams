@@ -1,4 +1,4 @@
-import type { ContentVersion } from "./content";
+import type { ContentVersion, ContentKind } from "./content";
 import { compareMinecraftNames } from "./minecraft-versions";
 export interface ContentGroup {
   key: string;
@@ -34,7 +34,7 @@ export function versionFilters(versions: ContentVersion[]) {
 }
 export function contentGroups(
   versions: ContentVersion[],
-  type: "mod" | "modpack",
+  type: ContentKind,
   targetMC = "",
   targetLoader = "",
 ): ContentGroup[] {
@@ -84,7 +84,7 @@ export function contentGroups(
         (v) =>
           v.game_versions.includes(targetMC) &&
           (!targetLoader ||
-            type === "modpack" ||
+            type !== "mod" ||
             v.loaders.includes(targetLoader)),
       )
     : [];

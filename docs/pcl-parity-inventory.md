@@ -39,9 +39,9 @@
 | 下载任务与网络策略 | `Modules/Base/ModNet.vb`、`ModLoader.vb`；`ModDownload.vb: DlSourceOrder, DlVersionListOrder, DlSourceAssetsGet, DlSourceLibraryGet`；`PageSpeed*.xaml` | **部分**：network.ts 下载/哈希、tasks.ts 进度/取消/重试 | 来源优先级、超时换源、线程数、限速、跨目录复用、全局缓存与任务详情；当前不能声称具备 PCL 的全部网络调度 |
 | Mod 搜索/详情/版本/安装 | `Pages/PageDownload/Resource/PageDownloadMod*`、`PageDownloadCompDetail*`；`ResourceSearcher.vb: GetCurseForgeAddress, GetModrinthAddress, Run` | **部分**：modrinth.ts、mods.ts、mods 视图，按 MC/loader 筛选和依赖 | CurseForge 搜索源、聚合/翻译/来源设置、完整详情与文件筛选；CurseForge 整合包解析接口不是资源搜索支持 |
 | 本地 Mod 管理 | `PageInstanceMod.xaml.vb: ReloadModList, InstallMods, EDMods, UpdateMods, DeleteMods, SearchRun` | **部分**：mods.list/import/remove/toggle/checkUpdates/update 已有 | 批选、启用/禁用/可更新筛选、详情与名称翻译、批量更新的结果报告 |
-| 资源包 | `PageDownloadResourcePack.xaml(.vb)` 与 ResourceSearcher | **缺失**：ContentFilter.projectType 仅 mod/modpack | 搜索、详情、版本筛选、安装到 resourcepacks；整合包 overrides 携带资源包不等于独立资源中心 |
-| 光影包 | `PageDownloadShader.xaml(.vb)` | **缺失** | 搜索、详情、匹配版本、安装 shaderpacks，依赖 loader 提示 |
-| 数据包 | `PageDownloadDataPack.xaml(.vb)` | **缺失** | 搜索、详情、版本及下载位置/目标世界选择；不能当作 mods 安装 |
+| 资源包 | `PageDownloadResourcePack.xaml(.vb)` 与 ResourceSearcher | **部分（Task4A 已实现并验证）**：Modrinth 搜索/真实图标作者/详情/MC 版本/另存为，主进程校验 ZIP 安装到所选实例 resourcepacks；158 单测 + 17 Electron，全量 verify 通过；Dark mode 226108 字节实网安装校验通过 | CurseForge、中文/标签检索随后任务；不宣称完整 PCL 对齐 |
+| 光影包 | `PageDownloadShader.xaml(.vb)` 与 ResourceSearcher | **部分（Task4A 已实现并验证）**：Modrinth 搜索/详情/版本/另存为，校验 ZIP 安装 shaderpacks，明确 Iris/OptiFine 需自行配置；Complementary 553397 字节实网安装校验通过 | CurseForge、细分标签后续；不自动安装或宣称已配置光影加载环境 |
+| 数据包 | `PageDownloadDataPack.xaml(.vb)` 与 ResourceSearcher | **部分（Task4A 已实现并验证）**：逻辑 datapack 检索，保留上游 mod 项目元数据，仅 datapack loader ZIP 安装到真实 level.dat 存档的 datapacks；可见世界卡片确认/无世界提示；Terralith 2985816 字节实网安装校验通过 | CurseForge 后续；最多枚举 200 个有效存档；所选文件安装不宣称必需依赖全部完成 |
 | 在线整合包 | `PageDownloadPack.xaml(.vb)`、ResourceSearcher | **部分**：content.search modpack、packs.installModrinth | 双源搜索/详情、兼容性及第三方限制下载文件的可解释处理 |
 | 本地整合包导入 | `ModModpack.vb: InstallPackCurseForge, InstallPackModrinth, InstallPackHMCL, InstallPackMMC, InstallPackMCBBS, InstallPackLauncherPack, InstallPackCompress` | **部分**：packs.ts: inspect/parsePack/install 支持 Modrinth/CurseForge | HMCL、MultiMC、MCBBS、PCL 启动器包、普通压缩包检测与安装；每种格式需真实样本验收 |
 | 整合包导出 | `PageInstanceExport.xaml.vb: StartExport, ExportConfig, ImportConfig, GetAllRules, GetExtraFileLines` | **部分**：packs.previewExport/export，Modrinth 索引及文件选择已有 | PCL 启动器包、配置规则导入/导出、额外文件规则与联网检查，不能把一种 mrpack 导出算所有格式 |

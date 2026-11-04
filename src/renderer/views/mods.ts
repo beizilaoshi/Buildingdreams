@@ -1,4 +1,6 @@
-import { contentSearch } from '../components/content-browser';
+import type { ContentKind } from "../../shared/content";
+import { choice } from "../components/choice";
+import { contentSearch } from "../components/content-browser";
 import {
   api,
   state,
@@ -14,7 +16,7 @@ import {
 } from "../ui";
 import { dialog } from "../components/dialog";
 export function mods() {
-  const node = e("div");
+  const node = e("div", "mods-view");
   node.append(
     heading("模组", "寻找契合版本的模组，也照顾已经安装的每一份创意。"),
   );
@@ -73,6 +75,9 @@ export function mods() {
     if (!local.children.length)
       local.append(e("p", "muted", "还没有安装 Mod。"));
   };
+  node.addEventListener("mods-refresh", () => {
+    void load().catch(notify);
+  });
   const tools = e("div", "row");
   tools.append(
     button(
@@ -116,7 +121,24 @@ export function mods() {
     ),
   );
   current.append(tools, local);
-  node.append(contentSearch("mod"), current);
+  const categories = choice(
+    [
+      ["mod", "Mod"],
+      ["resourcepack", "资源包"],
+      ["shader", "光影"],
+      ["datapack", "数据包"],
+    ],
+    "mod",
+  );
+  categories.setAttribute("aria-label", "资源类型");
+  const browser = e("div");
+  const showCategory = () => {
+    browser.replaceChildren(contentSearch(categories.value as ContentKind));
+    current.hidden = categories.value !== "mod";
+  };
+  categories.onchange = showCategory;
+  showCategory();
+  node.append(categories, browser, current);
   void load().catch(notify);
   return node;
 }

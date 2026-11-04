@@ -24,7 +24,11 @@ export class ModrinthService {
   ): Promise<SearchPage> {
     const facets = [[`project_type:${filter.projectType ?? "mod"}`]];
     if (filter.minecraft) facets.push([`versions:${filter.minecraft}`]);
-    if (filter.loader) facets.push([`categories:${filter.loader}`]);
+    if (
+      filter.loader &&
+      (!filter.projectType || ["mod", "modpack"].includes(filter.projectType))
+    )
+      facets.push([`categories:${filter.loader}`]);
     const params = new URLSearchParams({
       query,
       facets: JSON.stringify(facets),
@@ -44,7 +48,13 @@ export class ModrinthService {
     const params = new URLSearchParams();
     if (filter.minecraft)
       params.set("game_versions", JSON.stringify([filter.minecraft]));
-    if (filter.loader) params.set("loaders", JSON.stringify([filter.loader]));
+    if (filter.projectType === "datapack")
+      params.set("loaders", JSON.stringify(["datapack"]));
+    else if (
+      filter.loader &&
+      (!filter.projectType || ["mod", "modpack"].includes(filter.projectType))
+    )
+      params.set("loaders", JSON.stringify([filter.loader]));
     const versions = await this.network.json<ContentVersion[]>(
       `${this.base}/project/${encodeURIComponent(projectId)}/version?${params}`,
       signal,
@@ -107,6 +117,11 @@ export function compatible(
 ): boolean {
   return (
     (!filter.minecraft || version.game_versions.includes(filter.minecraft)) &&
-    (!filter.loader || version.loaders.includes(filter.loader))
+    (filter.projectType !== "datapack" ||
+      version.loaders.includes("datapack")) &&
+    (!filter.loader ||
+      (!!filter.projectType &&
+        !["mod", "modpack"].includes(filter.projectType)) ||
+      version.loaders.includes(filter.loader))
   );
 }

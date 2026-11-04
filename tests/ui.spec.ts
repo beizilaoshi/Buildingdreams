@@ -1154,3 +1154,5 @@ test("PCL version browser shows source latest, independent groups and explicit i
     await expect(page.getByRole("button",{name:"正式版",exact:true})).toHaveAttribute("aria-expanded","false");
   } finally {await app.close();await rm(data,{recursive:true,force:true});}
 });
+
+import './content-resources-ui.spec';

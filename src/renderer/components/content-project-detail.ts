@@ -1,4 +1,9 @@
-import type { ContentProject, ContentVersion } from "../../shared/content";
+import type {
+  ContentProject,
+  ContentVersion,
+  ContentKind,
+  ResourceKind,
+} from "../../shared/content";
 import { newPackName } from "../../shared/content";
 import {
   contentGroups,
@@ -20,7 +25,7 @@ interface Target {
 }
 export function projectDetail(
   hit: ProjectIdentity,
-  type: "mod" | "modpack",
+  type: ContentKind,
   target: Target,
   open: (hit: ProjectIdentity) => void,
   back: () => void,
@@ -130,6 +135,100 @@ export function projectDetail(
       ),
     );
     const modal = dialog("安装模组", body);
+  };
+  const installResource = async (version: ContentVersion, filename: string) => {
+    const instance = target.instance;
+    if (!instance) throw new Error("请先选择安装实例并重新打开详情");
+    const body = e("div"),
+      error = e("p", "error"),
+      summary = e("p");
+    let worldId: string | undefined;
+    const updateSummary = () => {
+      summary.textContent = `${filename} → ${instance.name} · Minecraft ${instance.minecraft}${worldId ? ` · 存档 ${worldId}` : ""}`;
+    };
+    updateSummary();
+    const submit = button(
+      "确认安装所选文件",
+      async () => {
+        submit.disabled = true;
+        try {
+          await api("content.installResource", {
+            instanceId: instance.id,
+            kind: type as ResourceKind,
+            projectId: hit.project_id,
+            versionId: version.id,
+            filename,
+            ...(worldId ? { worldId } : {}),
+          });
+          notify("所选文件安装已加入任务，请在任务页查看结果");
+          modal.close();
+        } catch (err) {
+          error.textContent = err instanceof Error ? err.message : String(err);
+          submit.disabled = type === "datapack" && !worldId;
+        }
+      },
+      "primary",
+    );
+    body.append(
+      summary,
+      e(
+        "p",
+        "muted",
+        "仅安装所选文件。必需前置资源需另行核实和安装；同名文件不会被覆盖。",
+      ),
+    );
+    if (type === "shader")
+      body.append(
+        e(
+          "p",
+          "muted",
+          "使用光影需要兼容的 Iris / OptiFine，请自行安装对应环境。",
+        ),
+      );
+    const worldsHost = e("div");
+    if (type === "datapack") {
+      submit.disabled = true;
+      worldsHost.append(e("p", "muted", "正在读取现有存档…"));
+      body.append(worldsHost);
+    }
+    body.append(error, submit);
+    const modal = dialog("安装资源文件", body);
+    if (type === "datapack") {
+      try {
+        const worlds = await api("content.worlds", { instanceId: instance.id });
+        worldsHost.replaceChildren();
+        if (!worlds.length)
+          worldsHost.append(
+            e(
+              "p",
+              "muted",
+              "没有可用存档。请先在此实例创建并保存世界，再重新打开安装；也可以使用另存为。",
+            ),
+          );
+        else {
+          const choices = choice(
+            worlds.map((w) => [w.id, w.name]),
+            "",
+            true,
+          );
+          choices.setAttribute("aria-label", "目标存档");
+          choices.onchange = () => {
+            worldId = choices.value;
+            updateSummary();
+            submit.disabled = !worldId;
+          };
+          worldsHost.append(
+            e("p", "muted", "选择现有存档（最多显示 200 个有效存档）"),
+            choices,
+          );
+        }
+      } catch (err) {
+        worldsHost.replaceChildren(
+          showError(err),
+          e("p", "muted", "请检查存档后重试，或使用另存为。"),
+        );
+      }
+    }
   };
   const dependencyProject = (dep: ContentVersion["dependencies"][number]) => {
     const key = dep.project_id ?? `version:${dep.version_id}`;
@@ -265,7 +364,7 @@ export function projectDetail(
       install.disabled =
         !project || !version.files.some((f) => f.filename.endsWith(".mrpack"));
       tools.append(install);
-    } else {
+    } else if (type === "mod") {
       const install = button(
         target.instance ? `安装到 ${target.instance.name}` : "未选择安装实例",
         () => installMod(version),
@@ -280,6 +379,21 @@ export function projectDetail(
       tools.append(install);
     }
     for (const file of version.files) {
+      if (!["mod", "modpack"].includes(type) && /\.zip$/i.test(file.filename)) {
+        const install = button(
+          target.instance
+            ? `安装 ${file.filename} 到 ${target.instance.name}`
+            : `未选择安装实例 · ${file.filename}`,
+          () => installResource(version, file.filename),
+          "primary",
+        );
+        install.disabled =
+          !project ||
+          !target.instance ||
+          !version.game_versions.includes(target.instance.minecraft) ||
+          (type === "datapack" && !version.loaders.includes("datapack"));
+        tools.append(install);
+      }
       const action = button(
         `另存为 ${file.filename}`,
         () => save(version, file.filename),
@@ -372,7 +486,7 @@ export function projectDetail(
           body.append(
             e("p", "muted", "版本元数据可能尚未更新，请在下载前确认兼容性。"),
           );
-        if (type === "mod") addDependencies(body, group);
+        if (type !== "modpack") addDependencies(body, group);
         body.append(e("h3", "", "版本列表"));
         const names = new Set<string>(),
           duplicates = new Set<string>();
@@ -437,11 +551,23 @@ export function projectDetail(
     const projectJob = api("content.project", { projectId: hit.project_id })
       .then((info) => {
         if (generation !== loadGeneration) return;
-        if (info.projectType !== type)
+        if (
+          type === "datapack"
+            ? !["mod", "datapack"].includes(info.projectType)
+            : info.projectType !== type
+        )
           throw new Error("项目类型与搜索结果不匹配");
         project = info;
         header.replaceChildren(projectRow(projectIdentity(info, hit.author)));
         status.replaceChildren();
+        if (type === "shader")
+          status.append(
+            e(
+              "p",
+              "muted",
+              "光影需要兼容的 Iris / OptiFine 环境，安装仅保存所选文件。",
+            ),
+          );
         if (versions) renderVersions();
         actions.replaceChildren(
           button(
@@ -495,7 +621,7 @@ export function projectDetail(
       });
     const versionsJob = api("content.versions", {
       projectId: hit.project_id,
-      filter: {},
+      filter: { projectType: type },
     })
       .then((items) => {
         if (generation !== loadGeneration) return;

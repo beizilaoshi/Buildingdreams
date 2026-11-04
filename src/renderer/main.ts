@@ -119,8 +119,11 @@ async function init() {
         }, 100);
       if (task.status === "completed")
         void refresh().then(() => {
-          if (["home", "library", "mods"].includes(state.page))
-            render(state.page);
+          if (state.page === "mods")
+            main
+              .querySelector(".mods-view")
+              ?.dispatchEvent(new Event("mods-refresh"));
+          if (["home", "library"].includes(state.page)) render(state.page);
         });
       if (task.status === "failed") notify(task.error ?? "任务失败");
     });

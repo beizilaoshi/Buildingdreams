@@ -1,6 +1,10 @@
 import { choice } from "./choice";
 import { api, selected, e, button, input, field, panel, notify } from "../ui";
-import type { ContentFilter, SearchPage } from "../../shared/content";
+import type {
+  ContentFilter,
+  ContentKind,
+  SearchPage,
+} from "../../shared/content";
 import { projectRow, type ProjectIdentity } from "./content-project-row";
 import { projectDetail } from "./content-project-detail";
 interface SearchState {
@@ -12,13 +16,21 @@ interface SearchState {
   generation: number;
 }
 const memories = new Map<string, SearchState>();
-export function contentSearch(type: "mod" | "modpack") {
+export function contentSearch(type: ContentKind) {
+  const label = {
+    mod: "Mod",
+    modpack: "整合包",
+    resourcepack: "资源包",
+    shader: "光影",
+    datapack: "数据包",
+  }[type];
+  const usesLoader = type === "mod" || type === "modpack";
   let memory = memories.get(type);
   if (!memory) {
     memory = {
       query: "",
       mc: selected()?.minecraft ?? "",
-      loader: selected()?.loader?.kind ?? "",
+      loader: usesLoader ? (selected()?.loader?.kind ?? "") : "",
       page: 0,
       generation: 0,
     };
@@ -28,11 +40,18 @@ export function contentSearch(type: "mod" | "modpack") {
   ++saved.generation;
   const host = e("div", "content-browser");
   const searchPanel = panel(
-    type === "mod" ? "发现 Mod" : "在线整合包",
+    type === "modpack"
+      ? "在线整合包"
+      : type === "mod"
+        ? "发现 Mod"
+        : `发现${label}`,
     "Modrinth · 点击项目查看介绍、前置资源与版本文件",
   );
   const query = input(saved.query, "搜索项目");
-  query.setAttribute("aria-label", type === "mod" ? "搜索 Mod" : "搜索整合包");
+  query.setAttribute(
+    "aria-label",
+    type === "mod" ? "搜索 Mod" : `搜索${label}`,
+  );
   const mc = input(saved.mc, "例如 1.21.1");
   const loader = choice(
     [
@@ -76,7 +95,7 @@ export function contentSearch(type: "mod" | "modpack") {
       type,
       {
         minecraft: saved.mc || target?.minecraft || "",
-        loader: saved.loader || target?.loader?.kind || "",
+        loader: usesLoader ? saved.loader || target?.loader?.kind || "" : "",
         instance: target
           ? {
               id: target.id,
@@ -141,7 +160,7 @@ export function contentSearch(type: "mod" | "modpack") {
     const filter: ContentFilter = {
       projectType: type,
       ...(saved.mc ? { minecraft: saved.mc } : {}),
-      ...(saved.loader
+      ...(usesLoader && saved.loader
         ? { loader: saved.loader as ContentFilter["loader"] }
         : {}),
       offset: saved.page * 40,
@@ -181,9 +200,9 @@ export function contentSearch(type: "mod" | "modpack") {
     if (event.key === "Enter") void search();
   };
   toolbar.append(
-    field(type === "mod" ? "搜索 Mod" : "搜索整合包", query),
+    field(type === "mod" ? "搜索 Mod" : `搜索${label}`, query),
     field("兼容版本", mc),
-    field("兼容加载器", loader),
+    ...(usesLoader ? [field("兼容加载器", loader)] : []),
     button("搜索", () => search(), "primary"),
   );
   searchPanel.append(
