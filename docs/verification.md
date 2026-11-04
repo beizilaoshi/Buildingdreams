@@ -107,20 +107,20 @@ Java 自动选择、全局/实例手动配置、关闭自动获取、明确系�
 
 另有 `release/SHA256SUMS`、NSIS blockmap 与 `release/win-unpacked/筑梦启动器.exe`。未配置签名证书，electron-builder 明确跳过签名；不能声称 Windows 发布者已认证。
 
-`npm run verify:package` 通过，当前日志 `validation-chinese-package.log`，机器记录 `validation/package/package-report.json`：
+`npm run verify:package` 通过，当前日志 `validation-java-package.log`，机器记录 `validation/package/package-report.json`：
 
-- 当前 asar 834 项；package.name 为 zhumeng-launcher，author 为杯艺宣（首次验收为 754 项）。
+- 当前 asar 842 项；package.name 为 zhumeng-launcher，author 为杯艺宣（首次验收为 754 项）。
 - 33 项解析运行时许可清单（含类型依赖与嵌套版本）；实际运行依赖均存在并匹配版本，包含新增 pngjs 与 PCL 方块资源通知。
 - 所有复制美术逐字节匹配，主页/开场等资源在包内；预加载和生产 JS/CSS/HTML 均在包内。
 - 自有编译资源无来源绝对路径或已知令牌形态；包中无 tests、scripts、validation、旧项目、账号库、settings/instances 或 .env。扫描范围与规则写在脚本中，不能保证识别任意未知秘密；本次构建本就未引入真实凭据。
 - Electron 运行文件、完整 LICENSE.electron.txt、约 5.7 MB LICENSES.chromium.html，以及 resources/notices 的完整正文/来源/补充许可证均存在。
 - 两个有效 MZ Windows 发行文件并生成 SHA256SUMS。Windows EXE ProductName/FileDescription 为筑梦启动器，CompanyName 为杯艺宣。
 
-用 electron-builder 缓存自带 7za 对当前 NSIS 执行 `t`，嵌入 payload 为 81 files / 4 folders / 405240191 bytes，`Everything is Ok`，退出码 0，日志 `validation-chinese-nsis.log`；出现 `There are data after the end of archive` 单条警告，原因是对可执行安装器内嵌 7z 的检查，文件尾仍有 NSIS 安装器内容。未通过运行安装器来验证卸载/系统注册。
+用 electron-builder 缓存自带 7za 对当前 NSIS 执行 `t`，嵌入 payload 为 84 files / 4 folders / 405799402 bytes，`Everything is Ok`，退出码 0，日志 `validation-java-nsis.log`；出现 `There are data after the end of archive` 单条警告，原因是对可执行安装器内嵌 7z 的检查，文件尾仍有 NSIS 安装器内容。未通过运行安装器来验证卸载/系统注册。
 
 ## 实际发行版桌面与截图
 
-`node scripts/smoke-package.cjs`，当前输出 `validation-chinese-desktop.log`：
+`node scripts/smoke-package.cjs`，当前输出 `validation-java-desktop.log`：
 
 `BUILT_DESKTOP_PASS: DPAPI, encrypted local identity restart, 9 screenshots, runtime licenses`
 
