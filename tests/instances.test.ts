@@ -241,3 +241,9 @@ it("applies global defaults only to newly registered games and preserves replace
   expect(replaced.javaArgs).toEqual(["-Dcustom=yes"]);
   expect(replaced.javaPath).toBe("C:/Other/java.exe");
 });
+
+it("explicit automatic Java survives new-instance global manual defaults",async()=>{
+  const root=await fixture();const service=new InstanceService(undefined,async()=>({javaPath:"stale-global",javaArgs:[],memoryMb:1024}));
+  const created=await service.applyNewDefaults({id:"auto",name:"Auto",minecraft:"base",versionId:"base",resourceDir:root,gameDir:root,status:"ready",memoryMb:1024,javaArgs:[],javaPath:""});
+  expect(created.javaPath).toBe("");
+});

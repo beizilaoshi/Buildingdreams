@@ -1616,3 +1616,7 @@ button.content-project-row:hover { background: var(--surface-hover, #758eab26); 
 .content-dependencies .content-project-icon { width: 40px; height: 40px; flex-basis: 40px; }
 .content-dependencies .content-summary { display: none; }
 @media(max-width: 800px) { .content-search-toolbar { grid-template-columns: 1fr; } .content-search-toolbar > .field:nth-child(3) { grid-column: auto; } .content-project-row { padding: 12px; gap: 12px; } .content-project-icon { width: 48px; height: 48px; flex-basis: 48px; } }
+.java-plan-status { overflow-wrap: anywhere; }
+.java-task-summary { font-size: 11px; overflow-wrap: anywhere; }
+.java-task-summary button { margin-left: 8px; padding: 6px 9px; font-size: 11px; }
+.java-task-summary:empty { display: none; }

@@ -1,7 +1,11 @@
 import type { CommandRouter } from "./ipc";
 import { noPayload } from "./ipc";
 import { InstanceService } from "./services/instances";
-import { JavaService } from "./services/java";
+import { JavaService, type JavaResolveOptions } from "./services/java";
+import { JavaRuntimeService } from "./services/java-runtime";
+import type { JavaContext } from "../shared/types";
+import type { JavaRequirementInput } from "../shared/java-requirements";
+import { createHash } from "node:crypto";
 import { LaunchService, type AccountProvider } from "./services/launch";
 import type { Settings } from "../shared/types";
 import type { Instance } from "../shared/types";
@@ -44,6 +48,9 @@ export function registerGameCommands(
   },
   defaults?: () => Promise<Settings>,
 ) {
+  const tasks = new TaskService(), network = new NetworkService();
+  const inspector = new JavaService();
+  const managed = new JavaRuntimeService(join(dirname(file),"java"),network,path=>inspector.inspect(path));
   const instances = new InstanceService(
       file,
       defaults
@@ -57,7 +64,7 @@ export function registerGameCommands(
           }
         : undefined,
     ),
-    java = new JavaService(),
+    java = new JavaService(managed,tasks),
     launch = new LaunchService(
       instances,
       java,
@@ -65,9 +72,8 @@ export function registerGameCommands(
       undefined,
       undefined,
       async () => (await defaults?.())?.javaPath ?? "",
+      async () => (await defaults?.())?.autoDownloadJava !== false,
     );
-  const tasks = new TaskService(),
-    network = new NetworkService();
   const install = new InstallService(
     instances,
     tasks,
@@ -76,7 +82,7 @@ export function registerGameCommands(
   );
   const loaders = new LoaderService(
     install,
-    new XmclLoaderAdapter(network, java),
+    new XmclLoaderAdapter(network, java, undefined,async()=>await defaults?.() ?? {}),
   );
   const kind = (value: unknown): LoaderKind => {
     if (!["fabric", "quilt", "forge", "neoforge"].includes(String(value)))
@@ -185,7 +191,7 @@ export function registerGameCommands(
         id,
         memoryMb: data.memoryMb as number,
         javaArgs: data.javaArgs as string[],
-        javaPath: data.javaPath === undefined ? undefined : text(data.javaPath),
+        javaPath: data.javaPath === undefined ? undefined : data.javaPath === "" ? "" : text(data.javaPath),
       };
     },
     ({ id, ...patch }) =>
@@ -194,6 +200,47 @@ export function registerGameCommands(
         patch as Pick<Instance, "memoryMb" | "javaArgs" | "javaPath">,
       ),
   );
+  const javaContext = (value: unknown): JavaContext => {
+    const data = object(value);
+    if (Object.hasOwn(data,"instanceId")) { fields(data,["instanceId"]); return {instanceId:text(data.instanceId)}; }
+    if (Object.hasOwn(data,"family")) {
+      fields(data,["family"]);
+      if (![8,16,17,21,25].includes(Number(data.family)) || typeof data.family !== "number") throw new Error("无效 Java 下载系列");
+      return {family:data.family as 8|16|17|21|25};
+    }
+    fields(data,["minecraft","loader"]);
+    const minecraft = versionSegment(text(data.minecraft));
+    if (data.loader === undefined) return {minecraft};
+    const l = fields(data.loader,["kind","version"]);
+    return {minecraft,loader:{kind:kind(l.kind),version:versionSegment(text(l.version))}};
+  };
+  const javaInput = async (context: JavaContext): Promise<{input:JavaRequirementInput;options:JavaResolveOptions}> => {
+    const settings = await defaults?.();
+    const options: JavaResolveOptions = {memoryMb:settings?.memoryMb ?? 4096,manualPath:settings?.javaPath,autoDownload:settings?.autoDownloadJava !== false};
+    if ("family" in context) return {input:{minecraft:"手动下载运行环境",metadataMajor:context.family},options:{...options,manualPath:undefined,autoDownload:true}};
+    if ("instanceId" in context) {
+      const item = await instances.get(context.instanceId), version = await instances.resolve(item.id);
+      return {input:{minecraft:version.minecraftVersion,metadataMajor:version.javaVersion?.majorVersion,loader:item.loader,optifine:version.libraries.some(l=>/optifine/i.test(l.name)),liteLoader:version.libraries.some(l=>/liteloader/i.test(l.name))},options:{...options,memoryMb:item.memoryMb,manualPath:item.javaPath ?? options.manualPath,roots:[item.resourceDir,item.gameDir]}};
+    }
+    // Renderer supplies only selected identities; official main-resolved metadata supplies requirements.
+    const signal = AbortSignal.timeout(30000);
+    const meta = (await install.versions(signal)).find(v=>v.id === context.minecraft);
+    if (!meta?.sha1) throw new Error("Minecraft 版本不存在或缺少元数据校验和");
+    const official = network.restricted(["piston-meta.mojang.com","launchermeta.mojang.com"]);
+    const response = await official.response(meta.url,signal);
+    const reader = response.body?.getReader(); if (!reader) throw new Error("空版本元数据");
+    const chunks: Uint8Array[] = []; let size = 0;
+    try { while(true) { const part = await reader.read(); if(part.done) break; size += part.value.length; if(size > 8*1024*1024) throw new Error("版本元数据过大"); chunks.push(part.value); } }
+    finally { await reader.cancel().catch(()=>{}); }
+    const bytes = Buffer.concat(chunks);
+    if (createHash("sha1").update(bytes).digest("hex") !== meta.sha1.toLowerCase()) throw new Error("版本元数据 SHA1 校验失败");
+    const raw = JSON.parse(bytes.toString("utf8")); install.validateProfile(raw,context.minecraft);
+    if (context.loader && !(await loaders.versions(context.loader.kind,context.minecraft)).some(v=>v.version === context.loader!.version)) throw new Error("加载器版本不支持此 Minecraft 版本");
+    return {input:{minecraft:context.minecraft,metadataMajor:raw.javaVersion?.majorVersion,loader:context.loader},options};
+  };
+  router.register("java.plan",javaContext,async context=>{const {input,options}=await javaInput(context);return java.plan(input,options);});
+  router.register("java.ensure",javaContext,async context=>{const {input,options}=await javaInput(context);return java.ensure(input,options);});
+  router.register("java.managed",noPayload,()=>java.managedList());
   router.register("java.detect", noPayload, () => java.detect());
   router.register("java.inspect", text, (path) => java.inspect(path));
   router.register(

@@ -172,7 +172,7 @@ export function download() {
     },
     "primary",
   );
-  form.append(grid, loaderStatus, installButton);
+  form.append(grid, loaderStatus, e("p","muted","Java 按实际游戏与加载器要求自动选择；缺少时会在下载任务中配置并校验官方运行环境。可在设置中关闭自动下载或手动指定。"), installButton);
   updateInstallState();
   const browser = versionBrowser((item) => {
     version.value = item.id;

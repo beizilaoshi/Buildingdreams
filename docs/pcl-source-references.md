@@ -54,3 +54,17 @@ Category IDs are canonical internal `mr-<slug>` / `cf-<ID>` values validated for
 PCL / MC百科 attribution is preserved in `notices/pcl-content-data.txt`; the archive root `LICENCE` is copied byte-for-byte to `notices/PCL-LICENCE` (SHA-256 `0031dc3e32f22d926748ba4d65a856af5bb6508842d7dbbe0c2e2d7068317cf0`). This is the original author's custom rights guidance, not an inferred MIT/data license. The source database archive contains no separate notice. Both notices are included in generated app licenses and supplemental package notices. User-stated original-author selective-reuse permission is the session authorization; developer credit remains 杯艺宣.
 
 Actual production-service public Modrinth query on 2026-11-04: `钠`, Mod + Minecraft `1.21.1` + Fabric + 性能优化 returned real Sodium `AANobbMI` / slug `sodium`, with Chinese display `钠 (Sodium)` and original title `Sodium`. The unmodified snapshot has 22109 entries; live metadata is separate and time-varying. Raw response and direct production project lookup: `scratch/pcl-chinese-live.json`. No account credentials or installation/download completion are claimed by this metadata smoke.
+
+## Java 自动选择与便携运行环境（Task6A）
+
+继续参考用户授权、只读 `D:\下载\PCL-2.12.7.3.zip` 中 `Plain Craft Launcher 2/Modules/Minecraft/ModLaunch.vb` 的 `McLaunchJava`（1149–1276 行），及同目录 `ModJava.vb` 的 `JavaSelect`、`GetJavaDownloadLoader` / `JavaFileList`：最低/最高版本交集、Forge 8u320 更新限制、NeoForge beta 顺序、OptiFine/LiteLoader 限制、64 位优先与用户手动选择、失败/取消时清理未完成环境。只选择性读取两个文本文件到忽略的 scratch，没有修改原始归档。
+
+实现为独立 TypeScript 规则与公共解析器；不复制原 PCL 的下载服务、系统设置修改、品牌或凭据。相较源代码，显式手动选择不兼容时直接给出修正提示，不静默重置；空路径自动模式按实际版本重新选择，不把已选路径冻结到全局。26+ 与未知快照以实际 Mojang `javaVersion.majorVersion` 元数据为准，未知自定义版本明示未知而非虚构版本。Java 下载不代表余下 Task6 崩溃分析/生命周期功能完成。
+
+官方供应方资料：
+- [Adoptium OpenAPI](https://api.adoptium.net/q/openapi) 与 [API Swagger UI](https://api.adoptium.net/q/swagger-ui/)：`/v3/assets/latest/{feature_version}/hotspot`，`architecture=x64&image_type=jre&os=windows&vendor=eclipse`；JRE 空列表才回退同系列 JDK。实际 2026-11-04 响应证实 Java16 需 JDK 回退；8/17/21/25 有 JRE。元数据中 ZIP package 与 MSI installer 独立，应用只使用 ZIP package。
+- [Eclipse Temurin 归档安装](https://adoptium.net/installation/archives/)：SHA-256 校验与便携归档、`java -version` 验证。运行环境 ZIP 的完整 legal/LICENSE 等文件原样保留。JVM 源码及发行许可归 Eclipse Adoptium/OpenJDK 与各自权利人；ZIP 不嵌入启动器 EXE。
+- 仅允许 `api.adoptium.net`、`github.com/adoptium/temurin<major>-binaries/releases/download/` 及 GitHub 官方 release CDN 重定向。请求 major/OS/arch/vendor/HotSpot/image/filename/size/hash 均校验；SHA-256 + size 通过后才安全解压，之后实际版本/架构/build/映像验证与原子发布。库存记录每个文件 SHA-256，复用前再检查，旧或未通过校验的目录不覆盖。
+- 下载在应用 userData/java 内；不用 MSI、脚本或系统范围 Java 安装，不修改 PATH/JAVA_HOME/注册表。Java7 与 Forge 要求的旧 8u320 自动源不提供时明确要求手动兼容环境，不把当前8误报兼容。
+
+独立实机证据（非 fixture）：`scratch/pcl-java-live.json` / `.log` 记录官方17.0.21+9、43860024 bytes、SHA-256 `fe4656bd78fb09812dc38c49da777f79cc33e7ee435a254be82f9e7f40d9d117` 下载→安全解压→实际执行检查→原子发布→重启库存/生产解析器复用；`javaw.exe` 输入使用同安装目录 `java.exe` 并返回实际路径。`scratch/pcl-java-game-launch.json` / `.log` 是独立注册表、独立 gameDir、已有1.21.1实际资源的自动Java21选择和游戏初始化标记检查，只停止这次 LaunchService 返回的PID；不代表完整游戏游玩。UI fixture 测试对 fixture bytes 使用明确的测试 inspector，绝不执行 fixture 字节，与这些实机证据分开。

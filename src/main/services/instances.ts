@@ -53,7 +53,7 @@ export class InstanceService {
     return {
       ...item,
       ...defaults,
-      javaPath: item.javaPath || defaults.javaPath,
+      javaPath: item.javaPath ?? defaults.javaPath,
     };
   }
   private async importedGameDirectory(

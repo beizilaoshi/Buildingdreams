@@ -28,6 +28,7 @@ export interface Settings {
   animationSpeed: number;
   reducedMotion: boolean;
   javaPath: string;
+  autoDownloadJava: boolean;
   memoryMb: number;
   javaArgs: string[];
   gameDirectory: string;
@@ -43,6 +44,11 @@ export interface JavaRuntime {
   version: string;
   major: number;
   arch: string;
+}
+export type JavaContext = { instanceId: string } | { minecraft: string; loader?: {kind: LoaderKind; version: string} } | { family: 8 | 16 | 17 | 21 | 25 };
+export interface JavaPlan {
+  requirement: import("./java-requirements").JavaRequirement;
+  detected: JavaRuntime[]; selected?: JavaRuntime; mode: "auto" | "manual"; autoDownload: boolean; reason: string; error?: string;
 }
 export interface LaunchEvent {
   instanceId: string;
@@ -248,6 +254,9 @@ export interface CommandMap {
     };
     result: Instance;
   };
+  "java.plan": { payload: JavaContext; result: JavaPlan };
+  "java.ensure": { payload: JavaContext; result: string };
+  "java.managed": { payload: undefined; result: JavaRuntime[] };
   "java.detect": { payload: undefined; result: JavaRuntime[] };
   "java.inspect": { payload: string; result: JavaRuntime };
   "launch.start": {

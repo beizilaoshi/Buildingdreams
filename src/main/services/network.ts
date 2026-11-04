@@ -41,8 +41,12 @@ export class NetworkService {
     private options: {
       allowHttpLocalhost?: boolean;
       fetch?: typeof fetch;
+      allowedHosts?: readonly string[];
     } = {},
   ) {}
+  restricted(allowedHosts: readonly string[]): NetworkService {
+    return new NetworkService({ ...this.options, allowHttpLocalhost: false, allowedHosts });
+  }
   validateUrl(input: string): URL {
     const url = new URL(input);
     const fixture =
@@ -51,6 +55,8 @@ export class NetworkService {
       ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
     if ((url.protocol !== "https:" && !fixture) || url.username || url.password)
       throw new Error("仅允许 HTTPS 下载源");
+    if (this.options.allowedHosts && !this.options.allowedHosts.includes(url.hostname.toLowerCase()))
+      throw new Error("下载来源不在官方允许列表");
     return url;
   }
   async response(url: string, signal?: AbortSignal): Promise<Response> {
@@ -146,6 +152,7 @@ export class NetworkService {
         sha256.update(value);
         await file.writeFile(value);
         bytes += value.length;
+        if (spec.size !== undefined && bytes > spec.size) throw new Error("下载大小超限");
         context.report(
           total > 0 ? bytes / total : 0,
           (bytes * 1000) / Math.max(1, Date.now() - start),

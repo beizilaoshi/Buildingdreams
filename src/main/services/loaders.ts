@@ -79,6 +79,7 @@ export class XmclLoaderAdapter implements LoaderAdapter {
     private network: NetworkService,
     private java: JavaService,
     private api: InstallerApi = xmcl,
+    private javaDefaults: () => Promise<{javaPath?:string;autoDownloadJava?:boolean}> = async()=>({}),
   ) {}
   private fetcher(signal?: AbortSignal): typeof fetch {
     return ((url: string | URL | Request, init?: RequestInit) =>
@@ -152,13 +153,11 @@ export class XmclLoaderAdapter implements LoaderAdapter {
     if (kind === "fabric") return this.api.installFabric(common);
     if (kind === "quilt") return this.api.installQuiltVersion(common);
     const resolved = await Version.parse(root, instance.versionId);
-    const runtime = instance.javaPath
-      ? await this.java.inspect(instance.javaPath)
-      : (await this.java.detect()).find(
-          (x) => x.major >= (resolved.javaVersion?.majorVersion ?? 8),
-        );
-    if (!runtime || runtime.major < (resolved.javaVersion?.majorVersion ?? 8))
-      throw new Error("Forge 安装需要兼容的 Java，请先选择 Java");
+    const defaults = await this.javaDefaults();
+    const runtime = await this.java.resolve({
+      minecraft:instance.minecraft,metadataMajor:resolved.javaVersion?.majorVersion,loader:{kind,version},
+      optifine:resolved.libraries.some(l=>/optifine/i.test(l.name)),liteLoader:resolved.libraries.some(l=>/liteloader/i.test(l.name)),
+    },{manualPath:instance.javaPath ?? defaults.javaPath,memoryMb:instance.memoryMb,autoDownload:defaults.autoDownloadJava !== false,context,roots:[root]});
     const project = instance.minecraft === "1.20.1" ? "forge" : "neoforge";
     const fullVersion =
       kind === "forge" ? `${instance.minecraft}-${version}` : version;

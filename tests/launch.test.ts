@@ -26,14 +26,8 @@ async function setup() {
     javaArgs: ["-Dtest=a & echo injected"],
     javaPath: process.execPath,
   });
-  const java = {
-    inspect: async () => ({
-      path: process.execPath,
-      version: "17.0.1",
-      major: 17,
-      arch: "amd64",
-    }),
-  } as unknown as JavaService;
+  const java = new JavaService();
+  vi.spyOn(java,"inspect").mockResolvedValue({path:process.execPath,version:"17.0.1",major:17,arch:"amd64"});
   return { root, instances, instance, java };
 }
 it("rejects Java and memory before launch runner", async () => {
@@ -231,12 +225,11 @@ it("auto-selects 64-bit Java after a 32-bit candidate when heap requires it", as
     javaArgs: [],
     javaPath: undefined,
   });
-  const java = {
-    detect: async () => [
-      { path: "java-x86", major: 17, version: "17", arch: "x86" },
-      { path: process.execPath, major: 17, version: "17", arch: "amd64" },
-    ],
-  } as unknown as JavaService;
+  const java = new JavaService();
+  vi.spyOn(java,"detect").mockResolvedValue([
+    {path:"java-x86",major:17,version:"17",arch:"x86"},
+    {path:process.execPath,major:17,version:"17",arch:"amd64"},
+  ]);
   let selected = "";
   const runner = async (options: LaunchOption) => {
     selected = options.javaPath;
@@ -282,4 +275,46 @@ it("uses global Java only when an instance has no explicit executable", async ()
   });
   await expect(service.launch(instance.id, "a")).rejects.toThrow("Java 17");
   expect(inspect).toHaveBeenLastCalledWith("instance-java");
+});
+
+it("automatic launch uses family rules and concurrent clicks cannot spawn duplicate games", async () => {
+  const { instances, instance } = await setup();
+  await instances.patch(instance.id,{memoryMb:1024,javaArgs:[],javaPath:""});
+  const java = new JavaService();
+  vi.spyOn(java,"detect").mockResolvedValue([{path:"java21",version:"21.0.1",major:21,arch:"amd64"},{path:"java17",version:"17.0.10",major:17,arch:"amd64"}]);
+  const paths: string[] = [];
+  const service = new LaunchService(instances,java,async()=>({name:"N",uuid:"u",accessToken:"t"}),async options=>{paths.push(options.javaPath);return spawn(process.execPath,["-e","process.exit(0)"]);},undefined,async()=>"stale-global-java");
+  const [a,b] = await Promise.all([service.launch(instance.id,"a"),service.launch(instance.id,"a")]);
+  expect(a.pid).toBe(b.pid);expect(paths).toEqual(["java17"]);
+});
+it("processor resolution applies Forge upper bounds before any installer network or spawn",async()=>{
+  const { XmclLoaderAdapter } = await import("../src/main/services/loaders");
+  const { NetworkService } = await import("../src/main/services/network");
+  const { root,instances,instance } = await setup();
+  const java = new JavaService();
+  vi.spyOn(java,"inspect").mockResolvedValue({path:"manual21",version:"21",major:21,arch:"amd64"});
+  const adapter = new XmclLoaderAdapter(new NetworkService(),java);
+  await expect(adapter.install("forge","37.0.79",{...instance,minecraft:"1.17.1",javaPath:"manual21"},root,{signal:new AbortController().signal,report:()=>{}})).rejects.toThrow("冲突");
+});
+
+it("Java IPC validates discriminated contexts and resolves instance requirements in main",async()=>{
+  const { CommandRouter } = await import("../src/main/ipc");const { registerGameCommands } = await import("../src/main/game-router");
+  const root = await fixture(); const router = new CommandRouter();const services = registerGameCommands(router,join(root,"instances.json"));
+  vi.spyOn(services.java,"detect").mockResolvedValue([{path:"java17",version:"17",major:17,arch:"amd64"}]);
+  const [instance] = await services.instances.importDirectory(root);
+  expect(await router.invoke("java.plan",{instanceId:instance.id})).toMatchObject({selected:{path:"java17"},requirement:{preferredMajor:17}});
+  for(const payload of [{},{instanceId:instance.id,minecraft:"1.8"},{family:7},{family:21,url:"https://evil.example"},{minecraft:"1.20.1",metadataMajor:8},{instanceId:instance.id,minimum:8}]) await expect(router.invoke("java.plan",payload)).rejects.toThrow();
+  await router.invoke("instances.patch",{id:instance.id,memoryMb:1024,javaArgs:[],javaPath:""});
+  expect((await services.instances.get(instance.id)).javaPath).toBe("");
+});
+
+it("cancelling a launch's real Java configuration task prevents the launch runner",async()=>{
+  const {JavaRuntimeService}=await import("../src/main/services/java-runtime");const {NetworkService}=await import("../src/main/services/network");
+  const {root,instances,instance}=await setup();await instances.patch(instance.id,{memoryMb:1024,javaArgs:[],javaPath:""});
+  const tasks=new TaskService();const managed=new JavaRuntimeService(join(root,"java"),new NetworkService({fetch:(async(_url,init)=>new Promise((_resolve,reject)=>{init?.signal?.addEventListener("abort",()=>reject(new Error("cancelled official request")),{once:true});})) as typeof fetch}),async()=>{throw Error("not reached");});
+  const java=new JavaService(managed,tasks);vi.spyOn(java,"detect").mockResolvedValue([]);const runner=vi.fn();
+  const service=new LaunchService(instances,java,async()=>({name:"N",uuid:"u",accessToken:"t"}),runner);
+  const launched=service.launch(instance.id,"a");const failed=expect(launched).rejects.toThrow();
+  await vi.waitFor(()=>expect(tasks.list()[0]?.status).toBe("running"));
+  await tasks.cancel(tasks.list()[0].id);await failed;expect(runner).not.toHaveBeenCalled();expect(tasks.list()[0].status).toBe("cancelled");
 });

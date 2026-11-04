@@ -15,6 +15,7 @@ export type AccountProvider = (id: string) => Promise<LaunchAccount>;
 export class LaunchService {
   readonly events = new EventEmitter();
   private history: LaunchEvent[] = [];
+  private launching = new Map<string,Promise<{pid:number}>>();
   constructor(
     private instances: InstanceService,
     private java: JavaService,
@@ -22,6 +23,7 @@ export class LaunchService {
     private runner: typeof xmclLaunch = xmclLaunch,
     private memory = totalmem,
     private defaultJava: () => Promise<string> = async () => "",
+    private autoDownload: () => Promise<boolean> = async () => true,
   ) {}
   logs(instanceId: string): LaunchEvent[] {
     return this.history
@@ -37,6 +39,13 @@ export class LaunchService {
     instanceId: string,
     accountId: string,
   ): Promise<{ pid: number }> {
+    const pending = this.launching.get(instanceId);
+    if (pending) return pending;
+    const operation = this.start(instanceId,accountId).finally(()=>this.launching.delete(instanceId));
+    this.launching.set(instanceId,operation);
+    return operation;
+  }
+  private async start(instanceId: string, accountId: string): Promise<{pid:number}> {
     const item = await this.instances.get(instanceId);
     if (
       !Number.isInteger(item.memoryMb) ||
@@ -47,20 +56,14 @@ export class LaunchService {
     if (item.javaArgs.some((argument) => /^-Xm[sx]/i.test(argument)))
       throw new Error("Set memory through the instance memory setting.");
     const version = await this.instances.resolve(instanceId);
-    const javaPath = item.javaPath || (await this.defaultJava());
-    const java = javaPath
-      ? await this.java.inspect(javaPath)
-      : (await this.java.detect()).find(
-          (runtime) =>
-            runtime.major >= (version.javaVersion?.majorVersion ?? 8) &&
-            (!/^(x86|i[3-6]86)$/.test(runtime.arch) || item.memoryMb <= 1400),
-        );
-    if (!java)
-      throw new Error("No compatible Java found. Select a Java executable.");
-    if (java.major < (version.javaVersion?.majorVersion ?? 8))
-      throw new Error(`此版本需要 Java ${version.javaVersion.majorVersion}`);
-    if (/^(x86|i[3-6]86)$/.test(java.arch) && item.memoryMb > 1400)
-      throw new Error("32 位 Java 不支持此内存设置");
+    const javaPath = item.javaPath ?? (await this.defaultJava());
+    const java = await this.java.resolve({
+      minecraft: version.minecraftVersion,
+      metadataMajor: version.javaVersion?.majorVersion,
+      loader: item.loader,
+      optifine: version.libraries.some(l => /optifine/i.test(l.name)),
+      liteLoader: version.libraries.some(l => /liteloader/i.test(l.name)),
+    }, {manualPath: javaPath, memoryMb:item.memoryMb,autoDownload:await this.autoDownload(),roots:[item.resourceDir,item.gameDir]});
     const account = await this.accounts(accountId);
     if (!account.accessToken || !account.name || !account.uuid)
       throw new Error("账号不可用");

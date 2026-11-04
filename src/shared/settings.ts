@@ -4,7 +4,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({
   glassOpacity: 0.65, glassBlur: 24, glassRefraction: 0.35, accentColor: '#93a8ff', cornerRadius: 20,
   density: 'comfortable', navigationLabels: true, libraryView: 'cards', openingTheme: 'dream', openingSpeed: 1,
   openingEnabled: true, particles: true, parallax: true, animationSpeed: 1, reducedMotion: false,
-  javaPath: '', memoryMb: 4096, javaArgs: [], gameDirectory: '', microsoftClientId: '',
+  javaPath: '', autoDownloadJava: true, memoryMb: 4096, javaArgs: [], gameDirectory: '', microsoftClientId: '',
 });
 const ranges: Partial<Record<keyof Settings, [number, number]>> = {
   wallpaperBrightness: [0, 1], wallpaperBlur: [0, 100], glassOpacity: [0, 1], glassBlur: [0, 100], glassRefraction: [0, 1],

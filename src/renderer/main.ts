@@ -107,15 +107,19 @@ async function init() {
       matchMedia(query).addEventListener("change", () =>
         applySettings(state.settings),
       );
+    let javaRefreshPending = false;
     let progressTimer: ReturnType<typeof setTimeout> | undefined;
     window.launcher.onTask((task) => {
       const index = state.tasks.findIndex((x) => x.id === task.id);
       if (index < 0) state.tasks.push(task);
       else state.tasks[index] = task;
-      if (state.page === "download" && !progressTimer)
+      if (["completed","failed","cancelled"].includes(task.status)) javaRefreshPending = true;
+      if (!progressTimer)
         progressTimer = setTimeout(() => {
           progressTimer = undefined;
           main.querySelector(".task-list")?.replaceWith(taskCards());
+          main.querySelector(".java-task-summary")?.dispatchEvent(new Event("java-task"));
+          if (javaRefreshPending) { javaRefreshPending = false; main.querySelector(".java-plan-status")?.dispatchEvent(new Event("java-refresh")); }
         }, 100);
       if (task.status === "completed")
         void refresh().then(() => {

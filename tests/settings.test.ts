@@ -35,3 +35,11 @@ test('rejects malformed fields and does not poison subsequent updates', async ()
   await expect(store.patch({ glassOpacity: NaN })).rejects.toThrow();
   expect((await store.patch({ theme: 'light' })).theme).toBe('light');
 });
+
+test('Java auto-download defaults migrate and strict boolean choice persists without freezing executable',async()=>{
+  const path = join(dir,'settings.json'); await writeFile(path,JSON.stringify({javaPath:''}));
+  const store = new SettingsStore(path); expect((await store.read()).autoDownloadJava).toBe(true);
+  await expect(store.patch({autoDownloadJava:'yes'} as never)).rejects.toThrow();
+  await store.patch({autoDownloadJava:false});
+  expect(await new SettingsStore(path).read()).toMatchObject({autoDownloadJava:false,javaPath:''});
+});

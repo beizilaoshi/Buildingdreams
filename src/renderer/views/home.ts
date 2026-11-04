@@ -48,6 +48,16 @@ export function home() {
   if (state.instances.length > 1) actions.append(button("切换游戏", chooseGame, "quiet"));
   actions.append(button("管理游戏库", () => go("library"), "quiet"));
   launch.append(actions);
+  const javaStatus = e("div","java-task-summary"); javaStatus.setAttribute("role","status");
+  const updateJavaTask = () => {
+    const task = state.tasks.filter(t=>t.label.includes("自动配置 Java")).at(-1);
+    javaStatus.replaceChildren();
+    if(!task) return;
+    if(task.status === "queued" || task.status === "running") javaStatus.append(e("span","muted",`${task.label} · ${Math.round(task.progress*100)}%`),button("取消 Java 配置",()=>api("tasks.cancel",task.id),"quiet"));
+    else if(task.status === "cancelled") javaStatus.append(e("span","muted","Java 配置已取消，游戏未启动。"));
+    else if(task.status === "failed") javaStatus.append(e("span","error",task.error ?? "Java 配置失败"));
+  };
+  javaStatus.addEventListener("java-task",updateJavaTask);updateJavaTask();launch.append(javaStatus);
   const aside = e("aside", "glass home-aside");
   aside.append(e("p", "eyebrow", "旅途信息"));
   const player = e("div", "player-summary");
