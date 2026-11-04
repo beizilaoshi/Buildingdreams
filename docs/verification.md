@@ -1,6 +1,18 @@
 # 2026-11-04 Windows 发行验收
 
-## 当前 Java 自动管理发行验收（02c87cc）
+## 当前紧凑卡片与任务/通知发行验收（9882aed）
+
+Task4B 双源浏览/安装及紧凑项目卡片、Task4E 全局任务/通知、Task4F 构建清理分别通过独立规格和质量审阅。卡片实测约95像素高、44像素图标，查询/版本/搜索同排；1280×820首条结果顶部约523像素，960×640约512像素，未出现横向溢出。首页保持原布局；任务/通知390像素面板、30条会话记录、3条浮动提示，实际取消/重试、终态去重、计时暂停、键盘/焦点均有回归。未知来源 Java 取消文案及进度过度播报小项已关闭。
+
+源码证据：`scratch/pcl-curseforge-verify.log` 276单测、类型/构建通过，Electron21/22后恢复旧提示文字，受影响3/3通过；随后流错误回归38/38、事务11/11通过。任务/通知最终7单测及4新Electron通过，原有内容/中文/CF/Java回归4/4、最终Java1/1通过，详见 `scratch/pcl-feedback-*-final*.log` 和 `pcl-feedback-regression.log`。未把不同运行拼成一次全套全绿。4F单次构建清除80个过期bundle，31个后端文件哈希和14个public复制文件均匹配。
+
+最终 `npm run dist -- --config.electronDist=node_modules/electron/dist`、包检查和实际桌面/便携启动均退出0，日志 `validation-feedback-{dist,package,desktop}.log`。782个asar项、33项许可清单，全部56个构建文件与asar逐字节一致（`validation/feedback-dist-asar.json`）；当前JS/CSS仅2个，不再累积旧bundle。实际EXE的DPAPI、本地身份重启、禁用GPU、完整运行许可及便携所有权/隔离检查通过。NSIS静态84文件/4目录/403340533字节通过（`validation-feedback-nsis.log`），预期尾部数据警告保留，未执行系统安装/卸载，未签名。
+
+实际网络与程序边界：`validation/feedback-chinese-package/report.json` 使用真实公开Modrinth，包内中文快照返回钠/Sodium、真实图标和24个版本组；`validation/feedback-package/provider-report.json` 使用非凭据测试标记验证真实DPAPI密文、重启/清除及缺少key提示，未发起授权CF请求。`validation/java-package/reuse-report.json` 验证已校验官方17的清单/选择/重启复用，并通过实际任务与通知面板展示完成状态（`validation-feedback-runtime.log`），未声称新联网获取。此前发行版Java在线获取的两次失败仍保留。
+
+完整PCL对齐仍开放。真实微软OAuth、真实授权CF联网仍未验收；CF256项目依赖图边界的重复边小项已排入后续Mod批量任务。原始美术、压缩包及参考项目保持只读，用户两张参考图在最终封包后恢复原release路径。
+
+## 此前 Java 自动管理发行验收（02c87cc）
 
 Java 自动选择、全局/实例手动配置、关闭自动获取、明确系列下载、已管理运行环境校验均已实现，独立规格和代码复审通过。复审发现的“下载17误用21”和共享下载取消等待问题已修复；每个订阅者独立取消，全部取消才中止底层传输。仍有首页针对未知来源 Java 取消的文案小项，随任务/通知改造处理，完整 PCL 对齐仍开放。
 
@@ -102,25 +114,25 @@ Java 自动选择、全局/实例手动配置、关闭自动获取、明确系�
 
 | 发行文件（release/） | 字节 | SHA256 |
 | --- | --- | --- |
-| 筑梦启动器-0.1.0-x64-portable.exe | 131271028 | c5be3a58ec22ad6021d1f795c6dc23a144dd95970e363c88bba52a742fea2574 |
-| 筑梦启动器-0.1.0-x64-nsis.exe | 142914794 | dd0774a083cc40ae6178617aecc8d9053a275a0c0ab34ee14e724049df986dee |
+| 筑梦启动器-0.1.0-x64-portable.exe | 131216408 | 236c87efab2a60e0957f75022a0591d6de698184939d6877be713983c52d0ae9 |
+| 筑梦启动器-0.1.0-x64-nsis.exe | 142826312 | 2929f2e73172ea8cda218d901dc92bddd6bbf7bd38057ae95e6fc2f1fdc424f9 |
 
 另有 `release/SHA256SUMS`、NSIS blockmap 与 `release/win-unpacked/筑梦启动器.exe`。未配置签名证书，electron-builder 明确跳过签名；不能声称 Windows 发布者已认证。
 
-`npm run verify:package` 通过，当前日志 `validation-java-package.log`，机器记录 `validation/package/package-report.json`：
+`npm run verify:package` 通过，当前日志 `validation-feedback-package.log`，机器记录 `validation/package/package-report.json`：
 
-- 当前 asar 842 项；package.name 为 zhumeng-launcher，author 为杯艺宣（首次验收为 754 项）。
+- 当前 asar 782 项；package.name 为 zhumeng-launcher，author 为杯艺宣（首次验收为 754 项）。
 - 33 项解析运行时许可清单（含类型依赖与嵌套版本）；实际运行依赖均存在并匹配版本，包含新增 pngjs 与 PCL 方块资源通知。
 - 所有复制美术逐字节匹配，主页/开场等资源在包内；预加载和生产 JS/CSS/HTML 均在包内。
 - 自有编译资源无来源绝对路径或已知令牌形态；包中无 tests、scripts、validation、旧项目、账号库、settings/instances 或 .env。扫描范围与规则写在脚本中，不能保证识别任意未知秘密；本次构建本就未引入真实凭据。
 - Electron 运行文件、完整 LICENSE.electron.txt、约 5.7 MB LICENSES.chromium.html，以及 resources/notices 的完整正文/来源/补充许可证均存在。
 - 两个有效 MZ Windows 发行文件并生成 SHA256SUMS。Windows EXE ProductName/FileDescription 为筑梦启动器，CompanyName 为杯艺宣。
 
-用 electron-builder 缓存自带 7za 对当前 NSIS 执行 `t`，嵌入 payload 为 84 files / 4 folders / 405799402 bytes，`Everything is Ok`，退出码 0，日志 `validation-java-nsis.log`；出现 `There are data after the end of archive` 单条警告，原因是对可执行安装器内嵌 7z 的检查，文件尾仍有 NSIS 安装器内容。未通过运行安装器来验证卸载/系统注册。
+用 electron-builder 缓存自带 7za 对当前 NSIS 执行 `t`，嵌入 payload 为 84 files / 4 folders / 403340533 bytes，`Everything is Ok`，退出码 0，日志 `validation-feedback-nsis.log`；出现 `There are data after the end of archive` 单条警告，原因是对可执行安装器内嵌 7z 的检查，文件尾仍有 NSIS 安装器内容。未通过运行安装器来验证卸载/系统注册。
 
 ## 实际发行版桌面与截图
 
-`node scripts/smoke-package.cjs`，当前输出 `validation-java-desktop.log`：
+`node scripts/smoke-package.cjs`，当前输出 `validation-feedback-desktop.log`：
 
 `BUILT_DESKTOP_PASS: DPAPI, encrypted local identity restart, 9 screenshots, runtime licenses`
 
