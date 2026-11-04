@@ -76,7 +76,11 @@ export interface AccountSummary {
 }
 export type AccountAppearance =
   | { accountId: string; source: "official"; png: string }
-  | { accountId: string; source: "default"; reason: "local" | "missing" | "unavailable" };
+  | {
+      accountId: string;
+      source: "default";
+      reason: "local" | "missing" | "unavailable";
+    };
 export interface DeviceLogin {
   loginId: string;
   userCode: string;
@@ -154,6 +158,23 @@ export interface CommandMap {
     payload: { query: string; filter: ContentFilter };
     result: SearchPage;
   };
+  "content.project": {
+    payload: { projectId: string };
+    result: import("./content").ContentProject;
+  };
+  "content.version": { payload: { versionId: string }; result: ContentVersion };
+  "content.saveVersion": {
+    payload: { projectId: string; versionId: string; filename: string };
+    result: string | null;
+  };
+  "content.openProject": {
+    payload: {
+      projectId: string;
+      link: "website" | "source_url" | "issues_url" | "wiki_url";
+    };
+    result: void;
+  };
+  "content.copyName": { payload: { projectId: string }; result: void };
   "content.versions": {
     payload: { projectId: string; filter: ContentFilter };
     result: ContentVersion[];

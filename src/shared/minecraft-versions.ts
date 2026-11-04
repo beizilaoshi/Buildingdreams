@@ -5,6 +5,23 @@ export interface MinecraftVersion {
   sha1?: string;
   releaseTime?: string;
 }
+// Numeric chronology shared by catalogue consumers (legacy 1.x and calendar 26.x).
+export function compareMinecraftNames(a: string, b: string): number {
+  const parts = (value: string) =>
+    /^1\.(\d+)(?:\.(\d+))?$/.exec(value)
+      ? [Number(value.split(".")[1]), 0, Number(value.split(".")[2] ?? 0)]
+      : /^(\d{2,})\.(\d+)(?:\.(\d+))?$/.test(value)
+        ? value.split(".").map(Number)
+        : undefined;
+  const x = parts(a),
+    y = parts(b);
+  if (!x || !y) return x ? -1 : y ? 1 : b.localeCompare(a);
+  for (let i = 0; i < 3; i++) {
+    const n = (y[i] ?? 0) - (x[i] ?? 0);
+    if (n) return n;
+  }
+  return 0;
+}
 export interface MinecraftCatalog {
   latest: { release?: string; snapshot?: string };
   versions: MinecraftVersion[];

@@ -10,7 +10,7 @@ import {
   input,
   notify,
 } from "../ui";
-import { contentSearch } from "./mods";
+import { contentSearch } from "../components/content-browser";
 import type { PackInstallOptions, PackPreview } from "../../shared/packs";
 export function packs() {
   const node = e("div");
@@ -240,6 +240,6 @@ export function packs() {
     exportButton,
   );
   void loadExportFiles().catch(notify);
-  node.append(local, contentSearch("modpack"), exportPanel);
+  node.append(contentSearch("modpack"), local, exportPanel);
   return node;
 }

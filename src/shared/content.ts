@@ -13,6 +13,10 @@ export interface SearchPage {
     description: string;
     icon_url?: string;
     downloads: number;
+    author?: string;
+    categories?: string[];
+    versions?: string[];
+    date_modified?: string;
   }[];
   offset: number;
   limit: number;
@@ -33,6 +37,8 @@ export interface ContentVersion {
     size: number;
     hashes: { sha1?: string; sha256?: string; sha512?: string };
   }[];
+  version_type?: "release" | "beta" | "alpha";
+  downloads?: number;
   dependencies: {
     version_id?: string | null;
     project_id?: string | null;
@@ -51,4 +57,38 @@ export interface ModUpdate {
   projectId: string;
   currentVersionId: string;
   version: ContentVersion;
+}
+
+export interface ContentProject {
+  id: string;
+  slug: string;
+  projectType: "mod" | "modpack";
+  title: string;
+  description: string;
+  body: string;
+  icon_url?: string;
+  authors: string[];
+  authorError?: string;
+  categories: string[];
+  downloads: number;
+  followers: number;
+  license?: string;
+  website: string;
+  source_url?: string;
+  issues_url?: string;
+  wiki_url?: string;
+}
+export function newPackName(value: string): string {
+  if (
+    typeof value !== "string" ||
+    !value.trim() ||
+    value.length > 100 ||
+    /[\\/:<>"|?*\x00-\x1f]/.test(value) ||
+    /[. ]$/.test(value) ||
+    /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(value.trim()) ||
+    value.trim() === "." ||
+    value.trim() === ".."
+  )
+    throw new Error("请输入有效的新实例名称");
+  return value.trim();
 }

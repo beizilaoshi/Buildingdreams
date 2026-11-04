@@ -3,6 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PNG } from "pngjs";
+import './content-ui.spec';
 
 test("real account appearance IPC composites face and hat, handles legacy skins, and ignores stale identity responses", async () => {
   const data = await mkdtemp(join(tmpdir(), "zhumeng-avatar-"));
@@ -525,6 +526,8 @@ test("real IPC installs a fixture version and filters Modrinth versions by compa
       globalThis.fetch = async (url: any) => {
         const target = String(url);
         (globalThis as any).__requests.push(target);
+        if (target.includes('/team/')) return new Response(JSON.stringify([{user:{username:'Fixture author'}}]));
+        if (target.endsWith('/project/project-fixture')) return new Response(JSON.stringify({id:'project-fixture',slug:'project-fixture',title:'A <safe> Mod',project_type:'mod',description:'Fixture compatibility result',body:'',team:'fixture-team',categories:[],downloads:12,followers:0}));
         return new Response(
           JSON.stringify(
             target.includes("/version")
@@ -568,14 +571,11 @@ test("real IPC installs a fixture version and filters Modrinth versions by compa
     await expect(
       page.getByRole("heading", { name: "A <safe> Mod", exact: true }),
     ).toBeVisible();
-    await page.getByRole("button", { name: "选择版本", exact: true }).click();
+    await page.locator('.content-project-row').click();
     await expect(
-      page.getByRole("radio", {
-        name: "Compatible release · 1.fixture · fabric",
-        exact: true,
-      }),
-    ).toBeVisible();
-    await page.keyboard.press("Escape");
+      page.locator('.content-file-version h4'),
+    ).toHaveText('Compatible release');
+    await page.getByRole('button',{name:'返回搜索结果',exact:true}).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
     const requests = await app.evaluate(
       () => (globalThis as any).__requests as string[],

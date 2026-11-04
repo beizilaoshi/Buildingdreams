@@ -6,6 +6,7 @@ import { ModrinthService } from "./services/modrinth";
 import type { InstanceService } from "./services/instances";
 import type { TaskService } from "./services/tasks";
 import type { NetworkService } from "./services/network";
+import { ContentSaveService } from "./services/content-save";
 function text(v: unknown): string {
   if (typeof v !== "string" || !v.trim() || v.length > 4096 || v.includes("\0"))
     throw new Error("无效字符串");
@@ -68,6 +69,83 @@ export function registerModCommands(
       services.network,
       modrinth,
     );
+  const save = new ContentSaveService(
+    modrinth,
+    services.network,
+    services.tasks,
+    async (defaultPath) => {
+      const { dialog } = await import("electron");
+      const result = await dialog.showSaveDialog({
+        title: "资源另存为",
+        defaultPath,
+        properties: ["showOverwriteConfirmation", "createDirectory"],
+      });
+      return result.canceled ? null : (result.filePath ?? null);
+    },
+  );
+  router.register(
+    "content.project",
+    (v) => {
+      const d = fields(v, ["projectId"]);
+      return { projectId: text(d.projectId) };
+    },
+    (d) => modrinth.project(d.projectId),
+  );
+  router.register(
+    "content.version",
+    (v) => {
+      const d = fields(v, ["versionId"]);
+      return { versionId: text(d.versionId) };
+    },
+    (d) => modrinth.version(d.versionId),
+  );
+  router.register(
+    "content.saveVersion",
+    (v) => {
+      const d = fields(v, ["projectId", "versionId", "filename"]);
+      return {
+        projectId: text(d.projectId),
+        versionId: text(d.versionId),
+        filename: text(d.filename),
+      };
+    },
+    (d) => save.save(d.projectId, d.versionId, d.filename),
+  );
+  router.register(
+    "content.copyName",
+    (v) => {
+      const d = fields(v, ["projectId"]);
+      return { projectId: text(d.projectId) };
+    },
+    async (d) => {
+      const project = await modrinth.project(d.projectId);
+      const { clipboard } = await import("electron");
+      await clipboard.writeText(project.title);
+    },
+  );
+  router.register(
+    "content.openProject",
+    (v) => {
+      const d = fields(v, ["projectId", "link"]);
+      if (
+        !["website", "source_url", "issues_url", "wiki_url"].includes(
+          String(d.link),
+        )
+      )
+        throw new Error("无效项目链接");
+      return {
+        projectId: text(d.projectId),
+        link: d.link as "website" | "source_url" | "issues_url" | "wiki_url",
+      };
+    },
+    async (d) => {
+      const project = await modrinth.project(d.projectId);
+      const url = project[d.link];
+      if (!url) throw new Error("项目未提供此链接");
+      const { shell } = await import("electron");
+      await shell.openExternal(url);
+    },
+  );
   router.register(
     "content.search",
     (v) => {

@@ -1,8 +1,16 @@
 import type {
   ContentFilter,
+  ContentProject,
   ContentVersion,
   SearchPage,
 } from "../../shared/content";
+import {
+  validateProject,
+  validateAuthors,
+  validateSearch,
+  validateVersion,
+  id,
+} from "./content-validation";
 import { NetworkService } from "./network";
 export class ModrinthService {
   constructor(
@@ -23,19 +31,16 @@ export class ModrinthService {
       offset: String(filter.offset ?? 0),
       limit: String(filter.limit ?? 20),
     });
-    const page = await this.network.json<SearchPage>(
-      `${this.base}/search?${params}`,
-      signal,
+    return validateSearch(
+      await this.network.json(`${this.base}/search?${params}`, signal),
     );
-    if (!Array.isArray(page.hits) || !Number.isInteger(page.total_hits))
-      throw new Error("Modrinth 搜索响应无效");
-    return page;
   }
   async versions(
     projectId: string,
     filter: ContentFilter = {},
     signal?: AbortSignal,
   ): Promise<ContentVersion[]> {
+    id(projectId);
     const params = new URLSearchParams();
     if (filter.minecraft)
       params.set("game_versions", JSON.stringify([filter.minecraft]));
@@ -44,19 +49,56 @@ export class ModrinthService {
       `${this.base}/project/${encodeURIComponent(projectId)}/version?${params}`,
       signal,
     );
-    if (!Array.isArray(versions)) throw new Error("Modrinth 版本响应无效");
+    if (
+      !Array.isArray(versions) ||
+      versions.length > 20000 ||
+      versions.some((v) => v?.project_id !== projectId)
+    )
+      throw new Error("Modrinth 版本响应无效");
     return versions
       .map(validateVersion)
       .filter((v) => compatible(v, filter))
       .sort((a, b) => b.date_published.localeCompare(a.date_published));
   }
-  async version(id: string, signal?: AbortSignal): Promise<ContentVersion> {
-    return validateVersion(
+  async version(
+    versionId: string,
+    signal?: AbortSignal,
+  ): Promise<ContentVersion> {
+    id(versionId);
+    const version = validateVersion(
       await this.network.json(
-        `${this.base}/version/${encodeURIComponent(id)}`,
+        `${this.base}/version/${encodeURIComponent(versionId)}`,
         signal,
       ),
     );
+    if (version.id !== versionId) throw new Error("Modrinth 版本标识不匹配");
+    return version;
+  }
+  async project(
+    projectId: string,
+    signal?: AbortSignal,
+  ): Promise<ContentProject> {
+    id(projectId);
+    const { team, ...project } = validateProject(
+      await this.network.json(
+        `${this.base}/project/${encodeURIComponent(projectId)}`,
+        signal,
+      ),
+      projectId,
+    );
+    try {
+      return {
+        ...project,
+        authors: validateAuthors(
+          await this.network.json(
+            `${this.base}/team/${encodeURIComponent(team)}/members`,
+            signal,
+          ),
+        ),
+      };
+    } catch {
+      return { ...project, authors: [], authorError: "作者信息暂时不可用" };
+    }
   }
 }
 export function compatible(
@@ -67,19 +109,4 @@ export function compatible(
     (!filter.minecraft || version.game_versions.includes(filter.minecraft)) &&
     (!filter.loader || version.loaders.includes(filter.loader))
   );
-}
-function validateVersion(value: unknown): ContentVersion {
-  const v = value as ContentVersion;
-  if (
-    !v ||
-    typeof v.id !== "string" ||
-    typeof v.project_id !== "string" ||
-    typeof v.date_published !== "string" ||
-    !Array.isArray(v.game_versions) ||
-    !Array.isArray(v.loaders) ||
-    !Array.isArray(v.files) ||
-    !Array.isArray(v.dependencies)
-  )
-    throw new Error("Modrinth 版本响应无效");
-  return v;
 }

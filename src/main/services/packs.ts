@@ -24,6 +24,7 @@ import type {
 import { archivePath, readArchive } from "./archive";
 import { contained, safeDestination } from "./network";
 import { InstallService, instanceName, versionSegment } from "./install";
+import { newPackName } from "../../shared/content";
 import type { LoaderService } from "./loaders";
 import type { TaskContext } from "./tasks";
 import type { ModrinthService } from "./modrinth";
@@ -141,6 +142,23 @@ async function sha1(file: string) {
   return hash.digest("hex");
 }
 export class PackService {
+  private onlineNameLocks = new Map<string, Promise<unknown>>();
+  private async withOnlineName<T>(
+    name: string,
+    job: () => Promise<T>,
+  ): Promise<T> {
+    const key = name.toLocaleLowerCase();
+    const next = (this.onlineNameLocks.get(key) ?? Promise.resolve())
+      .catch(() => {})
+      .then(job);
+    this.onlineNameLocks.set(key, next);
+    try {
+      return await next;
+    } finally {
+      if (this.onlineNameLocks.get(key) === next)
+        this.onlineNameLocks.delete(key);
+    }
+  }
   constructor(
     readonly installService: InstallService,
     readonly loaders: LoaderService,
@@ -426,34 +444,44 @@ export class PackService {
     name: string,
     options: PackInstallOptions = {},
   ): string {
+    name = newPackName(name);
     return this.installService.tasks.start(
       `安装在线整合包 ${instanceName(name)}`,
-      async (c) => {
-        if (!this.modrinth) throw new Error("未配置 Modrinth");
-        const version = await this.modrinth.version(versionId, c.signal);
-        const file =
-          version.files.find(
-            (f) => f.filename.endsWith(".mrpack") && f.primary,
-          ) ?? version.files.find((f) => f.filename.endsWith(".mrpack"));
-        if (!file || (!file.hashes.sha1 && !file.hashes.sha256))
-          throw new Error("整合包缺少校验文件");
-        const root = contained(this.installService.root, randomUUID());
-        try {
-          const path = await this.installService.network.download(
-            root,
-            {
-              url: file.url,
-              path: "pack.mrpack",
-              size: file.size,
-              ...file.hashes,
-            },
-            c,
-          );
-          return await this.installFile(path, name, options, c);
-        } finally {
-          await rm(root, { recursive: true, force: true });
-        }
-      },
+      async (c) =>
+        this.withOnlineName(name, async () => {
+          c.signal.throwIfAborted();
+          if (!this.modrinth) throw new Error("未配置 Modrinth");
+          if (
+            (await this.installService.instances.list()).some(
+              (item) =>
+                item.name.toLocaleLowerCase() === name.toLocaleLowerCase(),
+            )
+          )
+            throw new Error("实例名称已存在，请使用其他名称");
+          const version = await this.modrinth.version(versionId, c.signal);
+          const file =
+            version.files.find(
+              (f) => f.filename.endsWith(".mrpack") && f.primary,
+            ) ?? version.files.find((f) => f.filename.endsWith(".mrpack"));
+          if (!file || (!file.hashes.sha1 && !file.hashes.sha256))
+            throw new Error("整合包缺少校验文件");
+          const root = contained(this.installService.root, randomUUID());
+          try {
+            const path = await this.installService.network.download(
+              root,
+              {
+                url: file.url,
+                path: "pack.mrpack",
+                size: file.size,
+                ...file.hashes,
+              },
+              c,
+            );
+            return await this.installFile(path, name, options, c);
+          } finally {
+            await rm(root, { recursive: true, force: true });
+          }
+        }),
     );
   }
   private async exportInventory(instanceId: string) {

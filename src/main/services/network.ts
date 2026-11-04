@@ -160,6 +160,7 @@ export class NetworkService {
       context.signal.throwIfAborted();
       await file.close();
       await safeDestination(root, spec.path);
+      context.signal.throwIfAborted();
       await rename(partial, target);
       return target;
     } finally {

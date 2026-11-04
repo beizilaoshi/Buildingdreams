@@ -54,6 +54,7 @@ import { ModService } from "../src/main/services/mods";
 import { ModrinthService } from "../src/main/services/modrinth";
 import { CommandRouter } from "../src/main/ipc";
 import { registerPackCommands } from "../src/main/pack-router";
+import { createHash } from "node:crypto";
 async function fixture(path: string, entries: Record<string, string>) {
   const z = new ZipFile();
   for (const [name, data] of Object.entries(entries))
@@ -61,6 +62,104 @@ async function fixture(path: string, entries: Record<string, string>) {
   z.end();
   await pipeline(z.outputStream, createWriteStream(path));
 }
+it("online selected pack version creates a named new instance, rejects duplicate/invalid names and rolls back bad hashes", async () => {
+  const root = await mkdtemp(join(tmpdir(), "online-pack-"));
+  try {
+    const archive = join(root, "original.mrpack");
+    await fixture(archive, {
+      "modrinth.index.json": JSON.stringify({
+        formatVersion: 1,
+        game: "minecraft",
+        name: "Upstream pack",
+        versionId: "1",
+        dependencies: { minecraft: "1.21.1" },
+        files: [],
+      }),
+      "overrides/config/test.txt": "actual override",
+    });
+    const bytes = await readFile(archive);
+    let corrupt = false;
+    const requests: string[] = [];
+    const network = new NetworkService({
+      fetch: (async (url: any) => {
+        requests.push(String(url));
+        if (String(url).includes("/version/"))
+          return new Response(
+            JSON.stringify({
+              id: "chosen",
+              project_id: "pack",
+              name: "Chosen release",
+              version_number: "v",
+              date_published: "2026-10-01",
+              game_versions: ["1.21.1"],
+              loaders: ["fabric"],
+              dependencies: [],
+              files: [
+                {
+                  url: "https://cdn.modrinth.com/chosen.mrpack",
+                  filename: "chosen.mrpack",
+                  size: bytes.length,
+                  primary: true,
+                  hashes: {
+                    sha1: createHash("sha1").update(bytes).digest("hex"),
+                  },
+                },
+              ],
+            }),
+          );
+        return new Response(corrupt ? Buffer.alloc(bytes.length) : bytes);
+      }) as typeof fetch,
+    });
+    const instances = new InstanceService(),
+      tasks = new TaskService(),
+      install = new InstallService(
+        instances,
+        tasks,
+        network,
+        join(root, "instances"),
+      );
+    vi.spyOn(install, "installInto").mockResolvedValue({} as any);
+    const packs = new PackService(
+      install,
+      {} as any,
+      new ModrinthService(network),
+    );
+    expect(() => packs.installModrinth("chosen", "../escape")).toThrow("名称");
+    const item = await tasks.wait<any>(
+      packs.installModrinth("chosen", "My Pack"),
+    );
+    expect(item.name).toBe("My Pack");
+    expect(await readFile(join(item.gameDir, "config/test.txt"), "utf8")).toBe(
+      "actual override",
+    );
+    expect(requests.filter((x) => x.includes("/version/"))).toEqual([
+      "https://api.modrinth.com/v2/version/chosen",
+    ]);
+    const before = requests.length;
+    await expect(
+      tasks.wait(packs.installModrinth("chosen", "my pack")),
+    ).rejects.toThrow("已存在");
+    expect(requests.length).toBe(before);
+    corrupt = true;
+    await expect(
+      tasks.wait(packs.installModrinth("chosen", "Bad Hash")),
+    ).rejects.toThrow("SHA1");
+    expect(await instances.list()).toHaveLength(1);
+    expect(await readdir(join(root, "instances"))).toEqual([item.id]);
+    corrupt = false;
+    const concurrent = await Promise.allSettled([
+      tasks.wait(packs.installModrinth("chosen", "Concurrent")),
+      tasks.wait(packs.installModrinth("chosen", "concurrent")),
+    ]);
+    expect(concurrent.map((x) => x.status).sort()).toEqual([
+      "fulfilled",
+      "rejected",
+    ]);
+    expect(await instances.list()).toHaveLength(2);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
 it("installs actual archive overrides atomically, exports allowed files and rolls back failure", async () => {
   const root = await mkdtemp(join(tmpdir(), "packs-"));
   try {
