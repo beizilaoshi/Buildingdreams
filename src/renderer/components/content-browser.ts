@@ -10,6 +10,7 @@ import type {
 import { projectRow, type ProjectIdentity } from "./content-project-row";
 import { projectDetail } from "./content-project-detail";
 interface SearchState {
+  provider: "modrinth" | "curseforge";
   query: string;
   mc: string;
   loader: string;
@@ -19,6 +20,7 @@ interface SearchState {
   generation: number;
 }
 const memories = new Map<string, SearchState>();
+const activeProviders = new Map<ContentKind, SearchState["provider"]>();
 export function contentSearch(type: ContentKind) {
   const label = {
     mod: "Mod",
@@ -28,18 +30,20 @@ export function contentSearch(type: ContentKind) {
     datapack: "数据包",
   }[type];
   const usesLoader = type === "mod" || type === "modpack";
-  let memory = memories.get(type);
+  const activeProvider = activeProviders.get(type) ?? "modrinth";
+  let memory = memories.get(`${type}:${activeProvider}`);
   if (!memory) {
     memory = {
+      provider: activeProvider,
       query: "",
       mc: selected()?.minecraft ?? "",
       loader: usesLoader ? (selected()?.loader?.kind ?? "") : "",
       page: 0,
       generation: 0,
     };
-    memories.set(type, memory);
+    memories.set(`${type}:${activeProvider}`, memory);
   }
-  const saved = memory;
+  let saved = memory;
   ++saved.generation;
   const host = e("div", "content-browser");
   const searchPanel = panel(
@@ -48,7 +52,7 @@ export function contentSearch(type: ContentKind) {
       : type === "mod"
         ? "发现 Mod"
         : `发现${label}`,
-    "Modrinth · 点击项目查看介绍、前置资源与版本文件",
+    "点击项目查看介绍、前置资源与版本文件",
   );
   const query = input(saved.query, "搜索项目");
   query.setAttribute(
@@ -164,9 +168,11 @@ export function contentSearch(type: ContentKind) {
     saved.mc = mc.value.trim();
     saved.loader = loader.value;
     saved.page = reset ? 0 : page;
+    const searchState = saved;
     const generation = ++saved.generation;
     saved.response = undefined;
     const filter: ContentFilter = {
+      provider: saved.provider,
       projectType: type,
       ...(saved.tag ? { tag: saved.tag } : {}),
       ...(saved.mc ? { minecraft: saved.mc } : {}),
@@ -182,11 +188,11 @@ export function contentSearch(type: ContentKind) {
         query: saved.query,
         filter,
       });
-      if (generation !== saved.generation) return;
+      if (saved !== searchState || generation !== saved.generation) return;
       saved.response = response;
       render();
     } catch (error) {
-      if (generation !== saved.generation) return;
+      if (saved !== searchState || generation !== saved.generation) return;
       results.replaceChildren(
         e(
           "p",
@@ -194,6 +200,15 @@ export function contentSearch(type: ContentKind) {
           `搜索失败：${error instanceof Error ? error.message : String(error)}`,
         ),
         button("重试搜索", () => search(false, saved.page), "quiet"),
+        ...(saved.provider === "curseforge"
+          ? [
+              e(
+                "p",
+                "muted",
+                "请在左侧「设置」→「内容来源」配置或更新 CurseForge 密钥。",
+              ),
+            ]
+          : []),
       );
     }
   };
@@ -205,14 +220,18 @@ export function contentSearch(type: ContentKind) {
   };
   const tagButton = (tag: ContentTag) => {
     const tile = button(
-      tag.label + (tag.modrinth ? "" : " · 仅 CurseForge"),
+      tag.label +
+        (tag[saved.provider]
+          ? ""
+          : saved.provider === "modrinth"
+            ? " · 仅 CurseForge"
+            : " · 仅 Modrinth"),
       () => selectTag(tag),
       "quiet filter-chip",
     );
-    tile.disabled = !tag.modrinth;
+    tile.disabled = !tag[saved.provider];
     tile.setAttribute("aria-pressed", String(saved.tag === tag.id));
-    if (!tag.modrinth)
-      tile.title = "此标签仅支持 CurseForge，当前来源为 Modrinth";
+    if (!tag[saved.provider]) tile.title = "此标签不支持当前来源";
     return tile;
   };
   const renderTags = () => {
@@ -274,7 +293,7 @@ export function contentSearch(type: ContentKind) {
             grid.replaceChildren(
               ...matches.slice(0, limit).map((t) => {
                 const tile = tagButton(t);
-                if (t.modrinth)
+                if (t[saved.provider])
                   tile.onclick = () => {
                     modal.close();
                     selectTag(t);
@@ -290,11 +309,7 @@ export function contentSearch(type: ContentKind) {
           };
           body.append(
             find,
-            e(
-              "p",
-              "muted",
-              "按 PCL 原始分类；仅 CurseForge 标签在当前来源不可用。",
-            ),
+            e("p", "muted", "按 PCL 原始分类；不支持当前来源的标签不可用。"),
             grid,
             more,
           );
@@ -320,20 +335,52 @@ export function contentSearch(type: ContentKind) {
   query.onkeydown = (event) => {
     if (event.key === "Enter") void search();
   };
+  const provider = choice(
+    [
+      ["modrinth", "Modrinth"],
+      ["curseforge", "CurseForge"],
+    ],
+    saved.provider,
+  );
+  provider.setAttribute("aria-label", "内容来源");
+  provider.onchange = () => {
+    ++saved.generation;
+    const value = provider.value as SearchState["provider"];
+    activeProviders.set(type, value);
+    let next = memories.get(`${type}:${value}`);
+    if (!next) {
+      next = {
+        provider: value,
+        query: "",
+        mc: selected()?.minecraft ?? "",
+        loader: usesLoader ? (selected()?.loader?.kind ?? "") : "",
+        page: 0,
+        generation: 0,
+      };
+      memories.set(`${type}:${value}`, next);
+    }
+    saved = next;
+    query.value = saved.query;
+    mc.value = saved.mc;
+    loader.value = saved.loader;
+    renderTags();
+    if (saved.response && saved.provider === "modrinth") render();
+    else void search();
+  };
   toolbar.append(
     field(type === "mod" ? "搜索 Mod" : `搜索${label}`, query),
     field("兼容版本", mc),
-    ...(usesLoader ? [field("兼容加载器", loader)] : []),
     button("搜索", () => search(), "primary"),
   );
   searchPanel.append(
     toolbar,
+    field("内容来源", provider),
+    ...(usesLoader ? [field("兼容加载器", loader)] : []),
     tagsHost,
-    e("p", "muted content-source", "来源：Modrinth"),
     results,
   );
   show(searchPanel);
-  if (saved.response) render();
+  if (saved.response && saved.provider === "modrinth") render();
   else void search();
   return host;
 }

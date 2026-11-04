@@ -1,10 +1,6 @@
 import type { LoaderKind } from "./types";
 export type ContentKind =
-  | "mod"
-  | "modpack"
-  | "resourcepack"
-  | "shader"
-  | "datapack";
+  "mod" | "modpack" | "resourcepack" | "shader" | "datapack";
 export type ResourceKind = Exclude<ContentKind, "mod" | "modpack">;
 export interface ContentWorld {
   id: string;
@@ -18,7 +14,9 @@ export interface ResourceInstall {
   filename: string;
   worldId?: string;
 }
+export type ContentProvider = "modrinth" | "curseforge";
 export interface ContentFilter {
+  provider?: ContentProvider;
   projectType?: ContentKind;
   tag?: string;
   minecraft?: string;
@@ -28,6 +26,7 @@ export interface ContentFilter {
 }
 export interface SearchPage {
   hits: {
+    provider?: ContentProvider;
     project_id: string;
     slug?: string;
     chineseTitle?: string;
@@ -47,6 +46,8 @@ export interface SearchPage {
   mappingNotice?: string;
 }
 export interface ContentVersion {
+  provider?: ContentProvider;
+  availabilityNotice?: string;
   id: string;
   project_id: string;
   name: string;
@@ -56,6 +57,8 @@ export interface ContentVersion {
   loaders: string[];
   files: {
     url: string;
+    unavailableReason?: string;
+    website?: string;
     filename: string;
     primary: boolean;
     size: number;
@@ -84,6 +87,8 @@ export interface ModUpdate {
 }
 
 export interface ContentProject {
+  distributionRestricted?: boolean;
+  provider?: ContentProvider;
   chineseTitle?: string;
   categoryLabels?: string[];
   id: string;

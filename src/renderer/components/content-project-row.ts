@@ -7,6 +7,7 @@ export function projectIdentity(
   fallbackAuthor?: string,
 ): ProjectIdentity {
   return {
+    provider: project.provider,
     project_id: project.id,
     title: project.title,
     chineseTitle: project.chineseTitle,
@@ -57,7 +58,7 @@ export function projectRow(hit: ProjectIdentity, open?: () => void) {
   const meta = e(
     "span",
     "muted content-project-meta",
-    `${hit.downloads.toLocaleString()} 次下载 · Modrinth`,
+    `${hit.downloads.toLocaleString()} 次下载 · ${hit.provider === "curseforge" ? "CurseForge" : "Modrinth"}`,
   );
   if (hit.categories?.length)
     meta.append(

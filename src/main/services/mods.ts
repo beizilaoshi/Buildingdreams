@@ -13,7 +13,8 @@ import {
 import { join, basename } from "node:path";
 import type { ContentVersion, LocalMod, ModUpdate } from "../../shared/content";
 import { InstanceService } from "./instances";
-import { ModrinthService, compatible } from "./modrinth";
+import { compatible } from "./modrinth";
+import type { ContentSource } from "./content-provider";
 import { NetworkService, safeDestination } from "./network";
 import { TaskService, type TaskContext } from "./tasks";
 type Sources = Record<
@@ -69,7 +70,7 @@ export class ModService {
     private instances: InstanceService,
     private tasks: TaskService,
     private network: NetworkService,
-    private modrinth: ModrinthService,
+    private modrinth: ContentSource,
   ) {}
   private async locked<T>(id: string, job: () => Promise<T>): Promise<T> {
     const next = (this.locks.get(id) ?? Promise.resolve())
@@ -226,6 +227,13 @@ export class ModService {
     const selected = new Map<string, ContentVersion>(),
       visiting = new Set<string>();
     const visit = async (version: ContentVersion): Promise<void> => {
+      if (selected.size >= 256) throw new Error("依赖数量超过 256 上限");
+      if (
+        version.provider === "curseforge" &&
+        (await this.modrinth.project(version.project_id, context.signal))
+          .projectType !== "mod"
+      )
+        throw new Error("依赖项目不是 Mod");
       if (!compatible(version, filter))
         throw new Error(`版本不兼容: ${version.id}`);
       const existing = selected.get(version.project_id);
@@ -349,6 +357,8 @@ export class ModService {
           const file = version.files.find((f) => f.primary) ?? version.files[0];
           if (
             !file ||
+            !file.url ||
+            file.unavailableReason ||
             !file.hashes?.sha1 ||
             !Number.isSafeInteger(file.size) ||
             file.size < 0

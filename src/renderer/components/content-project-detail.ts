@@ -89,7 +89,13 @@ export function projectDetail(
         }
         submit.disabled = true;
         try {
-          await api("packs.installModrinth", {
+          await api("packs.installOnline", {
+            projectId: hit.project_id,
+            filename: (version.files.find(
+              (f) => f.primary && /\.(mrpack|zip)$/i.test(f.filename),
+            ) ??
+              version.files.find((f) => /\.(mrpack|zip)$/i.test(f.filename)))!
+              .filename,
             versionId: version.id,
             name: value,
           });
@@ -363,7 +369,13 @@ export function projectDetail(
         "primary",
       );
       install.disabled =
-        !project || !version.files.some((f) => f.filename.endsWith(".mrpack"));
+        !project ||
+        !version.files.some(
+          (f) =>
+            !f.unavailableReason &&
+            f.url &&
+            /\.(mrpack|zip)$/i.test(f.filename),
+        );
       tools.append(install);
     } else if (type === "mod") {
       const install = button(
@@ -373,6 +385,8 @@ export function projectDetail(
       );
       install.disabled =
         !project ||
+        !primary?.url ||
+        !!primary.unavailableReason ||
         !target.instance ||
         !version.game_versions.includes(target.instance.minecraft) ||
         (!!target.instance.loader &&
@@ -390,6 +404,8 @@ export function projectDetail(
         );
         install.disabled =
           !project ||
+          !file.url ||
+          !!file.unavailableReason ||
           !target.instance ||
           !version.game_versions.includes(target.instance.minecraft) ||
           (type === "datapack" && !version.loaders.includes("datapack"));
@@ -401,8 +417,23 @@ export function projectDetail(
         type === "mod" && file === primary ? "primary" : "quiet",
       );
       action.title = `${file.size.toLocaleString()} 字节 · 保存已校验文件`;
-      action.disabled = !project;
+      action.disabled = !project || !file.url || !!file.unavailableReason;
       tools.append(action);
+      if (file.unavailableReason) {
+        tools.append(e("p", "muted", file.unavailableReason));
+        if (file.website)
+          tools.append(
+            button(
+              "前往官方文件页面",
+              () =>
+                api("content.openFilePage", {
+                  versionId: version.id,
+                  filename: file.filename,
+                }),
+              "quiet",
+            ),
+          );
+      }
     }
     if (!version.files.length)
       tools.append(e("p", "muted", "此版本没有可下载文件"));
@@ -572,7 +603,9 @@ export function projectDetail(
         if (versions) renderVersions();
         actions.replaceChildren(
           button(
-            "转到 Modrinth",
+            info.provider === "curseforge"
+              ? "转到 CurseForge"
+              : "转到 Modrinth",
             () =>
               api("content.openProject", {
                 projectId: info.id,

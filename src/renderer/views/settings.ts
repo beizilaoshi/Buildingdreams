@@ -33,29 +33,71 @@ export function settings() {
     selected() ? "instance" : "global",
   );
   const java = input();
-  const mode = choice([["auto","自动选择"],["manual","手动指定"]],"auto");
-  mode.setAttribute("aria-label","Java 选择方式");
+  const mode = choice(
+    [
+      ["auto", "自动选择"],
+      ["manual", "手动指定"],
+    ],
+    "auto",
+  );
+  mode.setAttribute("aria-label", "Java 选择方式");
   java.placeholder = "手动模式选择 java.exe 或 javaw.exe；保存后应用";
-  const automatic = document.createElement("input"); automatic.type = "checkbox"; automatic.checked = state.settings.autoDownloadJava;
-  automatic.onchange = () => { void api("settings.patch",{autoDownloadJava:automatic.checked}).then(value=>{state.settings=value;void showPlan();}).catch(notify); };
-  const status = e("div","java-plan-status muted");status.setAttribute("role","status");
+  const automatic = document.createElement("input");
+  automatic.type = "checkbox";
+  automatic.checked = state.settings.autoDownloadJava;
+  automatic.onchange = () => {
+    void api("settings.patch", { autoDownloadJava: automatic.checked })
+      .then((value) => {
+        state.settings = value;
+        void showPlan();
+      })
+      .catch(notify);
+  };
+  const status = e("div", "java-plan-status muted");
+  status.setAttribute("role", "status");
   let generation = 0;
-  const context = (): JavaContext => scope.value === "instance" && selected() ? {instanceId:selected()!.id} : {family:17};
+  const context = (): JavaContext =>
+    scope.value === "instance" && selected()
+      ? { instanceId: selected()!.id }
+      : { family: 17 };
   const showPlan = async () => {
     const current = ++generation;
     try {
-      if(scope.value === "global" && state.settings.javaPath) {
-        const chosen = await api("java.inspect",state.settings.javaPath);if(current !== generation) return;
-        status.replaceChildren(e("p","","新游戏手动默认值；每个游戏在启动或运行加载器处理器前会检查兼容性。"),e("p","",`Java ${chosen.version} · ${chosen.arch}`),e("p","",chosen.path));
+      if (scope.value === "global" && state.settings.javaPath) {
+        const chosen = await api("java.inspect", state.settings.javaPath);
+        if (current !== generation) return;
+        status.replaceChildren(
+          e(
+            "p",
+            "",
+            "新游戏手动默认值；每个游戏在启动或运行加载器处理器前会检查兼容性。",
+          ),
+          e("p", "", `Java ${chosen.version} · ${chosen.arch}`),
+          e("p", "", chosen.path),
+        );
         return;
       }
-      const plan = await api("java.plan",context()); if(current !== generation) return;
-      status.replaceChildren(e("p","",scope.value === "global" ? "新游戏默认使用按版本自动选择；以下是 Java 17 下载系列预览。实例要求以实际游戏元数据为准。" : plan.requirement.reason),e("p",plan.error ? "error" : "",plan.reason));
-      if(plan.selected) status.append(e("p","",plan.selected.path));
-    } catch(error) { if(current===generation) status.textContent=String(error); }
+      const plan = await api("java.plan", context());
+      if (current !== generation) return;
+      status.replaceChildren(
+        e(
+          "p",
+          "",
+          scope.value === "global"
+            ? "新游戏默认使用按版本自动选择；以下是 Java 17 下载系列预览。实例要求以实际游戏元数据为准。"
+            : plan.requirement.reason,
+        ),
+        e("p", plan.error ? "error" : "", plan.reason),
+      );
+      if (plan.selected) status.append(e("p", "", plan.selected.path));
+    } catch (error) {
+      if (current === generation) status.textContent = String(error);
+    }
   };
-  status.addEventListener("java-refresh",()=>void showPlan());
-  mode.onchange = () => { java.disabled = mode.value === "auto"; };
+  status.addEventListener("java-refresh", () => void showPlan());
+  mode.onchange = () => {
+    java.disabled = mode.value === "auto";
+  };
 
   const memory = input();
   memory.type = "number";
@@ -92,7 +134,8 @@ export function settings() {
         if (path) {
           const result = await api("java.inspect", path);
           java.value = result.path;
-          mode.value = "manual"; java.disabled = false;
+          mode.value = "manual";
+          java.disabled = false;
           notify(`Java ${result.version} · ${result.arch}`);
         }
       },
@@ -104,14 +147,21 @@ export function settings() {
         const found = await api("java.detect", undefined);
         const body = e("div");
         if (!found.length)
-          body.append(e("p", "muted", "未检测到 Java。可使用自动配置下载经过校验的官方运行环境。"));
+          body.append(
+            e(
+              "p",
+              "muted",
+              "未检测到 Java。可使用自动配置下载经过校验的官方运行环境。",
+            ),
+          );
         for (const item of found)
           body.append(
             button(
               `Java ${item.version} · ${item.arch} · ${item.path}`,
               () => {
                 java.value = item.path;
-                mode.value = "manual"; java.disabled = false;
+                mode.value = "manual";
+                java.disabled = false;
                 modal.close();
               },
               "version-row",
@@ -132,7 +182,8 @@ export function settings() {
             .filter(Boolean),
           javaPath: mode.value === "auto" ? "" : java.value,
         };
-        if (mode.value === "manual" && !java.value) throw new Error("请先选择 Java 可执行文件");
+        if (mode.value === "manual" && !java.value)
+          throw new Error("请先选择 Java 可执行文件");
         if (scope.value === "instance") {
           const item = selected();
           if (!item) throw new Error("请先选择实例");
@@ -149,23 +200,116 @@ export function settings() {
       "primary",
     ),
   );
-  const configure = button("自动配置（缺少时下载）",async()=>{
-    if(mode.value === "manual") throw new Error("当前为手动指定模式；请保存有效路径，或切换自动选择并保存");
-    if(scope.value === "instance") {
-      const item=selected();if(!item) throw new Error("请先选择实例");
-      await api("instances.patch",{id:item.id,memoryMb:item.memoryMb,javaArgs:item.javaArgs,javaPath:""});await refresh();
-    } else state.settings = await api("settings.patch",{javaPath:""});
-    await api("java.ensure",context());
-    notify(`Java 配置已加入下载任务，可在下方取消。`);
-    state.tasks = await api("tasks.list",undefined);
-    runtime.querySelector(".task-list")?.replaceWith(taskCards());
-    void showPlan();
-  },"primary");
+  const configure = button(
+    "自动配置（缺少时下载）",
+    async () => {
+      if (mode.value === "manual")
+        throw new Error(
+          "当前为手动指定模式；请保存有效路径，或切换自动选择并保存",
+        );
+      if (scope.value === "instance") {
+        const item = selected();
+        if (!item) throw new Error("请先选择实例");
+        await api("instances.patch", {
+          id: item.id,
+          memoryMb: item.memoryMb,
+          javaArgs: item.javaArgs,
+          javaPath: "",
+        });
+        await refresh();
+      } else state.settings = await api("settings.patch", { javaPath: "" });
+      await api("java.ensure", context());
+      notify(`Java 配置已加入下载任务，可在下方取消。`);
+      state.tasks = await api("tasks.list", undefined);
+      runtime.querySelector(".task-list")?.replaceWith(taskCards());
+      void showPlan();
+    },
+    "primary",
+  );
   tools.prepend(configure);
-  const downloads = e("div","row");
-  for(const major of [8,16,17,21,25] as const) downloads.append(button(`下载 Java ${major}`,async()=>{await api("java.ensure",{family:major});notify(`Java ${major} 配置已加入任务；不会覆盖手动路径。`);},"quiet"));
-  runtime.append(grid, status, e("p","muted","自动模式每次按游戏要求选择；缺少时从 Eclipse Adoptium 下载 Windows x64 ZIP（保留许可证）。下载不修改系统 Java。手动指定优先，兼容性不符会提示。"), tools, downloads, taskCards());
+  const downloads = e("div", "row");
+  for (const major of [8, 16, 17, 21, 25] as const)
+    downloads.append(
+      button(
+        `下载 Java ${major}`,
+        async () => {
+          await api("java.ensure", { family: major });
+          notify(`Java ${major} 配置已加入任务；不会覆盖手动路径。`);
+        },
+        "quiet",
+      ),
+    );
+  runtime.append(
+    grid,
+    status,
+    e(
+      "p",
+      "muted",
+      "自动模式每次按游戏要求选择；缺少时从 Eclipse Adoptium 下载 Windows x64 ZIP（保留许可证）。下载不修改系统 Java。手动指定优先，兼容性不符会提示。",
+    ),
+    tools,
+    downloads,
+    taskCards(),
+  );
   node.append(runtime);
+  const source = panel(
+    "内容来源",
+    "CurseForge 使用你申请的 API 密钥；仅发送给官方 API。",
+  );
+  const key = input("", "输入 CurseForge API 密钥");
+  key.type = "password";
+  key.autocomplete = "off";
+  const remember = document.createElement("input");
+  remember.type = "checkbox";
+  const providerStatus = e("p", "muted");
+  providerStatus.setAttribute("role", "status");
+  const statusText = (s: {
+    configured: boolean;
+    session: boolean;
+    persisted: boolean;
+    encryption: boolean;
+  }) => {
+    providerStatus.textContent = s.configured
+      ? `CurseForge 已配置 · ${s.persisted ? "系统加密保存" : "仅本次会话"}`
+      : "CurseForge 尚未配置；Modrinth 可直接使用";
+    remember.disabled = !s.encryption;
+    if (!s.encryption) remember.checked = false;
+  };
+  void api("content.providerStatus", undefined)
+    .then(statusText)
+    .catch(() => {
+      providerStatus.textContent = "来源凭据状态不可用，可清除后重新配置";
+    });
+  source.append(
+    providerStatus,
+    field("CurseForge API 密钥", key),
+    field("使用系统加密记住密钥", remember),
+    button(
+      "保存来源密钥",
+      async () => {
+        const result = await api("content.setProviderKey", {
+          provider: "curseforge",
+          key: key.value,
+          remember: remember.checked,
+        });
+        key.value = "";
+        statusText(result);
+        notify("来源密钥已保存");
+      },
+      "primary",
+    ),
+    button(
+      "清除来源密钥",
+      async () => {
+        statusText(
+          await api("content.clearProviderKey", { provider: "curseforge" }),
+        );
+        key.value = "";
+      },
+      "quiet",
+    ),
+  );
+  node.append(source);
   const accounts = panel(
     "账号与身份",
     "正版账号通过 Microsoft 设备授权；本地账号仅适用于本地测试与离线环境。",

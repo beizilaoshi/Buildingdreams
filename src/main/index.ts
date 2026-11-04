@@ -2,6 +2,7 @@ import { registerUiCommands, installWallpaperProtocol } from "./ui-router";
 import { AccountService } from "./services/accounts";
 import { registerAccountCommands } from "./account-router";
 import { registerPackCommands } from "./pack-router";
+import { ProviderSecrets } from "./services/provider-secrets";
 import { registerModCommands } from "./mod-router";
 import { registerGameCommands } from "./game-router";
 import {
@@ -52,8 +53,9 @@ async function createWindow(): Promise<void> {
   );
   game.install.root = (await store.read()).gameDirectory || game.install.root;
   const defaultInstallRoot = join(app.getPath("userData"), "installations");
-  const content = registerModCommands(router, game);
-  registerPackCommands(router, game, content.modrinth);
+  const providerSecrets = new ProviderSecrets(join(app.getPath("userData"), "providers.vault"), safeStorage);
+  const content = registerModCommands(router, game, providerSecrets);
+  registerPackCommands(router, game, content.modrinth, content.curseforge);
   registerUiCommands(router, game.instances, () => window);
   router.register("settings.read", noPayload, () => store.read());
   router.register(

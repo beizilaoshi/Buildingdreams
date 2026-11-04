@@ -1,3 +1,10 @@
+import { noPayload } from "./ipc";
+import { ContentProviders } from "./services/content-provider";
+import { CurseForgeContent } from "./services/curseforge-content";
+import {
+  ProviderSecrets,
+  validateProviderKey,
+} from "./services/provider-secrets";
 import { resolveTag } from "../shared/content-tags";
 import type { CommandRouter } from "./ipc";
 import type {
@@ -30,6 +37,7 @@ function fields(v: unknown, keys: string[]): Record<string, unknown> {
 }
 function filter(v: unknown): ContentFilter {
   const d = fields(v, [
+    "provider",
     "projectType",
     "tag",
     "minecraft",
@@ -38,6 +46,11 @@ function filter(v: unknown): ContentFilter {
     "limit",
   ]);
   const result: ContentFilter = {};
+  if (d.provider !== undefined) {
+    if (!["modrinth", "curseforge"].includes(String(d.provider)))
+      throw new Error("无效内容来源");
+    result.provider = d.provider as ContentFilter["provider"];
+  }
   if (d.projectType !== undefined) {
     if (
       !["mod", "modpack", "resourcepack", "shader", "datapack"].includes(
@@ -49,7 +62,7 @@ function filter(v: unknown): ContentFilter {
   }
   if (d.tag !== undefined) {
     result.tag = text(d.tag);
-    resolveTag(result.projectType ?? "mod", result.tag);
+    resolveTag(result.projectType ?? "mod", result.tag, result.provider);
   }
   if (d.minecraft !== undefined) result.minecraft = text(d.minecraft);
   if (d.loader !== undefined) {
@@ -76,14 +89,54 @@ export function registerModCommands(
     tasks: TaskService;
     network: NetworkService;
   },
+  secrets?: ProviderSecrets,
 ) {
-  const modrinth = new ModrinthService(services.network),
+  const vault =
+    secrets ??
+    new ProviderSecrets("", {
+      isEncryptionAvailable: () => false,
+      encryptString: () => {
+        throw new Error("未配置保险库");
+      },
+      decryptString: () => {
+        throw new Error("未配置保险库");
+      },
+    });
+  const curseforge = new CurseForgeContent(vault);
+  const modrinth = new ContentProviders(
+      new ModrinthService(services.network),
+      curseforge,
+    ),
     mods = new ModService(
       services.instances,
       services.tasks,
       services.network,
       modrinth,
     );
+  router.register("content.providerStatus", noPayload, () => vault.status());
+  router.register(
+    "content.setProviderKey",
+    (v) => {
+      const d = fields(v, ["provider", "key", "remember"]);
+      if (d.provider !== "curseforge" || typeof d.remember !== "boolean")
+        throw new Error("无效来源凭据参数");
+      return {
+        provider: "curseforge" as const,
+        key: validateProviderKey(d.key),
+        remember: d.remember,
+      };
+    },
+    (d) => vault.set(d.key, d.remember),
+  );
+  router.register(
+    "content.clearProviderKey",
+    (v) => {
+      const d = fields(v, ["provider"]);
+      if (d.provider !== "curseforge") throw new Error("无效内容来源");
+      return { provider: "curseforge" as const };
+    },
+    () => vault.clear(),
+  );
   const resources = new ContentInstallService(
     services.instances,
     modrinth,
@@ -163,6 +216,26 @@ export function registerModCommands(
       };
     },
     (d) => save.save(d.projectId, d.versionId, d.filename),
+  );
+  router.register(
+    "content.openFilePage",
+    (v) => {
+      const d = fields(v, ["versionId", "filename"]);
+      return { versionId: text(d.versionId), filename: text(d.filename) };
+    },
+    async (d) => {
+      const version = await modrinth.version(d.versionId);
+      const file = version.files.find((f) => f.filename === d.filename);
+      if (!file?.website) throw new Error("无官方文件链接");
+      const url = new URL(file.website);
+      if (
+        url.protocol !== "https:" ||
+        !["www.curseforge.com", "curseforge.com"].includes(url.hostname)
+      )
+        throw new Error("无效官方文件链接");
+      const { shell } = await import("electron");
+      await shell.openExternal(file.website);
+    },
   );
   router.register(
     "content.copyName",
@@ -264,5 +337,5 @@ export function registerModCommands(
     },
     (d) => mods.toggle(d.instanceId, d.fileName, d.enabled),
   );
-  return { mods, modrinth };
+  return { mods, modrinth, curseforge, vault };
 }

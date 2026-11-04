@@ -77,11 +77,17 @@ export function parsePclDictionary(text: string) {
   }));
   return {
     entries,
-    lookup(slug: string, kind: ContentKind) {
-      const key = `${kind}:${slug}`;
+    lookup(
+      slug: string,
+      kind: ContentKind,
+      provider: "modrinth" | "curseforge" = "modrinth",
+    ) {
+      const key = `${provider}:${kind}:${slug}`;
       if (recent.has(key)) return recent.get(key);
       const entry = ["mod", "datapack"].includes(kind)
-        ? bySlug.get(slug)
+        ? provider === "curseforge"
+          ? entries.find((e) => e.curseforgeSlug === slug)
+          : bySlug.get(slug)
         : undefined;
       if (recent.size >= 128) recent.delete(recent.keys().next().value!);
       recent.set(key, entry);

@@ -1,9 +1,10 @@
+import { validateProviderKey } from "./services/provider-secrets";
 import type { CommandRouter } from "./ipc";
 import type { PackInstallOptions, PackExportOptions } from "../shared/packs";
 import { PackService } from "./services/packs";
 import type { InstallService } from "./services/install";
 import type { LoaderService } from "./services/loaders";
-import type { ModrinthService } from "./services/modrinth";
+import type { ContentSource } from "./services/content-provider";
 function text(v: unknown): string {
   if (typeof v !== "string" || !v.trim() || v.length > 4096 || v.includes("\0"))
     throw new Error("无效字符串");
@@ -29,7 +30,7 @@ function options(v: unknown): PackInstallOptions {
     result.includeOptional = d.includeOptional;
   }
   if (d.curseForgeKey !== undefined)
-    result.curseForgeKey = text(d.curseForgeKey);
+    result.curseForgeKey = validateProviderKey(d.curseForgeKey);
   if (d.suppliedFiles !== undefined) {
     if (!Array.isArray(d.suppliedFiles) || d.suppliedFiles.length > 20000)
       throw new Error("无效补齐文件");
@@ -51,10 +52,7 @@ function options(v: unknown): PackInstallOptions {
         throw new Error("无效补齐文件类型");
       return {
         target: f.target as
-          | "mods"
-          | "resourcepacks"
-          | "shaderpacks"
-          | undefined,
+          "mods" | "resourcepacks" | "shaderpacks" | undefined,
         projectID: f.projectID as number,
         fileID: f.fileID as number,
         path: text(f.path),
@@ -67,14 +65,29 @@ function options(v: unknown): PackInstallOptions {
 export function registerPackCommands(
   router: CommandRouter,
   services: { install: InstallService; loaders: LoaderService },
-  modrinth: ModrinthService,
-  secret?: () => Promise<string | undefined>,
+  modrinth: ContentSource,
+  curseforge?: ContentSource,
 ) {
   const packs = new PackService(
     services.install,
     services.loaders,
     modrinth,
-    secret,
+    undefined,
+    curseforge,
+  );
+  router.register(
+    "packs.installOnline",
+    (v) => {
+      const d = object(v, ["projectId", "versionId", "filename", "name"]);
+      return {
+        projectId: text(d.projectId),
+        versionId: text(d.versionId),
+        filename: text(d.filename),
+        name: text(d.name),
+      };
+    },
+    async (d) =>
+      packs.installOnline(d.projectId, d.versionId, d.filename, d.name),
   );
   router.register("packs.hashSupplied", text, (file) =>
     packs.hashSupplied(file),

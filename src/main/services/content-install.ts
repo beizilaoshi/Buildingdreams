@@ -2,7 +2,7 @@ import { lstat, readdir, mkdir, mkdtemp, link, rm } from "node:fs/promises";
 import { join, resolve, parse, relative, sep } from "node:path";
 import type { ContentWorld, ResourceInstall } from "../../shared/content";
 import type { InstanceService } from "./instances";
-import type { ModrinthService } from "./modrinth";
+import type { ContentSource } from "./content-provider";
 import type { NetworkService } from "./network";
 import type { TaskService } from "./tasks";
 const conflict = () =>
@@ -52,7 +52,7 @@ async function absent(directory: string, filename: string) {
 export class ContentInstallService {
   constructor(
     private instances: InstanceService,
-    private modrinth: ModrinthService,
+    private modrinth: ContentSource,
     private network: NetworkService,
     private tasks: TaskService,
   ) {}
@@ -143,7 +143,13 @@ export class ContentInstallService {
     if (!version.game_versions.includes(original.instance.minecraft))
       throw new Error("资源不兼容所选 Minecraft 版本，可使用另存为");
     const file = version.files.find((f) => f.filename === request.filename);
-    if (!file || file.size <= 0 || (!file.hashes.sha1 && !file.hashes.sha256))
+    if (
+      !file ||
+      !file.url ||
+      file.unavailableReason ||
+      file.size <= 0 ||
+      (!file.hashes.sha1 && !file.hashes.sha256)
+    )
       throw new Error("文件不存在、为空或缺少支持的校验哈希");
     this.network.validateUrl(file.url);
     return this.tasks.start(

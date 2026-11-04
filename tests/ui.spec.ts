@@ -1159,3 +1159,5 @@ import './content-resources-ui.spec';
 
 import './content-localization-ui.spec';
 import './java-ui.spec';
+
+import './curseforge-ui.spec';

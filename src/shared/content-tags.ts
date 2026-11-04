@@ -582,11 +582,17 @@ export const contentTags: Record<ContentKind, ContentTag[]> = {
     },
   ],
 };
-export function resolveTag(kind: ContentKind, id: string): ContentTag {
+export function resolveTag(
+  kind: ContentKind,
+  id: string,
+  provider: "modrinth" | "curseforge" = "modrinth",
+): ContentTag {
   const tag = contentTags[kind].find((t) => t.id === id);
   if (!tag) throw new Error("无效内容标签");
-  if (!tag.modrinth)
-    throw new Error("此标签仅支持 CurseForge，当前来源为 Modrinth");
+  if (!tag[provider])
+    throw new Error(
+      `此标签不支持当前来源 ${provider === "modrinth" ? "Modrinth" : "CurseForge"}`,
+    );
   return tag;
 }
 
@@ -644,5 +650,5 @@ const badges: Record<string, string> = {
   vanilla: "原版可用",
 };
 export function categoryLabel(category: string): string {
-  return badges[category] ?? category;
+  return Object.hasOwn(badges, category) ? badges[category] : category;
 }

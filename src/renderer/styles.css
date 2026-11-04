@@ -1620,3 +1620,36 @@ button.content-project-row:hover { background: var(--surface-hover, #758eab26); 
 .java-task-summary { font-size: 11px; overflow-wrap: anywhere; }
 .java-task-summary button { margin-left: 8px; padding: 6px 9px; font-size: 11px; }
 .java-task-summary:empty { display: none; }
+/* Compact provider browser: identities stay visible below wrapping choice cards. */
+.content-browser > .panel { padding: 16px 20px; }
+.content-search-toolbar { grid-template-columns: minmax(160px,1fr) minmax(120px,.45fr) auto; gap: 10px; }
+.content-search-toolbar > .field:nth-child(3) { grid-column: auto; }
+.content-browser .field { margin-bottom: 8px; }
+.content-browser .choice-grid { gap: 6px; }
+.content-browser .choice-grid button { padding: 7px 12px; min-height: 34px; }
+.content-browser .content-project-row { padding: 10px 12px; gap: 12px; min-height: 72px; }
+.content-project-icon { width: 44px; height: 44px; flex-basis: 44px; }
+.content-project-row h3 { font-size: 16px; margin: 0 0 3px; }
+.content-project-description { margin: 3px 0; }
+.content-detail > div:first-of-type .content-project-row { margin: 8px 0; padding: 10px 12px; }
+.content-tag-summary { margin: 4px 0; }
+.content-tag-cards { gap: 6px; }
+.content-result-count { margin: 8px 0; }
+@media(max-width: 800px) { .content-search-toolbar { grid-template-columns: minmax(120px,1fr) minmax(100px,.6fr) auto; } }
+.content-browser .choice-card { min-width: 0; }
+.content-browser > .panel > .field { display: flex; align-items: center; gap: 12px; }
+.content-browser > .panel > .field > .field-label { flex: 0 0 62px; font-size: 12px; }
+.content-browser > .panel > .field .choice-grid { display: flex; flex-wrap: wrap; }
+.content-project-copy { gap: 2px; }
+.content-project-header h2 { font-size: 18px; }
+.content-detail .content-project-icon { width: 44px; height: 44px; flex-basis: 44px; }
+.content-search-results .content-summary { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+.content-search-results .content-author { display: inline; }
+.content-search-results .content-project-row { margin: 6px 0; }
+.content-browser > .panel > .field { flex-direction: row; }
+.content-search-results .content-project-copy h3 { line-height: 1.2; }
+.content-search-results .content-author,.content-search-results .content-project-meta { line-height: 1.2; }
+.content-search-results .content-summary { font-size: 12px; line-height: 1.35; }
+.mods-view > .page-heading { margin-bottom: 12px; }
+.content-browser .panel > h2 { margin-bottom: 5px; }
+.content-browser .panel > .muted { margin-bottom: 10px; }

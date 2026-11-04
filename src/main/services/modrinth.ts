@@ -29,6 +29,7 @@ export class ModrinthService {
     const dictionary = await loadPclDictionary();
     const decorate = (hit: SearchPage["hits"][number]) => ({
       ...hit,
+      provider: "modrinth" as const,
       chineseTitle: hit.slug
         ? dictionary.lookup(hit.slug, kind)?.chineseName || undefined
         : undefined,
@@ -128,7 +129,7 @@ export class ModrinthService {
     )
       throw new Error("Modrinth 版本响应无效");
     return versions
-      .map(validateVersion)
+      .map((v) => ({ ...validateVersion(v), provider: "modrinth" as const }))
       .filter((v) => compatible(v, filter))
       .sort((a, b) => b.date_published.localeCompare(a.date_published));
   }
@@ -144,7 +145,7 @@ export class ModrinthService {
       ),
     );
     if (version.id !== versionId) throw new Error("Modrinth 版本标识不匹配");
-    return version;
+    return { ...version, provider: "modrinth" };
   }
   async project(
     projectId: string,
@@ -161,6 +162,7 @@ export class ModrinthService {
     const dictionary = await loadPclDictionary();
     const localized = {
       ...project,
+      provider: "modrinth" as const,
       chineseTitle:
         dictionary.lookup(project.slug, project.projectType)?.chineseName ||
         undefined,

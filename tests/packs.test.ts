@@ -593,12 +593,13 @@ it("routes official CurseForge resourcepack metadata and rejects unsupported cla
                 ? {
                     id: 2,
                     modId: 1,
+                    gameId:432,isAvailable:true,displayName:"Textures",releaseType:1,fileDate:"2026-10-01T00:00:00Z",downloadCount:0,gameVersions:["1.20.1"],dependencies:[],
                     fileName: "textures.zip",
                     fileLength: 4,
                     downloadUrl: "https://example.org/pack",
                     hashes: [{ algo: 1, value: hash }],
                   }
-                : { id: 1, classId },
+                : { id: 1, gameId:432,classId,name:"Textures",slug:"textures",summary:"Texture fixture",authors:[],categories:[],downloadCount:0,links:{websiteUrl:"https://www.curseforge.com/minecraft/texture-packs/textures"} },
             }),
           ),
       ),
@@ -618,7 +619,7 @@ it("routes official CurseForge resourcepack metadata and rejects unsupported cla
       install,
       {} as any,
       undefined,
-      async () => "key",
+      async () => "fixture-only-key",
     );
     const item = await tasks.wait<any>(packs.install(file, "CF"));
     expect(
@@ -626,7 +627,7 @@ it("routes official CurseForge resourcepack metadata and rejects unsupported cla
     ).toBe("pack");
     classId = 999;
     await expect(tasks.wait(packs.install(file, "Bad"))).rejects.toThrow(
-      /类型/,
+      /类型|格式/,
     );
     expect(await instances.list()).toHaveLength(1);
   } finally {

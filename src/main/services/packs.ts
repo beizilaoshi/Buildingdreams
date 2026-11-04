@@ -27,7 +27,7 @@ import { InstallService, instanceName, versionSegment } from "./install";
 import { newPackName } from "../../shared/content";
 import type { LoaderService } from "./loaders";
 import type { TaskContext } from "./tasks";
-import type { ModrinthService } from "./modrinth";
+import type { ContentSource } from "./content-provider";
 const kinds: Record<string, LoaderKind> = {
   "fabric-loader": "fabric",
   "quilt-loader": "quilt",
@@ -162,9 +162,9 @@ export class PackService {
   constructor(
     readonly installService: InstallService,
     readonly loaders: LoaderService,
-    readonly modrinth?: ModrinthService,
-    readonly secret: () => Promise<string | undefined> = async () =>
-      process.env.CURSEFORGE_API_KEY,
+    readonly modrinth?: ContentSource,
+    readonly secret: () => Promise<string | undefined> = async () => undefined,
+    readonly curseforge?: ContentSource,
   ) {}
   private async validateSupplied(file: string): Promise<void> {
     const info = await lstat(file);
@@ -283,7 +283,7 @@ export class PackService {
           continue;
         }
         const key = options.curseForgeKey ?? (await this.secret());
-        if (!key)
+        if (!key && !this.curseforge)
           throw new Error(
             "CurseForge 缺少文件: " +
               JSON.stringify(
@@ -296,50 +296,60 @@ export class PackService {
                 ),
               ),
           );
-        const response = await fetch(
-          `https://api.curseforge.com/v1/mods/${missing.projectID}/files/${missing.fileID}`,
-          {
-            headers: { "x-api-key": key },
-            signal: context.signal,
-            redirect: "error",
-          },
+        let source = this.curseforge;
+        if (!source || key) {
+          const { CurseForgeContent } = await import("./curseforge-content");
+          // Legacy local-import submission stays main-only; never persisted or exported.
+          const { ProviderSecrets } = await import("./provider-secrets");
+          const vault = new ProviderSecrets("", {
+            isEncryptionAvailable: () => false,
+            encryptString: () => {
+              throw new Error();
+            },
+            decryptString: () => {
+              throw new Error();
+            },
+          });
+          await vault.set(key!, false);
+          source = new CurseForgeContent(vault);
+        }
+        const project = await source.project(
+          `cf:${missing.projectID}`,
+          context.signal,
         );
-        if (!response.ok)
-          throw new Error("CurseForge API 请求失败 " + response.status);
-        const { data } = (await response.json()) as any;
-        const hash = data?.hashes?.find((h: any) => h.algo === 1)?.value;
+        const version = await source.version(
+          `cf:${missing.projectID}:${missing.fileID}`,
+          context.signal,
+        );
         if (
-          data?.id !== missing.fileID ||
-          data?.modId !== missing.projectID ||
-          !data.downloadUrl ||
-          !hash
+          !version.game_versions.includes(preview.minecraft) ||
+          (project.projectType === "mod" &&
+            preview.loader &&
+            !version.loaders.includes(preview.loader.kind))
         )
-          throw new Error("CurseForge 文件不可下载或缺少 SHA1");
-        const projectResponse = await fetch(
-          `https://api.curseforge.com/v1/mods/${missing.projectID}`,
-          {
-            headers: { "x-api-key": key },
-            signal: context.signal,
-            redirect: "error",
-          },
-        );
-        if (!projectResponse.ok) throw new Error("CurseForge 项目信息请求失败");
-        const { data: project } = (await projectResponse.json()) as any;
+          throw new Error("CurseForge 整合包引用文件不兼容");
+        const file = version.files[0];
         const target = (
-          { 6: "mods", 12: "resourcepacks", 6552: "shaderpacks" } as Record<
-            number,
-            string
-          >
-        )[project?.classId];
-        if (project?.id !== missing.projectID || !target)
-          throw new Error("不支持的 CurseForge 项目类型");
-        if (typeof data.fileName !== "string" || /[\\/]/.test(data.fileName))
-          throw new Error("无效 CurseForge 文件名");
+          {
+            mod: "mods",
+            resourcepack: "resourcepacks",
+            shader: "shaderpacks",
+          } as Record<string, string>
+        )[project.projectType];
+        if (
+          !target ||
+          !file?.url ||
+          file.unavailableReason ||
+          !file.hashes.sha1
+        )
+          throw new Error(
+            "CurseForge 文件不可下载或缺少 SHA1；请在本地导入预览中补齐文件",
+          );
         downloads.push({
-          path: target + "/" + data.fileName,
-          downloads: [data.downloadUrl],
-          hashes: { sha1: hash },
-          fileSize: data.fileLength,
+          path: target + "/" + file.filename,
+          downloads: [file.url],
+          hashes: { sha1: file.hashes.sha1 },
+          fileSize: file.size,
         });
       }
       const destinations = new Set<string>();
@@ -439,10 +449,26 @@ export class PackService {
       zip.close();
     }
   }
+  installOnline(
+    projectId: string,
+    versionId: string,
+    filename: string,
+    name: string,
+  ): string {
+    return this.installSelected(versionId, name, {}, { projectId, filename });
+  }
   installModrinth(
     versionId: string,
     name: string,
     options: PackInstallOptions = {},
+  ): string {
+    return this.installSelected(versionId, name, options);
+  }
+  private installSelected(
+    versionId: string,
+    name: string,
+    options: PackInstallOptions,
+    selected?: { projectId: string; filename: string },
   ): string {
     name = newPackName(name);
     return this.installService.tasks.start(
@@ -459,11 +485,29 @@ export class PackService {
           )
             throw new Error("实例名称已存在，请使用其他名称");
           const version = await this.modrinth.version(versionId, c.signal);
-          const file =
-            version.files.find(
-              (f) => f.filename.endsWith(".mrpack") && f.primary,
-            ) ?? version.files.find((f) => f.filename.endsWith(".mrpack"));
-          if (!file || (!file.hashes.sha1 && !file.hashes.sha256))
+          if (selected && version.project_id !== selected.projectId)
+            throw new Error("项目与版本不匹配");
+          if (
+            selected &&
+            (await this.modrinth.project(selected.projectId, c.signal))
+              .projectType !== "modpack"
+          )
+            throw new Error("所选项目不是整合包");
+          const file = selected
+            ? version.files.find(
+                (f) =>
+                  f.filename === selected.filename &&
+                  /\.(zip|mrpack)$/i.test(f.filename),
+              )
+            : (version.files.find(
+                (f) => f.filename.endsWith(".mrpack") && f.primary,
+              ) ?? version.files.find((f) => f.filename.endsWith(".mrpack")));
+          if (
+            !file ||
+            !file.url ||
+            file.unavailableReason ||
+            (!file.hashes.sha1 && !file.hashes.sha256)
+          )
             throw new Error("整合包缺少校验文件");
           const root = contained(this.installService.root, randomUUID());
           try {

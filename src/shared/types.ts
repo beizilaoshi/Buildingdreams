@@ -45,10 +45,18 @@ export interface JavaRuntime {
   major: number;
   arch: string;
 }
-export type JavaContext = { instanceId: string } | { minecraft: string; loader?: {kind: LoaderKind; version: string} } | { family: 8 | 16 | 17 | 21 | 25 };
+export type JavaContext =
+  | { instanceId: string }
+  | { minecraft: string; loader?: { kind: LoaderKind; version: string } }
+  | { family: 8 | 16 | 17 | 21 | 25 };
 export interface JavaPlan {
   requirement: import("./java-requirements").JavaRequirement;
-  detected: JavaRuntime[]; selected?: JavaRuntime; mode: "auto" | "manual"; autoDownload: boolean; reason: string; error?: string;
+  detected: JavaRuntime[];
+  selected?: JavaRuntime;
+  mode: "auto" | "manual";
+  autoDownload: boolean;
+  reason: string;
+  error?: string;
 }
 export interface LaunchEvent {
   instanceId: string;
@@ -111,13 +119,7 @@ export interface CommandMap {
   "window.action": { payload: "minimize" | "maximize" | "close"; result: void };
   "dialog.choose": {
     payload:
-      | "wallpaper"
-      | "java"
-      | "game"
-      | "mod"
-      | "pack"
-      | "supplied"
-      | "export";
+      "wallpaper" | "java" | "game" | "mod" | "pack" | "supplied" | "export";
     result: string | null;
   };
   "app.openInstance": { payload: string; result: void };
@@ -160,6 +162,42 @@ export interface CommandMap {
     payload: string;
     result: import("./packs").PackExportPreview;
   };
+  "content.providerStatus": {
+    payload: undefined;
+    result: {
+      configured: boolean;
+      session: boolean;
+      persisted: boolean;
+      encryption: boolean;
+    };
+  };
+  "content.setProviderKey": {
+    payload: { provider: "curseforge"; key: string; remember: boolean };
+    result: {
+      configured: boolean;
+      session: boolean;
+      persisted: boolean;
+      encryption: boolean;
+    };
+  };
+  "content.clearProviderKey": {
+    payload: { provider: "curseforge" };
+    result: {
+      configured: boolean;
+      session: boolean;
+      persisted: boolean;
+      encryption: boolean;
+    };
+  };
+  "packs.installOnline": {
+    payload: {
+      projectId: string;
+      versionId: string;
+      filename: string;
+      name: string;
+    };
+    result: string;
+  };
   "content.worlds": {
     payload: { instanceId: string };
     result: import("./content").ContentWorld[];
@@ -186,6 +224,10 @@ export interface CommandMap {
       projectId: string;
       link: "website" | "source_url" | "issues_url" | "wiki_url";
     };
+    result: void;
+  };
+  "content.openFilePage": {
+    payload: { versionId: string; filename: string };
     result: void;
   };
   "content.copyName": { payload: { projectId: string }; result: void };
