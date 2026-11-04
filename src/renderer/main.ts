@@ -4,7 +4,10 @@ import { applySettings, installGlass } from "./components/glass";
 import { playOpening } from "./components/opening";
 import { home } from "./views/home";
 import { library } from "./views/library";
-import { download, taskCards } from "./views/download";
+import { download } from "./views/download";
+import { installFeedback } from "./components/feedback";
+import { TaskTransitions, displayMessage } from "./components/feedback-store";
+import type { TaskSnapshot } from "../shared/types";
 import { mods } from "./views/mods";
 import { packs } from "./views/packs";
 import { personalize } from "./views/personalize";
@@ -49,6 +52,7 @@ for (const [action, label] of [
 }
 title.append(controls);
 app.append(title);
+const feedbackUi = installFeedback(title, controls);
 const shell = e("div", "app-shell");
 const nav = e("nav", "glass navigation");
 nav.setAttribute("aria-label", "主导航");
@@ -94,9 +98,41 @@ window.addEventListener("navigate", (event) =>
 );
 async function init() {
   try {
+    const transitions = new TaskTransitions();
+    let bootstrapping = true;
+    const buffered: TaskSnapshot[] = [];
+    let javaRefreshPending = false;
+    let progressTimer: ReturnType<typeof setTimeout> | undefined;
+    const handleTask = (task: TaskSnapshot) => {
+      if (bootstrapping) { buffered.push(task); return; }
+      const index = state.tasks.findIndex((x) => x.id === task.id);
+      if (index < 0) state.tasks.push(task); else state.tasks[index] = task;
+      const terminal = transitions.accept(task);
+      if (terminal) {
+        javaRefreshPending = true;
+        notify(task.status === "failed" ? `${displayMessage(task.label)}：${displayMessage(task.error ?? "任务未完成，请重试。")}` : task.label, terminal);
+      }
+      if (!progressTimer) progressTimer = setTimeout(() => {
+        progressTimer = undefined; feedbackUi.update();
+        main.querySelector(".java-task-summary")?.dispatchEvent(new Event("java-task"));
+        if (javaRefreshPending) { javaRefreshPending = false; main.querySelector(".java-plan-status")?.dispatchEvent(new Event("java-refresh")); }
+      }, 100);
+      if (terminal && task.status === "completed") void refresh(false).then(() => {
+        if (state.page === "mods") main.querySelector(".mods-view")?.dispatchEvent(new Event("mods-refresh"));
+        if (["home", "library"].includes(state.page) && !main.contains(document.activeElement)) render(state.page);
+      }).catch(notify);
+    };
+    const unsubscribe = window.launcher.onTask(handleTask);
+    window.addEventListener("beforeunload", () => { unsubscribe(); clearTimeout(progressTimer); feedbackUi.dispose(); }, { once: true });
     state.settings = await api("settings.read", undefined);
     applySettings(state.settings);
     await refresh();
+    transitions.bootstrap(state.tasks);
+    bootstrapping = false;
+    const historicalTerminal = new Set(state.tasks.filter(task => ["completed", "failed", "cancelled"].includes(task.status)).map(task => task.id));
+    for (const task of buffered) if (!historicalTerminal.has(task.id)) handleTask(task);
+    buffered.length = 0;
+    feedbackUi.update();
     render("home");
     installGlass();
     void playOpening(state.settings);
@@ -107,30 +143,6 @@ async function init() {
       matchMedia(query).addEventListener("change", () =>
         applySettings(state.settings),
       );
-    let javaRefreshPending = false;
-    let progressTimer: ReturnType<typeof setTimeout> | undefined;
-    window.launcher.onTask((task) => {
-      const index = state.tasks.findIndex((x) => x.id === task.id);
-      if (index < 0) state.tasks.push(task);
-      else state.tasks[index] = task;
-      if (["completed","failed","cancelled"].includes(task.status)) javaRefreshPending = true;
-      if (!progressTimer)
-        progressTimer = setTimeout(() => {
-          progressTimer = undefined;
-          main.querySelector(".task-list")?.replaceWith(taskCards());
-          main.querySelector(".java-task-summary")?.dispatchEvent(new Event("java-task"));
-          if (javaRefreshPending) { javaRefreshPending = false; main.querySelector(".java-plan-status")?.dispatchEvent(new Event("java-refresh")); }
-        }, 100);
-      if (task.status === "completed")
-        void refresh().then(() => {
-          if (state.page === "mods")
-            main
-              .querySelector(".mods-view")
-              ?.dispatchEvent(new Event("mods-refresh"));
-          if (["home", "library"].includes(state.page)) render(state.page);
-        });
-      if (task.status === "failed") notify(task.error ?? "任务失败");
-    });
   } catch (error) {
     main.replaceChildren(
       e("h1", "", "初始化遇到问题"),

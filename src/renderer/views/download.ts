@@ -12,52 +12,8 @@ import {
   notify,
 } from "../ui";
 import type { LoaderKind } from "../../shared/types";
-export function taskCards() {
-  const list = e("div", "task-list");
-  for (const task of state.tasks.slice().reverse()) {
-    const card = e("article", "glass task-card");
-    const top = e("div", "row between");
-    top.append(
-      e("strong", "", task.label),
-      e(
-        "span",
-        "badge",
-        {
-          queued: "等待中",
-          running: "下载中",
-          completed: "已完成",
-          failed: "失败",
-          cancelled: "已取消",
-        }[task.status],
-      ),
-    );
-    const progress = document.createElement("progress");
-    progress.max = 1;
-    progress.value = task.progress;
-    card.append(
-      top,
-      progress,
-      e(
-        "p",
-        "muted",
-        `${Math.round(task.progress * 100)}% · ${(task.bytesPerSecond / 1048576).toFixed(2)} MB/s`,
-      ),
-    );
-    if (task.error) card.append(e("p", "error", task.error));
-    if (["running", "queued"].includes(task.status))
-      card.append(
-        button("取消任务", () => api("tasks.cancel", task.id), "quiet"),
-      );
-    if (["failed", "cancelled"].includes(task.status))
-      card.append(button("重试", () => api("tasks.retry", task.id), "quiet"));
-    list.append(card);
-  }
-  if (!state.tasks.length)
-    list.append(
-      e("p", "muted", "暂无下载任务。开始安装后，进度将在这里实时更新。"),
-    );
-  return list;
-}
+export { taskCards } from "../components/task-list";
+import { taskCards } from "../components/task-list";
 export function download() {
   const node = e("div");
   node.append(heading("下载与安装", "选择游戏与加载器版本，查看安装任务。"));

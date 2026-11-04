@@ -38,12 +38,14 @@ export const selected = () =>
   state.instances.find((x) => x.id === state.instanceId) ?? state.instances[0];
 export const account = () =>
   state.accounts.find((x) => x.id === state.accountId) ?? state.accounts[0];
-export async function refresh() {
-  [state.instances, state.accounts, state.tasks] = await Promise.all([
+export async function refresh(includeTasks = true) {
+  const [instances, accounts, tasks] = await Promise.all([
     api("instances.list", undefined),
     api("accounts.list", undefined),
-    api("tasks.list", undefined),
+    includeTasks ? api("tasks.list", undefined) : Promise.resolve(undefined),
   ]);
+  state.instances = instances; state.accounts = accounts;
+  if (tasks) state.tasks = tasks;
 }
 export const e = (tag: string, className = "", text = "") => {
   const node = document.createElement(tag);
