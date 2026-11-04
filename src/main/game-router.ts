@@ -217,7 +217,7 @@ export function registerGameCommands(
   const javaInput = async (context: JavaContext): Promise<{input:JavaRequirementInput;options:JavaResolveOptions}> => {
     const settings = await defaults?.();
     const options: JavaResolveOptions = {memoryMb:settings?.memoryMb ?? 4096,manualPath:settings?.javaPath,autoDownload:settings?.autoDownloadJava !== false};
-    if ("family" in context) return {input:{minecraft:"手动下载运行环境",metadataMajor:context.family},options:{...options,manualPath:undefined,autoDownload:true}};
+    if ("family" in context) return {input:{minecraft:"手动下载运行环境",metadataMajor:context.family,exactMajor:context.family},options:{...options,manualPath:undefined,autoDownload:true}};
     if ("instanceId" in context) {
       const item = await instances.get(context.instanceId), version = await instances.resolve(item.id);
       return {input:{minecraft:version.minecraftVersion,metadataMajor:version.javaVersion?.majorVersion,loader:item.loader,optifine:version.libraries.some(l=>/optifine/i.test(l.name)),liteLoader:version.libraries.some(l=>/liteloader/i.test(l.name))},options:{...options,memoryMb:item.memoryMb,manualPath:item.javaPath ?? options.manualPath,roots:[item.resourceDir,item.gameDir]}};

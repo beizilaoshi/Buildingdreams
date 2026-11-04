@@ -318,3 +318,89 @@ it("cancelling a launch's real Java configuration task prevents the launch runne
   await vi.waitFor(()=>expect(tasks.list()[0]?.status).toBe("running"));
   await tasks.cancel(tasks.list()[0].id);await failed;expect(runner).not.toHaveBeenCalled();expect(tasks.list()[0].status).toBe("cancelled");
 });
+
+async function managedRouterFixture(gated = false) {
+    const { CommandRouter } = await import("../src/main/ipc"), { registerGameCommands } = await import("../src/main/game-router");
+    const { ZipFile } = await import("yazl"), { createHash } = await import("node:crypto");
+    const root = await fixture(), binary = "fixture Java 17 bytes, NEVER executed";
+    for (const id of ["1.18", "1.20.4"]) {
+        await mkdir(join(root, "versions", id), { recursive: true });
+        await writeFile(join(root, "versions", id, id + ".json"), JSON.stringify({ id, mainClass: "FixtureMain", libraries: [], minecraftArguments: "", javaVersion: { majorVersion: 17 } }));
+    }
+    const zip = new ZipFile();
+    zip.addBuffer(Buffer.from(binary), "jdk-17/bin/java.exe");
+    zip.addBuffer(Buffer.from("fixture license"), "jdk-17/legal/LICENSE");
+    zip.end();
+    const chunks: Buffer[] = [];
+    for await (const chunk of zip.outputStream)
+        chunks.push(Buffer.from(chunk));
+    const bytes = Buffer.concat(chunks);
+    let count = 0, release = () => { };
+    const inspect = vi.spyOn(JavaService.prototype, "inspect").mockImplementation(async (path) => { expect(await readFile(path, "utf8")).toBe(binary); return { path, version: "17.0.15+6", major: 17, arch: "amd64" }; });
+    const fetcher = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+        const url = String(input);
+        if (url.includes("api.adoptium.net/v3/assets/latest/17/"))
+            return Response.json([{ vendor: "eclipse", version: { major: 17, openjdk_version: "17.0.15+6" }, binary: { architecture: "x64", os: "windows", image_type: "jre", jvm_impl: "hotspot", package: { name: "OpenJDK17U-jre_x64_windows_hotspot_17.0.15_6.zip", link: "https://github.com/adoptium/temurin17-binaries/releases/download/test/OpenJDK17U-jre_x64_windows_hotspot_17.0.15_6.zip", checksum: createHash("sha256").update(bytes).digest("hex"), size: bytes.length } } }]);
+        if (!url.startsWith("https://github.com/adoptium/temurin17-binaries/"))
+            throw Error("Unexpected fixture URL " + url);
+        count++;
+        if (gated)
+            await new Promise<void>((resolve, reject) => { const signal = init!.signal!; const abort = () => { signal.removeEventListener("abort", abort); reject(signal.reason); }; release = () => { signal.removeEventListener("abort", abort); resolve(); }; signal.addEventListener("abort", abort, { once: true }); if (signal.aborted)
+                abort(); });
+        return new Response(bytes);
+    });
+    const router = new CommandRouter(), services = registerGameCommands(router, join(root, "instances.json"));
+    const instances = await services.instances.importDirectory(root);
+    return { root, router, services, instances, count: () => count, release: () => release(), restore: () => { inspect.mockRestore(); fetcher.mockRestore(); } };
+}
+it("explicit family router plan/ensure downloads verified17 when only21 satisfies game fallback", async () => {
+    const f = await managedRouterFixture();
+    vi.spyOn(f.services.java, "detect").mockResolvedValue([{ path: "installed21", major: 21, version: "21.0.10+8", arch: "amd64" }]);
+    try {
+        const game = f.instances.find(i => i.minecraft === "1.18")!;
+        expect(await f.router.invoke("java.plan", { instanceId: game.id })).toMatchObject({ selected: { major: 21 } });
+        const plan = await f.router.invoke("java.plan", { family: 17 }) as {
+            selected?: unknown;
+        };
+        expect(plan.selected).toBeUndefined();
+        const id = await f.router.invoke("java.ensure", { family: 17 }) as string;
+        const actual = await f.services.tasks.wait<import("../src/shared/types").JavaRuntime>(id);
+        expect(actual.major).toBe(17);
+        expect(await readFile(actual.path, "utf8")).toBe("fixture Java 17 bytes, NEVER executed");
+        expect(f.count()).toBe(1);
+        expect(await f.router.invoke("java.managed", undefined)).toEqual([actual]);
+    }
+    finally {
+        f.release();
+        f.restore();
+    }
+});
+it("router parent cancellation detaches a follower task while another game completes one verified17 transfer", async () => {
+    const f = await managedRouterFixture(true);
+    vi.spyOn(f.services.java, "detect").mockResolvedValue([]);
+    const makeParent = (minecraft: string) => f.services.tasks.start("parent " + minecraft, context => f.services.java.resolve({ minecraft, metadataMajor: 17 }, { memoryMb: 1024, autoDownload: true, context }));
+    const first = makeParent("1.18"), second = makeParent("1.20.4");
+    let cancelled = false;
+    const firstResult = f.services.tasks.wait(first), secondResult = f.services.tasks.wait(second).catch(e => e);
+    try {
+        await vi.waitFor(() => expect(f.count()).toBe(1));
+        const children = f.services.tasks.list().filter(t => t.label.startsWith("自动配置 Java"));
+        expect(children).toHaveLength(2);
+        const cancelling = f.router.invoke("tasks.cancel", second).then(() => { cancelled = true; });
+        await vi.waitFor(() => expect(cancelled).toBe(true), { timeout: 250 });
+        await cancelling;
+        expect(f.services.tasks.list().find(t => t.id === second)?.status).toBe("cancelled");
+        expect(f.services.tasks.list().filter(t => t.label.startsWith("自动配置 Java") && t.status === "cancelled")).toHaveLength(1);
+        expect(f.services.tasks.list().find(t => t.id === first)?.status).toBe("running");
+        f.release();
+        const actual = await firstResult as import("../src/shared/types").JavaRuntime;
+        expect(actual.major).toBe(17);
+        expect(await readFile(actual.path, "utf8")).toBe("fixture Java 17 bytes, NEVER executed");
+        expect(f.count()).toBe(1);
+    }
+    finally {
+        f.release();
+        await Promise.allSettled([firstResult, secondResult]);
+        f.restore();
+    }
+});

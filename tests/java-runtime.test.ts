@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
 import { ZipFile } from "yazl";
+import { getEventListeners } from "node:events";
 import { JavaRuntimeService } from "../src/main/services/java-runtime";
 import { JavaService } from "../src/main/services/java";
 import { NetworkService } from "../src/main/services/network";
@@ -22,11 +23,12 @@ async function fixture(options: {
     redirect?: boolean;
     wrongImage?: boolean;
     beforeInspect?: () => void;
+    downloadGate?: (signal: AbortSignal) => Promise<void>;
 } = {}) {
     const root = await mkdtemp(join(tmpdir(), "zhumeng-java-"));
     roots.push(root);
     const zip = new ZipFile();
-    zip.addBuffer(Buffer.from("fixture bytes, NEVER executed"), "jdk-17-jre/bin/java.exe");
+    zip.addBuffer(Buffer.from("fixture Java 17 bytes, NEVER executed"), "jdk-17-jre/bin/java.exe");
     zip.addBuffer(Buffer.from("license preserved"), "jdk-17-jre/legal/LICENSE");
     if (options.noJre && !options.wrongImage)
         zip.addBuffer(Buffer.from("fixture compiler, NEVER executed"), "jdk-17-jre/bin/javac.exe");
@@ -62,6 +64,7 @@ async function fixture(options: {
                 return new Response(null, { status: 302, headers: { location: "https://evil.example/payload.zip" } });
             init?.signal?.throwIfAborted();
             archives++;
+            await options.downloadGate?.(init!.signal!);
             return new Response(bytes);
         }) as typeof fetch });
     const inspect = vi.fn(async (path: string) => { options.beforeInspect?.(); return { path, version: options.wrongJava ? "21.0.1+2" : "17.0.15+6", major: options.wrongJava ? 21 : 17, arch: "amd64" }; });
@@ -115,7 +118,7 @@ it("final cancellation after inspection prevents publication and retains an olde
     const f = await fixture({ beforeInspect: () => abort.abort() });
     await writeFile(join(f.root, "old-runtime-sentinel"), "old");
     await expect(f.service.install(r, context(abort))).rejects.toThrow();
-    expect(await readdir(f.root)).toEqual(["old-runtime-sentinel"]);
+    await vi.waitFor(async () => expect(await readdir(f.root)).toEqual(["old-runtime-sentinel"]));
 });
 it("refuses unsupported Java 7 and unavailable 8u320 instead of acquiring incompatible Java", async () => {
     const f = await fixture();
@@ -141,10 +144,13 @@ it("retries transient Windows publication locks without redownloading or executi
     const f = await fixture();
     const actual = await vi.importActual<typeof import("node:fs/promises")>("node:fs/promises");
     let locked = true;
-    vi.mocked(rename).mockImplementation(async (a, b) => { if (locked && String(a).endsWith("runtime")) {
-        locked = false;
-        throw Object.assign(new Error("locked"), { code: "EPERM" });
-    } return actual.rename(a, b); });
+    vi.mocked(rename).mockImplementation(async (a, b) => {
+        if (locked && String(a).endsWith("runtime")) {
+            locked = false;
+            throw Object.assign(new Error("locked"), { code: "EPERM" });
+        }
+        return actual.rename(a, b);
+    });
     const result = await f.service.install(r, context());
     expect(result.major).toBe(17);
     expect(f.archives()).toBe(1);
@@ -169,4 +175,63 @@ it("JDK fallback rejects a JRE-shaped image before inspecting any executable", a
     await expect(f.service.install(r, context())).rejects.toThrow("映像");
     expect(f.inspect).not.toHaveBeenCalled();
     expect(await readdir(f.root)).toEqual([]);
+});
+function transferGate() {
+    let release = () => { };
+    let aborted = false;
+    const wait = (signal: AbortSignal) => new Promise<void>((resolve, reject) => {
+        const abort = () => { aborted = true; signal.removeEventListener("abort", abort); reject(signal.reason); };
+        release = () => { signal.removeEventListener("abort", abort); resolve(); };
+        signal.addEventListener("abort", abort, { once: true });
+        if (signal.aborted)
+            abort();
+    });
+    return { wait, release: () => release(), aborted: () => aborted };
+}
+it.each(["owner", "follower"] as const)("cancels only the %s subscriber while one verified transfer serves the other", async (cancelled) => {
+    const gate = transferGate(), f = await fixture({ downloadGate: gate.wait });
+    const a = new AbortController(), b = new AbortController();
+    const one = f.service.install(r, context(a)), two = f.service.install(javaRequirement({ minecraft: "1.20.4" }), context(b));
+    let aCancelled = false, bCancelled = false;
+    const outcomeA = one.catch(e => { aCancelled = true; return e; }), outcomeB = two.catch(e => { bCancelled = true; return e; });
+    try {
+        await vi.waitFor(() => expect(f.archives()).toBe(1));
+        (cancelled === "owner" ? a : b).abort();
+        await vi.waitFor(() => expect(cancelled === "owner" ? aCancelled : bCancelled).toBe(true), { timeout: 250 });
+        expect(gate.aborted()).toBe(false);
+        expect(cancelled === "owner" ? bCancelled : aCancelled).toBe(false);
+    }
+    finally {
+        gate.release();
+        await Promise.all([outcomeA, outcomeB]);
+    }
+    const runtime = await (cancelled === "owner" ? two : one);
+    expect(runtime.major).toBe(17);
+    expect(await readFile(runtime.path, "utf8")).toBe("fixture Java 17 bytes, NEVER executed");
+    expect(f.archives()).toBe(1);
+    expect(f.inspect).toHaveBeenCalledTimes(1);
+    expect(getEventListeners(a.signal, "abort")).toHaveLength(0);
+    expect(getEventListeners(b.signal, "abort")).toHaveLength(0);
+});
+it("all subscribers cancelling aborts the shared transfer and removes only owned staging", async () => {
+    const gate = transferGate(), f = await fixture({ downloadGate: gate.wait });
+    const a = new AbortController(), b = new AbortController();
+    await writeFile(join(f.root, "old-sentinel"), "retain");
+    const one = f.service.install(r, context(a)).catch(e => e), two = f.service.install(r, context(b)).catch(e => e);
+    try {
+        await vi.waitFor(() => expect(f.archives()).toBe(1));
+        a.abort();
+        b.abort();
+        await Promise.all([one, two]);
+        await vi.waitFor(() => expect(gate.aborted()).toBe(true), { timeout: 250 });
+        await vi.waitFor(async () => expect(await readdir(f.root)).toEqual(["old-sentinel"]));
+        expect(f.inspect).not.toHaveBeenCalled();
+        expect(f.archives()).toBe(1);
+        expect(getEventListeners(a.signal, "abort")).toHaveLength(0);
+        expect(getEventListeners(b.signal, "abort")).toHaveLength(0);
+    }
+    finally {
+        gate.release();
+        await Promise.all([one, two]);
+    }
 });

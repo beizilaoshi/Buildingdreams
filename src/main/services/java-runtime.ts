@@ -9,6 +9,13 @@ import { readArchive, archivePath } from "./archive";
 import { NetworkService, safeDestination } from "./network";
 import type { TaskContext } from "./tasks";
 const HOSTS = ["api.adoptium.net", "github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"];
+interface Acquisition {
+    controller: AbortController;
+    consumers: Set<{
+        context: TaskContext;
+    }>;
+    result: Promise<JavaRuntime>;
+}
 const MAX_ZIP = 512 * 1024 * 1024;
 interface Asset {
     major: number;
@@ -37,7 +44,7 @@ async function hashFile(path: string): Promise<string> {
 /** Official catalogue + owned portable ZIP installs only. No PATH, registry or installers. */
 export class JavaRuntimeService {
     private network: NetworkService;
-    private pending = new Map<string, Promise<JavaRuntime>>();
+    private pending = new Map<string, Acquisition>();
     constructor(readonly root: string, network: NetworkService, private inspect: (path: string) => Promise<JavaRuntime>) {
         this.network = network.restricted(HOSTS);
     }
@@ -107,13 +114,66 @@ export class JavaRuntimeService {
         return runtime;
     }
     install(requirement: JavaRequirement, context: TaskContext): Promise<JavaRuntime> {
+        context.signal.throwIfAborted();
+        // Different games/tasks share one family transfer, but never its subscriber's signal.
         const key = `${requirement.preferredMajor}:${requirement.maxJava8Update ?? ""}`;
-        let operation = this.pending.get(key);
-        if (!operation) {
-            operation = this.acquire(requirement, context).finally(() => this.pending.delete(key));
-            this.pending.set(key, operation);
+        let transfer = this.pending.get(key);
+        if (!transfer || transfer.controller.signal.aborted) {
+            const controller = new AbortController();
+            const consumers: Acquisition["consumers"] = new Set();
+            const created: Acquisition = {
+                controller, consumers,
+                result: Promise.resolve().then(() => this.acquire(requirement, {
+                    signal: controller.signal,
+                    report: (progress, rate) => {
+                        for (const consumer of consumers)
+                            consumer.context.report(progress, rate);
+                    },
+                })).finally(() => {
+                    if (this.pending.get(key) === created)
+                        this.pending.delete(key);
+                }),
+            };
+            // The last subscriber can cancel before acquire starts; retain no unhandled rejection.
+            void created.result.catch(() => { });
+            transfer = created;
+            this.pending.set(key, transfer);
         }
-        return operation.then(runtime => { context.signal.throwIfAborted(); return runtime; });
+        const acquisition = transfer;
+        const consumer = { context };
+        acquisition.consumers.add(consumer);
+        return new Promise<JavaRuntime>((resolve, reject) => {
+            let settled = false;
+            const detach = () => {
+                context.signal.removeEventListener("abort", abort);
+                acquisition.consumers.delete(consumer);
+            };
+            const abort = () => {
+                if (settled)
+                    return;
+                settled = true;
+                detach();
+                reject(context.signal.reason ?? new DOMException("Java 配置已取消", "AbortError"));
+                if (!acquisition.consumers.size)
+                    acquisition.controller.abort();
+            };
+            context.signal.addEventListener("abort", abort, { once: true });
+            acquisition.result.then(runtime => {
+                if (settled)
+                    return;
+                settled = true;
+                detach();
+                resolve(runtime);
+            }, error => {
+                if (settled)
+                    return;
+                settled = true;
+                detach();
+                reject(error);
+            });
+            if (context.signal.aborted)
+                abort();
+        });
     }
     private async acquire(requirement: JavaRequirement, context: TaskContext): Promise<JavaRuntime> {
         context.signal.throwIfAborted();

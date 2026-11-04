@@ -9,6 +9,8 @@ export interface JavaRequirement {
 export interface JavaRequirementInput {
     minecraft: string;
     metadataMajor?: number;
+    /** Internal main-resolved explicit download family, never a renderer-supplied minimum. */
+    exactMajor?: number;
     loader?: {
         kind: LoaderKind;
         version: string;
@@ -98,6 +100,14 @@ export function javaRequirement(input: JavaRequirementInput): JavaRequirement {
     }
     if (input.liteLoader && minor !== undefined)
         cap(8);
+    if (input.exactMajor !== undefined) {
+        if (!Number.isInteger(input.exactMajor) || input.exactMajor < 1 || input.exactMajor > 99)
+            throw new Error("无效 Java 下载系列");
+        minMajor = Math.max(minMajor, input.exactMajor);
+        cap(input.exactMajor);
+        preferredMajor = input.exactMajor;
+        reasons.push(`明确下载 Java ${input.exactMajor} 系列`);
+    }
     if (minMajor > (maxMajor ?? Infinity))
         throw new Error(`Java 要求冲突：元数据/游戏最低 Java ${minMajor}，加载器最高 Java ${maxMajor}`);
     preferredMajor = Math.max(minMajor, Math.min(preferredMajor, maxMajor ?? Infinity));

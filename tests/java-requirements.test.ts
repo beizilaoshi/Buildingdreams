@@ -36,3 +36,8 @@ describe("PCL requirement intersection and family ranking", () => {
         expect(() => rules.selectJava(r, [runtime("17")], 1024, "x64", runtime("8"))).toThrow("Java 17");
     });
 });
+it("explicit family acquisition excludes game-compatible higher families", () => {
+    const only21 = [runtime("21.0.10+8")];
+    expect(rules.selectJava(rules.javaRequirement({ minecraft: "1.18" }), only21, 1024, "x64")?.major).toBe(21);
+    expect(rules.selectJava(rules.javaRequirement({ minecraft: "手动下载运行环境", metadataMajor: 17, exactMajor: 17 }), only21, 1024, "x64")).toBeUndefined();
+});
