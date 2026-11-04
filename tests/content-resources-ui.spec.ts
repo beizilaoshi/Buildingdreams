@@ -190,6 +190,7 @@ test("resource cards drill into ZIP details, isolate searches and install to exp
         .click();
       await expect(page.getByRole("dialog")).toContainText("Resource target");
       if (kind === "datapack") {
+        await expect(page.getByRole("radio", { name: "First world", exact: true })).toHaveAttribute("aria-checked", "false");
         await page
           .getByRole("radio", { name: "First world", exact: true })
           .focus();

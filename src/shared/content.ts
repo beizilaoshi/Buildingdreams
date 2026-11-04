@@ -20,6 +20,7 @@ export interface ResourceInstall {
 }
 export interface ContentFilter {
   projectType?: ContentKind;
+  tag?: string;
   minecraft?: string;
   loader?: LoaderKind;
   offset?: number;
@@ -28,6 +29,9 @@ export interface ContentFilter {
 export interface SearchPage {
   hits: {
     project_id: string;
+    slug?: string;
+    chineseTitle?: string;
+    categoryLabels?: string[];
     title: string;
     description: string;
     icon_url?: string;
@@ -40,6 +44,7 @@ export interface SearchPage {
   offset: number;
   limit: number;
   total_hits: number;
+  mappingNotice?: string;
 }
 export interface ContentVersion {
   id: string;
@@ -79,6 +84,8 @@ export interface ModUpdate {
 }
 
 export interface ContentProject {
+  chineseTitle?: string;
+  categoryLabels?: string[];
   id: string;
   slug: string;
   projectType: ContentKind;

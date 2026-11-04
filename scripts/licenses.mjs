@@ -37,6 +37,7 @@ await visit('electron', root);
 inventory.sort((a, b) => a.name.localeCompare(b.name));
 await mkdir('public', { recursive: true });
 text += '\n===== PCL source references and Minecraft block artwork =====\n' + await readFile('notices/pcl-version-assets.txt', 'utf8');
+text += '\n===== PCL / MC百科 content data =====\n' + await readFile('notices/pcl-content-data.txt', 'utf8') + '\n===== Original PCL LICENCE =====\n' + await readFile('notices/PCL-LICENCE', 'utf8');
 await writeFile('public/licenses.txt', text);
 await writeFile('public/runtime-dependencies.json', JSON.stringify(inventory, null, 2) + '\n');
 console.log(`License inventory: ${inventory.length} runtime packages + bundled Chromium notices`);

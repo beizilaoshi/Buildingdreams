@@ -1,3 +1,4 @@
+import { resolveTag } from "../shared/content-tags";
 import type { CommandRouter } from "./ipc";
 import type {
   ContentFilter,
@@ -30,6 +31,7 @@ function fields(v: unknown, keys: string[]): Record<string, unknown> {
 function filter(v: unknown): ContentFilter {
   const d = fields(v, [
     "projectType",
+    "tag",
     "minecraft",
     "loader",
     "offset",
@@ -44,6 +46,10 @@ function filter(v: unknown): ContentFilter {
     )
       throw new Error("无效内容类型");
     result.projectType = d.projectType as ContentKind;
+  }
+  if (d.tag !== undefined) {
+    result.tag = text(d.tag);
+    resolveTag(result.projectType ?? "mod", result.tag);
   }
   if (d.minecraft !== undefined) result.minecraft = text(d.minecraft);
   if (d.loader !== undefined) {

@@ -1,3 +1,5 @@
+import { contentTags, type ContentTag } from "../../shared/content-tags";
+import { dialog } from "./dialog";
 import { choice } from "./choice";
 import { api, selected, e, button, input, field, panel, notify } from "../ui";
 import type {
@@ -11,6 +13,7 @@ interface SearchState {
   query: string;
   mc: string;
   loader: string;
+  tag?: string;
   page: number;
   response?: SearchPage;
   generation: number;
@@ -131,11 +134,17 @@ export function contentSearch(type: ContentKind) {
         `${response.total_hits.toLocaleString()} 个项目 · 第 ${saved.page + 1} 页`,
       ),
     );
+    if (response.mappingNotice)
+      results.append(e("p", "muted", response.mappingNotice));
     for (const hit of response.hits)
       results.append(projectRow(hit, () => open(hit)));
     if (!response.hits.length)
       results.append(
-        e("p", "muted", "没有找到匹配项目，试试其他关键词或兼容条件。"),
+        e(
+          "p",
+          "muted",
+          "没有找到匹配项目，试试英文名称、其他关键词或兼容条件。",
+        ),
       );
     const pages = e("div", "row content-pagination");
     const previous = button(
@@ -159,6 +168,7 @@ export function contentSearch(type: ContentKind) {
     saved.response = undefined;
     const filter: ContentFilter = {
       projectType: type,
+      ...(saved.tag ? { tag: saved.tag } : {}),
       ...(saved.mc ? { minecraft: saved.mc } : {}),
       ...(usesLoader && saved.loader
         ? { loader: saved.loader as ContentFilter["loader"] }
@@ -187,8 +197,119 @@ export function contentSearch(type: ContentKind) {
       );
     }
   };
+  const tagsHost = e("div", "content-tag-filter");
+  const selectTag = (tag?: ContentTag) => {
+    saved.tag = tag?.id;
+    renderTags();
+    void search();
+  };
+  const tagButton = (tag: ContentTag) => {
+    const tile = button(
+      tag.label + (tag.modrinth ? "" : " · 仅 CurseForge"),
+      () => selectTag(tag),
+      "quiet filter-chip",
+    );
+    tile.disabled = !tag.modrinth;
+    tile.setAttribute("aria-pressed", String(saved.tag === tag.id));
+    if (!tag.modrinth)
+      tile.title = "此标签仅支持 CurseForge，当前来源为 Modrinth";
+    return tile;
+  };
+  const renderTags = () => {
+    tagsHost.replaceChildren();
+    const tags = contentTags[type];
+    const summary = e("div", "row content-tag-summary");
+    summary.append(
+      e(
+        "span",
+        "muted",
+        `标签：${tags.find((t) => t.id === saved.tag)?.label ?? "全部"}`,
+      ),
+    );
+    if (saved.tag)
+      summary.append(button("清除标签", () => selectTag(), "quiet"));
+    const priorities = [
+      "optimization",
+      "technology",
+      "magic",
+      "lightweight",
+      "adventure",
+      "utility",
+    ];
+    const common = [
+      ...tags.filter((t) => priorities.includes(t.modrinth ?? "")),
+      ...tags.filter((t) => t.modrinth && !priorities.includes(t.modrinth)),
+    ].slice(0, 6);
+    const visible = tags.filter(
+      (t) =>
+        common.includes(t) ||
+        t.id === saved.tag ||
+        (query.value.trim() && t.label.includes(query.value.trim())),
+    );
+    const cards = e("div", "row content-tag-cards");
+    cards.append(
+      ...visible.map(tagButton),
+      button(
+        "更多标签",
+        () => {
+          const body = e("div", "content-more-tags");
+          const find = input("", "搜索标签");
+          find.setAttribute("aria-label", "搜索标签");
+          const grid = e("div", "choice-grid");
+          let limit = 24;
+          const more = button(
+            "显示更多标签",
+            () => {
+              limit += 24;
+              draw();
+            },
+            "quiet",
+          );
+          const draw = () => {
+            const matches = tags.filter(
+              (t) =>
+                t.label.includes(find.value.trim()) ||
+                t.modrinth?.includes(find.value.trim()),
+            );
+            grid.replaceChildren(
+              ...matches.slice(0, limit).map((t) => {
+                const tile = tagButton(t);
+                if (t.modrinth)
+                  tile.onclick = () => {
+                    modal.close();
+                    selectTag(t);
+                  };
+                return tile;
+              }),
+            );
+            more.hidden = matches.length <= limit;
+          };
+          find.oninput = () => {
+            limit = 24;
+            draw();
+          };
+          body.append(
+            find,
+            e(
+              "p",
+              "muted",
+              "按 PCL 原始分类；仅 CurseForge 标签在当前来源不可用。",
+            ),
+            grid,
+            more,
+          );
+          const modal = dialog("更多标签", body);
+          draw();
+        },
+        "quiet",
+      ),
+    );
+    tagsHost.append(summary, cards);
+  };
+  renderTags();
   query.oninput = () => {
     saved.query = query.value;
+    renderTags();
   };
   mc.oninput = () => {
     saved.mc = mc.value;
@@ -207,6 +328,7 @@ export function contentSearch(type: ContentKind) {
   );
   searchPanel.append(
     toolbar,
+    tagsHost,
     e("p", "muted content-source", "来源：Modrinth"),
     results,
   );

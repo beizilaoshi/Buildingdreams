@@ -169,10 +169,12 @@ it("rejects wrong project, kind, Minecraft, primary JAR and world misuse", async
     await expect(f.service.install(request)).rejects.toThrow();
     f.set({ projectId: "p", mc: ["1.20"] });
     await expect(f.service.install(request)).rejects.toThrow();
+    await mkdir(join(f.root, "saves", "World"), { recursive: true });
+    await writeFile(join(f.root, "saves", "World", "level.dat"), "world");
     f.set({ mc: ["1.21"], kind: "mod", loaders: ["fabric"] });
     await expect(
       f.service.install({ ...request, kind: "datapack", worldId: "World" }),
-    ).rejects.toThrow();
+    ).rejects.toThrow("项目或版本与所选资源类型不匹配");
     for (const worldId of [
       "../escape",
       "CON",

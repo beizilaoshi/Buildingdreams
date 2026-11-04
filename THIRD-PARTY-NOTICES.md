@@ -19,3 +19,5 @@ PCL 版本浏览器四个方块图标与分类规则的来源及权利归属见 
 Minecraft、加载器和 Mod 不包含在启动器安装包内，由用户按需从官方或项目指定来源下载。其商标、游戏账户、软件与内容许可归各自权利人。启动器不提供 Minecraft 授权或游戏所有权。Modrinth/CurseForge 整合包导出优先保留下载链接与校验和；重新分发本地覆盖文件前应确认相应内容许可。
 
 构建工具（TypeScript、Vite、Vitest、Playwright、electron-builder）保留 npm 安装目录中的原始许可，不作为应用运行时分发。开发依赖的准确解析版本见 package-lock.json。
+
+PCL / MC百科中文名称快照与分类数据来源见 notices/pcl-content-data.txt；原始自定义权利指引全文原样保留于 notices/PCL-LICENCE，并并入应用第三方许可。快照无自动更新；不宣称其属于 MIT 许可。

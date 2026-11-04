@@ -9,6 +9,10 @@ const root = resolve('release/win-unpacked'), archive = join(root, 'resources/ap
 const files = asar.listPackage(archive).map(p => p.replaceAll('\\', '/').replace(/^\//, ''));
 const has = path => { if (!files.includes(path)) throw new Error('Missing packaged file: ' + path); };
 const extract = path => asar.extractFile(archive, normalize(path));
+has('dist/renderer/data/pcl-moddata.zip');
+if (createHash('sha256').update(extract('dist/renderer/data/pcl-moddata.zip')).digest('hex') !== '12cd763062f0cc361f38db5f370e2725257a2a8d59f301a1fd1c5b59b63fb644') throw new Error('Packaged PCL snapshot differs');
+for (const file of ['PCL-LICENCE', 'pcl-content-data.txt'])
+  if (!(await readFile(join(root, 'resources/notices/supplemental', file))).equals(await readFile(join('notices', file)))) throw new Error('PCL notice differs: ' + file);
 const pkg = JSON.parse(extract('package.json').toString());
 const current = JSON.parse(await readFile('package.json', 'utf8'));
 if (pkg.version !== current.version) throw new Error('Packaged version does not match current workspace package');

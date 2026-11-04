@@ -10,6 +10,7 @@ export function choice(
   options: [string, string][],
   value = "",
   searchable = false,
+  allowUnselected = false,
 ): ChoiceControl {
   const node = e("div", "choice-control") as ChoiceControl;
   node.setAttribute("role", "radiogroup");
@@ -166,7 +167,7 @@ export function choice(
   observe.observe(node, { attributes: true, attributeFilter: ["aria-label"] });
   node.setOptions(
     options.map(([value, label]) => ({ value, label })),
-    value || options[0]?.[0] || "",
+    allowUnselected ? value : value || options[0]?.[0] || "",
   );
   return node;
 }

@@ -210,6 +210,7 @@ export function projectDetail(
             worlds.map((w) => [w.id, w.name]),
             "",
             true,
+            true,
           );
           choices.setAttribute("aria-label", "目标存档");
           choices.onchange = () => {

@@ -57,7 +57,9 @@ export function validateProject(
   if (
     !raw ||
     (raw.id !== requested && raw.slug !== requested) ||
-    !["mod", "modpack", "resourcepack", "shader", "datapack"].includes(raw.project_type)
+    !["mod", "modpack", "resourcepack", "shader", "datapack"].includes(
+      raw.project_type,
+    )
   )
     throw invalid();
   const slug = id(raw.slug),
@@ -98,6 +100,7 @@ export function validateSearch(raw: any): SearchPage {
     total_hits: count(raw.total_hits),
     hits: list(raw.hits, 100).map((h: any) => ({
       project_id: id(h.project_id),
+      slug: h.slug == null ? undefined : boundedText(h.slug, 256),
       title: boundedText(h.title, 256),
       description: boundedText(h.description, 4096),
       icon_url: icon(h.icon_url),

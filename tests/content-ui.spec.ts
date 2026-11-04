@@ -145,7 +145,8 @@ test("content browser shows actual identities, nested dependencies, back state a
     await page.getByRole("button", { name: "搜索", exact: true }).click();
     await page.locator(".content-project-row").click();
     await expect(page.locator(".content-back")).toBeFocused();
-    await expect(page.locator(".content-detail h2")).toHaveText("Sodium");
+    await expect(page.locator(".content-detail h2")).toHaveText("钠 (Sodium)");
+    await expect(page.locator(".content-project-header .content-original-title")).toHaveText("Sodium");
     await expect(page.locator(".content-detail")).toContainText("jellysquid3");
     await expect
       .poll(() =>
@@ -193,7 +194,7 @@ test("content browser shows actual identities, nested dependencies, back state a
     await page.keyboard.press("Enter");
     await expect(page.locator(".content-detail h2")).toHaveText("Fabric API");
     await page.getByRole("button", { name: "返回上一级", exact: true }).click();
-    await expect(page.locator(".content-detail h2")).toHaveText("Sodium");
+    await expect(page.locator(".content-detail h2")).toHaveText("钠 (Sodium)");
     await expect(
       page.locator(".content-dependencies .content-project-row"),
     ).toBeFocused();
@@ -212,7 +213,7 @@ test("content browser shows actual identities, nested dependencies, back state a
       });
     }
     await page.locator(".content-project-row").click();
-    await expect(page.locator(".content-detail h2")).toHaveText("Sodium");
+    await expect(page.locator(".content-detail h2")).toHaveText("钠 (Sodium)");
     await page.screenshot({ path: "validation/content-mod-detail-light.png" });
     await app.evaluate(({ BrowserWindow }) =>
       BrowserWindow.getAllWindows()[0].setSize(960, 640),

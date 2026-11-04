@@ -9,6 +9,8 @@ export function projectIdentity(
   return {
     project_id: project.id,
     title: project.title,
+    chineseTitle: project.chineseTitle,
+    categoryLabels: project.categoryLabels,
     description: project.description,
     icon_url: project.icon_url,
     author:
@@ -45,7 +47,10 @@ export function projectRow(hit: ProjectIdentity, open?: () => void) {
   }
   const copy = e("span", "content-project-copy");
   copy.append(
-    e(open ? "h3" : "h2", "", hit.title),
+    e(open ? "h3" : "h2", "", hit.chineseTitle || hit.title),
+    ...(hit.chineseTitle && hit.chineseTitle !== hit.title
+      ? [e("span", "muted content-original-title", hit.title)]
+      : []),
     e("span", "muted content-author", hit.author || "作者未知"),
     e("span", "content-summary", hit.description),
   );
@@ -56,7 +61,11 @@ export function projectRow(hit: ProjectIdentity, open?: () => void) {
   );
   if (hit.categories?.length)
     meta.append(
-      e("span", "content-tags", hit.categories.slice(0, 6).join(" · ")),
+      e(
+        "span",
+        "content-tags",
+        (hit.categoryLabels ?? hit.categories).slice(0, 6).join(" · "),
+      ),
     );
   copy.append(meta);
   if (hit.versions?.length) {
