@@ -71,6 +71,15 @@ Prerequisites: Task3 shared contentbrowser. Files: shared/content.ts+types, mod-
 - [ ] Preserve local modbatchselection/filter/type metadata and explicit batch result report; no accidental batchdelete without selectednames.
 - [ ] Fullverify/scopedreview, update corresponding inventoryrows only with evidence.
 
+### Task 4E: Global task and notification feedback (priority after4B, before4C)
+
+User's latest requirement: project introductions nearPCLsize (4B) and task/notification interaction from localCupbox. No further approval questions. Source reference read-only `E:\测试\desktop\ui\interactions.js`, `interactions.css`, `index.html`; preserve cinematic home and glass themes. Narrow file units: new renderer feedback store/controller for notification/timer/panel lifecycle, reusable task rows, integration in `ui.ts`, `main.ts`, `views/download.ts`, `styles.css` and neutral unknown-origin cancellation in `views/home.ts`. No new network/email/backendtaskfeatures.
+
+- [ ] Write focused failing state/Electron tests for last30 history, max3 toasts, error persistence,6500ms paused expiry, task terminal transition dedup and historical bootstrap, realcancel/retry, panel focus and960bounds; save RED log.
+- [ ] Implement typed notifications and global bell panel with390px/maxviewportwidth; text-only messages, close/clear, Escape/outsideclick/focusreturn, themes/reducedmotion. Keep existing notify call compatibility.
+- [ ] Share compact task rows between globalpanel/downloadpage; actualTaskService statuses/progress/actions, no fakepause/ETA. Transition notifications onlyonce; pending action errors honest; navigation/liveupdates preserve focus. Fix deferredJavahome cancellation wording.
+- [ ] Run covering tests/typecheck/build, review960/1280light/dark screenshots, save rawlogs and report, commit. Independent spec/quality review before4C. Full dispatch detail in this plan's SDD `task-4e-brief.md`.
+
 ### Task 5: Version lifecycle and repair
 Files: instances.ts, new services/instance-maintenance.ts, game-router/shared types; renderer instance-detail.ts integratedlibrary; tests/instances+maintenance+UI.
 - [ ] Extend optional backwardcompatible name/description/icon/category/favorite metadata, full persisted validator; keep physical versionId stable on displayrename. Directory registry supports add/scan/displayrename/remove mapping, separate physicaldelete action.
