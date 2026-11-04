@@ -1,6 +1,18 @@
 # 2026-11-04 Windows 发行验收
 
-## 当前资源与中文搜索发行验收（c0aa149）
+## 当前 Java 自动管理发行验收（02c87cc）
+
+Java 自动选择、全局/实例手动配置、关闭自动获取、明确系列下载、已管理运行环境校验均已实现，独立规格和代码复审通过。复审发现的“下载17误用21”和共享下载取消等待问题已修复；每个订阅者独立取消，全部取消才中止底层传输。仍有首页针对未知来源 Java 取消的文案小项，随任务/通知改造处理，完整 PCL 对齐仍开放。
+
+源码完整验证 `scratch/pcl-java-auto-verify.log`：222 单测、21 真实 Electron、类型检查与构建通过；随后修复只重跑覆盖测试，`scratch/pcl-java-fix1-covering.log` 91/91、Java Electron 1/1、类型检查与构建通过，未重复无关全套。真实官方 Temurin 17.0.21+9 下载 43860024 字节，SHA256 `fe4656bd78fb09812dc38c49da777f79cc33e7ee435a254be82f9e7f40d9d117`，完整校验、执行版本检查和重启识别通过（`scratch/pcl-java-live.json`）。真实 Minecraft 1.21.1 自动选择已安装 Java 21，初始化音频/纹理后停止此次精确 PID（`scratch/pcl-java-game-launch.json`），未声称完整游玩。
+
+发行包检查 `validation-java-package.log`、实际 EXE 的 DPAPI/重启/禁用 GPU/便携解压检查 `validation-java-desktop.log` 通过；842 个 asar 项、33 项运行依赖许可，116 个构建文件逐字节一致（`validation/java-dist-asar.json`）。原始打包停在 Electron 网络获取，记录保留为 `validation-java-network-stall-dist.log`；使用已安装的相同 Electron 45.2.1（`electron-builder --win --config.electronDist=node_modules/electron/dist`）完成构建，成功日志 `validation-java-dist.log`。首次配置参数引用错误另存，未算成功。
+
+实际发行版全新 Java 下载检查两次分别遇到网络 `terminated` / `fetch failed`，保留 `validation/java-package/first-network-failure.json` 和 `report.json`，不计为下载成功。另将此前实际校验的官方 Java 目录复制到隔离数据目录，实际 `app.asar` 的清单校验、明确17选择、ensure复用及重启后相同路径识别通过（`validation/java-package/reuse-report.json` / `validation-java-reuse.log`）；该项只证明复用，不证明本次联网获取。NSIS 静态检查84文件/4目录通过（`validation-java-nsis.log`），未执行系统安装/卸载，未签名。用户两张参考图已恢复到 release 原路径。
+
+自动获取当前仅支持 Windows x64；Java 7 和特定旧 Forge 的历史8u320需手动配置。用户系统 Java/PATH 未更改。CurseForge 与新任务/通知 UI 继续开发，不包含于本发行检查点。
+
+## 此前资源与中文搜索发行验收（c0aa149）
 
 本次发行基于 `c0aa149`，新增 Modrinth 资源包、光影、数据包的搜索、详情、严格目标安装，以及 PCL / MC百科中文别名与中文分类标签。两项均通过独立规格及代码审阅；此前世界默认选择和负面测试覆盖的小项已修复并复审。分类标签遇到继承对象属性名的字面量回退有一个非阻断显示小项，已记入后续 provider 任务。Java 自动选择/下载正在单独开发，未计入这个包；完整 PCL 功能仍未全部完成。
 
@@ -90,8 +102,8 @@
 
 | 发行文件（release/） | 字节 | SHA256 |
 | --- | --- | --- |
-| 筑梦启动器-0.1.0-x64-portable.exe | 131171788 | 9a90b733cbf1980265c0706e136ad390212a76bd2357efe1b1b4429b2a67cca4 |
-| 筑梦启动器-0.1.0-x64-nsis.exe | 142795721 | 274669830042b61d1c71c8967f26cc3b1dd8290e8969d3fa36a428b487d41b4f |
+| 筑梦启动器-0.1.0-x64-portable.exe | 131271028 | c5be3a58ec22ad6021d1f795c6dc23a144dd95970e363c88bba52a742fea2574 |
+| 筑梦启动器-0.1.0-x64-nsis.exe | 142914794 | dd0774a083cc40ae6178617aecc8d9053a275a0c0ab34ee14e724049df986dee |
 
 另有 `release/SHA256SUMS`、NSIS blockmap 与 `release/win-unpacked/筑梦启动器.exe`。未配置签名证书，electron-builder 明确跳过签名；不能声称 Windows 发布者已认证。
 
