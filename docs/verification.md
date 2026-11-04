@@ -1,6 +1,22 @@
 # 2026-11-04 Windows 发行验收
 
-## 当前首页与 PCL 浏览交互扩展验收
+## 当前资源与中文搜索发行验收（c0aa149）
+
+本次发行基于 `c0aa149`，新增 Modrinth 资源包、光影、数据包的搜索、详情、严格目标安装，以及 PCL / MC百科中文别名与中文分类标签。两项均通过独立规格及代码审阅；此前世界默认选择和负面测试覆盖的小项已修复并复审。分类标签遇到继承对象属性名的字面量回退有一个非阻断显示小项，已记入后续 provider 任务。Java 自动选择/下载正在单独开发，未计入这个包；完整 PCL 功能仍未全部完成。
+
+资源批次 `scratch/pcl-resources-verify.log`：类型检查、158 项单元测试、构建、17 项 Electron 检查全部通过。实际生产服务联网安装 Dark mode 资源包、Complementary Reimagined 光影和 Terralith 数据包，三份文件的 SHA1 与上游一致；证据 `validation/resource-live/run-alra3G/evidence.json` / `scratch/pcl-resources-live.log`。使用隔离游戏和存档标记，不代表已进入游戏验收效果。
+
+中文批次 `scratch/pcl-chinese-search-verify.log`：类型检查、176/176 单元测试、构建通过；完整 Electron 首轮 19/20，唯一失败是旧断言仍要求英文标题 Sodium。更新为中文标题并另行断言精确原名后，受影响用例 2/2、最小尺寸专项 1/1 通过，最终类型检查通过；定向日志 `scratch/pcl-chinese-ui-regression.log` / `scratch/pcl-chinese-ui-layout.log`。没有把这次结果写成一次全绿的完整运行。
+
+内置原始压缩快照 SHA256 `12cd763062f0cc361f38db5f370e2725257a2a8d59f301a1fd1c5b59b63fb644`，含 22109 条映射、8225 个非空中文名；保留完整来源与原始自定义许可通知，不将其推断为 MIT。字典只为 Mod/数据包提供名称，整合包保留原生名称并提供中文标签。缺失/损坏时原词搜索和明确提示已验证。960×640 无横向页面溢出；结果需垂直滚动，截图 `validation/pcl-*-min.png`。
+
+当前 `npm run dist`、`npm run verify:package`、`node scripts/smoke-package.cjs` 退出码均为 0：`validation-chinese-dist.log`、`validation-chinese-package.log`、`validation-chinese-desktop.log`。新包 **834** 项、33 项解析许可清单，全部 **108** 个构建文件与 asar 逐字节相同（`validation/chinese-dist-asar.json`）。实际 EXE 的 DPAPI、重启恢复、禁用 GPU、许可、portable 自解压及所有权/隔离检查通过。
+
+额外的真实发行版公开网络检查 `validation/chinese-package/report.json` / `validation-chinese-runtime.log`：确认运行 `app.asar`，读取包内快照后，钠 +1.21.1+Fabric+性能优化返回真实 Sodium `AANobbMI`；原名、中文名、真实图标、详情与 24 个版本分组通过。无网络替身、无凭据，未执行文件下载或游戏安装。NSIS 静态检查 81 文件、4 目录、405240191 字节通过（`validation-chinese-nsis.log`）；预期安装器尾部数据警告保留，未执行系统安装/卸载，仍未签名。用户两张参考截图已恢复原 release 路径。
+
+下方源码/联网历史记录保留；当前发行物大小、哈希和包检查章节已更新到本批。
+
+## 此前首页与 PCL 浏览交互扩展验收（d4fef61）
 
 当前源码交付基于 `d4fef61`，包含指定电影感首页、官方皮肤头像、PCL 式 Minecraft 版本分类、模组与整合包图标/名称/作者搜索、项目详情及版本分组。三项实现均经独立规格与代码审阅通过，版本页返回焦点的唯一小项已修复并复审。一般选项仍为卡片；版本浏览分组按最新截图允许展开/折叠。完整 PCL 功能仍在按 [对照清单](pcl-parity-inventory.md) 扩展，不将后续开放项计为已完成。
 
@@ -74,25 +90,25 @@
 
 | 发行文件（release/） | 字节 | SHA256 |
 | --- | --- | --- |
-| 筑梦启动器-0.1.0-x64-portable.exe | 130761963 | 5f57d71c2d6c9bae83b37ef44e5680edbd6bbddb69e36eca2b7e4a2dfb373365 |
-| 筑梦启动器-0.1.0-x64-nsis.exe | 142359410 | 85c2fa40754bed488fef3a38da34372f62b73d6a3aa12484e95845bbf97a318d |
+| 筑梦启动器-0.1.0-x64-portable.exe | 131171788 | 9a90b733cbf1980265c0706e136ad390212a76bd2357efe1b1b4429b2a67cca4 |
+| 筑梦启动器-0.1.0-x64-nsis.exe | 142795721 | 274669830042b61d1c71c8967f26cc3b1dd8290e8969d3fa36a428b487d41b4f |
 
 另有 `release/SHA256SUMS`、NSIS blockmap 与 `release/win-unpacked/筑梦启动器.exe`。未配置签名证书，electron-builder 明确跳过签名；不能声称 Windows 发布者已认证。
 
-`npm run verify:package` 通过，当前日志 `validation-parity-package.log`，机器记录 `validation/package/package-report.json`：
+`npm run verify:package` 通过，当前日志 `validation-chinese-package.log`，机器记录 `validation/package/package-report.json`：
 
-- 当前 asar 823 项；package.name 为 zhumeng-launcher，author 为杯艺宣（首次验收为 754 项）。
+- 当前 asar 834 项；package.name 为 zhumeng-launcher，author 为杯艺宣（首次验收为 754 项）。
 - 33 项解析运行时许可清单（含类型依赖与嵌套版本）；实际运行依赖均存在并匹配版本，包含新增 pngjs 与 PCL 方块资源通知。
 - 所有复制美术逐字节匹配，主页/开场等资源在包内；预加载和生产 JS/CSS/HTML 均在包内。
 - 自有编译资源无来源绝对路径或已知令牌形态；包中无 tests、scripts、validation、旧项目、账号库、settings/instances 或 .env。扫描范围与规则写在脚本中，不能保证识别任意未知秘密；本次构建本就未引入真实凭据。
 - Electron 运行文件、完整 LICENSE.electron.txt、约 5.7 MB LICENSES.chromium.html，以及 resources/notices 的完整正文/来源/补充许可证均存在。
 - 两个有效 MZ Windows 发行文件并生成 SHA256SUMS。Windows EXE ProductName/FileDescription 为筑梦启动器，CompanyName 为杯艺宣。
 
-用 electron-builder 缓存自带 7za 对当前 NSIS 执行 `t`，嵌入 payload 为 79 files / 4 folders / 404382634 bytes，`Everything is Ok`，退出码 0，日志 `validation-parity-nsis.log`；出现 `There are data after the end of archive` 单条警告，原因是对可执行安装器内嵌 7z 的检查，文件尾仍有 NSIS 安装器内容。未通过运行安装器来验证卸载/系统注册。
+用 electron-builder 缓存自带 7za 对当前 NSIS 执行 `t`，嵌入 payload 为 81 files / 4 folders / 405240191 bytes，`Everything is Ok`，退出码 0，日志 `validation-chinese-nsis.log`；出现 `There are data after the end of archive` 单条警告，原因是对可执行安装器内嵌 7z 的检查，文件尾仍有 NSIS 安装器内容。未通过运行安装器来验证卸载/系统注册。
 
 ## 实际发行版桌面与截图
 
-`node scripts/smoke-package.cjs`，当前输出 `validation-parity-desktop.log`：
+`node scripts/smoke-package.cjs`，当前输出 `validation-chinese-desktop.log`：
 
 `BUILT_DESKTOP_PASS: DPAPI, encrypted local identity restart, 9 screenshots, runtime licenses`
 
