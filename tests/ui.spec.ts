@@ -1,3 +1,5 @@
+import './local-mods-ui.spec';
+import './feedback-ui.spec';
 import { test, expect, _electron as electron } from "@playwright/test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -517,7 +519,7 @@ test("real IPC installs a fixture version and filters Modrinth versions by compa
     await page.getByRole("button", { name: /选择 1.fixture/ }).click();
     await page.getByLabel("游戏名称").fill("Fixture World");
     await page.getByRole("button", { name: "开始安装", exact: true }).click();
-    await expect(page.getByText("已完成", { exact: true })).toBeVisible();
+    await expect(page.locator("#app").getByText("已完成", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "游戏库", exact: true }).click();
     await expect(
       page.getByRole("heading", { name: "Fixture World", exact: true }),

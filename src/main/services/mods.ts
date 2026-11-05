@@ -1,3 +1,5 @@
+import { modMetadata } from "./mod-metadata";
+import type { ModBatchAction, ModBatchItem, ModBatchResult, ModUpdateCheck } from "../../shared/content";
 import { createHash, randomUUID } from "node:crypto";
 import { createReadStream } from "node:fs";
 import {
@@ -120,10 +122,12 @@ export class ModService {
         .digest("hex");
       const source = sources[fileName];
       result.push({
+        ...(await modMetadata(file)),
         fileName,
         enabled: !isDisabled(fileName),
         sha1,
-        ...(source?.sha1 === sha1 ? source : {}),
+        ...(source?.sha1 === sha1 && typeof source.projectId === "string" && typeof source.versionId === "string" && source.projectId.length > 0 && source.projectId.length <= 200 && source.versionId.length > 0 && source.versionId.length <= 200 && !/[\x00-\x1f]/.test(source.projectId + source.versionId)
+          ? {projectId:source.projectId,versionId:source.versionId,provider:source.projectId.startsWith("cf:") ? "curseforge" as const : "modrinth" as const} : {}),
       });
     }
     return result;
@@ -227,7 +231,6 @@ export class ModService {
     const selected = new Map<string, ContentVersion>(),
       visiting = new Set<string>();
     const visit = async (version: ContentVersion): Promise<void> => {
-      if (selected.size >= 256) throw new Error("依赖数量超过 256 上限");
       if (
         version.provider === "curseforge" &&
         (await this.modrinth.project(version.project_id, context.signal))
@@ -244,6 +247,7 @@ export class ModService {
           throw new Error(`依赖版本冲突: ${version.project_id}`);
         return;
       }
+      if (selected.size >= 256) throw new Error("依赖数量超过 256 上限");
       selected.set(version.project_id, version);
       visiting.add(version.id);
       for (const dependency of version.dependencies) {
@@ -458,7 +462,7 @@ export class ModService {
       this.transaction(id, async (dir) => {
         if (
           (await readdir(dir)).some(
-            (existing) => fileKey(existing) === fileKey(name),
+            (existing) => fileKey(existing.replace(/\.disabled$/i, "")) === fileKey(name),
           )
         )
           throw new Error("Mod 已存在");
@@ -466,29 +470,100 @@ export class ModService {
       }),
     );
   }
+  async batch(id: string, action: ModBatchAction, items: ModBatchItem[], context?: TaskContext): Promise<ModBatchResult[]> {
+    validateBatch(action, items);
+    const results: ModBatchResult[] = [];
+    // Per-item publication intentionally preserves independently completed items.
+    for (const item of items) {
+      if (context?.signal.aborted) {
+        results.push({fileName:item.fileName,status:"skipped",error:"已取消"});
+        continue;
+      }
+      try {
+        await this.locked(id, async () => {
+          const current = (await this.listUnlocked(id)).find(m => m.fileName === item.fileName);
+          if (!current || current.sha1 !== item.sha1) throw new Error("Mod 已发生变化，请刷新后重新选择");
+          if (action === "update") {
+            if (!context || !item.versionId || !current.projectId) throw new Error("缺少可验证的更新来源");
+            const version = await this.modrinth.version(item.versionId, context.signal);
+            if (version.project_id !== current.projectId) throw new Error("更新项目不匹配");
+            await this.installInto(id, item.versionId, context);
+          } else await this.transaction(id, async (dir, sources) => {
+            const path = await safeDestination(dir, item.fileName);
+            if (createHash("sha1").update(await readFile(path)).digest("hex") !== item.sha1) throw new Error("Mod 已发生变化，请刷新后重新选择");
+            if (action === "remove") {
+              await rm(path); delete sources[item.fileName]; return;
+            }
+            const next = item.fileName.replace(/\.disabled$/i, "") + (action === "disable" ? ".disabled" : "");
+            if (next === item.fileName) return;
+            if ((await readdir(dir)).some(n => fileKey(n) === fileKey(next))) throw new Error("目标 Mod 已存在");
+            await rename(path, join(dir, next));
+            if (sources[item.fileName]) {sources[next] = sources[item.fileName]; delete sources[item.fileName];}
+          }, context?.signal);
+        });
+        results.push({fileName:item.fileName,status:"completed"});
+      } catch (error) {
+        results.push({fileName:item.fileName,status:context?.signal.aborted ? "skipped" : "failed",error:error instanceof Error ? error.message : String(error)});
+      }
+      context?.report(results.length / items.length);
+    }
+    return results;
+  }
+  private batchResults = new Map<string, ModBatchResult[]>();
+  startBatchUpdate(id: string, items: ModBatchItem[]): string {
+    validateBatch("update", items);
+    let taskId = "";
+    taskId = this.tasks.start("批量更新 Mod", async context => {
+      const results = await this.batch(id, "update", items, context);
+      this.batchResults.set(taskId, results);
+      if (context.signal.aborted) throw new Error("批量更新已取消");
+      if (results.some(r => r.status !== "completed")) throw new Error("部分 Mod 更新失败，请查看逐项结果");
+      return results;
+    });
+    return taskId;
+  }
+  batchResult(taskId: string): ModBatchResult[] | null {
+    return this.batchResults.get(taskId)?.map(r => ({...r})) ?? null;
+  }
+  async importMany(id: string, paths: string[]): Promise<ModBatchResult[]> {
+    if (!Array.isArray(paths) || !paths.length || paths.length > 200) throw new Error("请选择 1 至 200 个文件");
+    const results: ModBatchResult[] = [];
+    for (const path of paths) {
+      try {await this.importJar(id,path); results.push({fileName:basename(path),status:"completed"});}
+      catch(error) {results.push({fileName:basename(path),status:"failed",error:error instanceof Error ? error.message : String(error)});}
+    }
+    return results;
+  }
   async checkUpdates(id: string): Promise<ModUpdate[]> {
+    return (await this.checkUpdatesDetailed(id)).updates;
+  }
+  async checkUpdatesDetailed(id: string): Promise<ModUpdateCheck> {
     const instance = await this.instances.get(id);
-    const result: ModUpdate[] = [];
+    const result: ModUpdateCheck = {updates:[], errors:[]};
     for (const mod of await this.list(id)) {
       if (!mod.projectId || !mod.versionId) continue;
-      const versions = await this.modrinth.versions(mod.projectId, {
-        minecraft: instance.minecraft,
-        loader: instance.loader?.kind,
-      });
-      const latest = versions[0],
-        current = versions.find((v) => v.id === mod.versionId);
-      if (
-        latest &&
-        latest.id !== mod.versionId &&
-        (!current || latest.date_published > current.date_published)
-      )
-        result.push({
-          fileName: mod.fileName,
-          projectId: mod.projectId,
-          currentVersionId: mod.versionId,
-          version: latest,
+      try {
+        const versions = await this.modrinth.versions(mod.projectId, {
+          minecraft: instance.minecraft, loader: instance.loader?.kind,
         });
+        const latest = versions[0], current = versions.find(v => v.id === mod.versionId);
+        if (latest && latest.id !== mod.versionId && (!current || latest.date_published > current.date_published))
+          result.updates.push({fileName:mod.fileName,projectId:mod.projectId,currentVersionId:mod.versionId,version:latest});
+      } catch(error) {result.errors.push({fileName:mod.fileName,error:error instanceof Error ? error.message : String(error)});}
     }
     return result;
+  }
+}
+export function validateBatch(action: ModBatchAction, items: ModBatchItem[]): void {
+  if (!["enable","disable","remove","update"].includes(action) || !Array.isArray(items) || !items.length || items.length > 200) throw new Error("批量操作须选择 1 至 200 个 Mod");
+  const seen = new Set<string>();
+  for (const item of items) {
+    if (!item || typeof item !== "object" || Object.keys(item).some(k => !["fileName","sha1","versionId"].includes(k)) || typeof item.fileName !== "string" || typeof item.sha1 !== "string" || !/^[a-f0-9]{40}$/i.test(item.sha1)) throw new Error("无效 Mod 快照");
+    modFile(item.fileName);
+    const key = fileKey(item.fileName);
+    if (seen.has(key)) throw new Error("重复 Mod 文件名");
+    seen.add(key);
+    if (action === "update" && (typeof item.versionId !== "string" || !item.versionId || item.versionId.length > 200 || /[\x00-\x1f]/.test(item.versionId))) throw new Error("无效更新版本");
+    if (action !== "update" && item.versionId !== undefined) throw new Error("无效参数字段");
   }
 }

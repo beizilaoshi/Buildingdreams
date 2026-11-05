@@ -1,3 +1,4 @@
+import { rememberModSelection } from "./services/mod-selection";
 import { app, BrowserWindow, dialog, shell, protocol, net } from "electron";
 import { copyFile, mkdir, stat, readFile } from "node:fs/promises";
 import { join, extname } from "node:path";
@@ -34,6 +35,10 @@ export function registerUiCommands(
       else win?.maximize();
     },
   );
+  router.register("dialog.chooseMods", noPayload, async () => {
+    const result = await dialog.showOpenDialog(getWindow()!, {title:"选择本地 Mod（最多 200 个）",properties:["openFile","multiSelections"],filters:[{name:"Mod",extensions:["jar"]}]});
+    return result.canceled || !result.filePaths.length ? null : rememberModSelection(result.filePaths);
+  });
   router.register(
     "dialog.choose",
     (value) => {

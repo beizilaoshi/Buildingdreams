@@ -1,3 +1,5 @@
+import { consumeModSelection } from "./services/mod-selection";
+import type { ModBatchItem, ModBatchAction } from "../shared/content";
 import { noPayload } from "./ipc";
 import { ContentProviders } from "./services/content-provider";
 import { CurseForgeContent } from "./services/curseforge-content";
@@ -13,7 +15,7 @@ import type {
   ResourceKind,
 } from "../shared/content";
 import type { LoaderKind } from "../shared/types";
-import { ModService, modFile } from "./services/mods";
+import { ModService, modFile, validateBatch } from "./services/mods";
 import { ModrinthService } from "./services/modrinth";
 import type { InstanceService } from "./services/instances";
 import type { TaskService } from "./services/tasks";
@@ -303,6 +305,23 @@ export function registerModCommands(
       },
       async (d) => mods.install(d.instanceId, d.versionId),
     );
+  router.register("mods.checkUpdatesDetailed", text, id => mods.checkUpdatesDetailed(id));
+  router.register("mods.batchResult", text, async id => mods.batchResult(id));
+  router.register("mods.importMany", v => {
+    const d = fields(v,["instanceId","selectionId"]);
+    return {instanceId:text(d.instanceId),selectionId:text(d.selectionId)};
+  }, d => mods.importMany(d.instanceId, consumeModSelection(d.selectionId)));
+  router.register("mods.batch", v => {
+    const d = fields(v,["instanceId","action","items"]);
+    if (!["enable","disable","remove"].includes(String(d.action))) throw new Error("无效批量操作");
+    validateBatch(d.action as ModBatchAction,d.items as ModBatchItem[]);
+    return {instanceId:text(d.instanceId),action:d.action as "enable"|"disable"|"remove",items:d.items as ModBatchItem[]};
+  }, d => mods.batch(d.instanceId,d.action,d.items));
+  router.register("mods.batchUpdate", v => {
+    const d = fields(v,["instanceId","items"]);
+    validateBatch("update",d.items as ModBatchItem[]);
+    return {instanceId:text(d.instanceId),items:d.items as ModBatchItem[]};
+  }, async d => mods.startBatchUpdate(d.instanceId,d.items));
   router.register("mods.list", text, (id) => mods.list(id));
   router.register("mods.checkUpdates", text, (id) => mods.checkUpdates(id));
   router.register(

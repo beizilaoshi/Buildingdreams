@@ -73,6 +73,11 @@ export interface ContentVersion {
   }[];
 }
 export interface LocalMod {
+  name?: string;
+  version?: string;
+  loader?: "fabric" | "quilt" | "forge" | "neoforge";
+  provider?: ContentProvider;
+  parseWarning?: string;
   fileName: string;
   enabled: boolean;
   projectId?: string;
@@ -123,3 +128,7 @@ export function newPackName(value: string): string {
     throw new Error("请输入有效的新实例名称");
   return value.trim();
 }
+export type ModBatchAction = "enable" | "disable" | "remove" | "update";
+export interface ModBatchItem { fileName: string; sha1: string; versionId?: string }
+export interface ModBatchResult { fileName: string; status: "completed" | "failed" | "skipped"; error?: string }
+export interface ModUpdateCheck { updates: ModUpdate[]; errors: {fileName: string; error: string}[] }

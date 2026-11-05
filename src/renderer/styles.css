@@ -1676,3 +1676,12 @@ button.content-project-row:hover { background: var(--surface-hover, #758eab26); 
 .mods-view > .page-heading { margin-bottom: 12px; }
 .content-browser .panel > h2 { margin-bottom: 5px; }
 .content-browser .panel > .muted { margin-bottom: 10px; }
+
+.local-mod-tools { display:flex; flex-wrap:wrap; gap:8px; margin:12px 0; }
+.local-mod-card { display:flex; align-items:flex-start; gap:12px; padding:14px; border:1px solid var(--line); border-radius:12px; margin:8px 0; }
+.local-mod-card input { width:18px; min-width:18px; height:18px; margin-top:3px; }
+.local-mod-detail { display:grid; gap:6px; min-width:0; overflow-wrap:anywhere; }
+.local-mod-detail .row { flex-wrap:wrap; }
+.local-operation-report p,.local-check-report p,.local-confirm-files { overflow-wrap:anywhere; }
+.local-confirm-files { max-height:40vh; overflow:auto; }
+

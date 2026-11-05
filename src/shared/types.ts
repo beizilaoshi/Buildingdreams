@@ -5,6 +5,7 @@ import type {
   ContentVersion,
   LocalMod,
   ModUpdate,
+  ModBatchAction, ModBatchItem, ModBatchResult, ModUpdateCheck,
 } from "./content";
 export interface Settings {
   theme: "light" | "dark" | "system";
@@ -243,6 +244,12 @@ export interface CommandMap {
     payload: { instanceId: string; versionId: string };
     result: string;
   };
+  "dialog.chooseMods": {payload: undefined; result: {selectionId:string; names:string[]} | null};
+  "mods.importMany": {payload:{instanceId:string;selectionId:string};result:ModBatchResult[]};
+  "mods.batch": {payload:{instanceId:string;action:Exclude<ModBatchAction,"update">;items:ModBatchItem[]};result:ModBatchResult[]};
+  "mods.batchUpdate": {payload:{instanceId:string;items:ModBatchItem[]};result:string};
+  "mods.batchResult": {payload:string;result:ModBatchResult[] | null};
+  "mods.checkUpdatesDetailed": {payload:string;result:ModUpdateCheck};
   "mods.list": { payload: string; result: LocalMod[] };
   "mods.checkUpdates": { payload: string; result: ModUpdate[] };
   "mods.import": {

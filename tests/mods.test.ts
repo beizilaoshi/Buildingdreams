@@ -48,6 +48,7 @@ async function fixture() {
   const server = createServer(async (req, res) => {
     const url = new URL(req.url!, base);
     requests.push(req.url!);
+    if (url.pathname === "/unavailable") {res.writeHead(503); return void res.end("unavailable");}
     if (url.pathname === "/jar") {
       onDownload?.();
       await downloadGate;
@@ -524,4 +525,138 @@ it("protects an unmanaged imported case alias from downloads and subsequent impo
   expect(await readFile(join(f.root, "mods", ".zhumeng-mods.json"))).toEqual(
     sources,
   );
+});
+
+it("batch uses reviewed hashes, preserves stale bytes and reports independent results", async () => {
+  const f = await fixture();
+  await mkdir(join(f.root, "mods"));
+  await writeFile(join(f.root, "mods", "a.jar"), "alpha");
+  await writeFile(join(f.root, "mods", "b.jar"), "beta");
+  const items = (await f.mods.list("i")).map(({fileName, sha1}) => ({fileName, sha1}));
+  await writeFile(join(f.root, "mods", "b.jar"), "external");
+  const results = await f.mods.batch("i", "disable", items);
+  expect(results.map(x => x.status)).toEqual(["completed", "failed"]);
+  expect(await readFile(join(f.root, "mods", "a.jar.disabled"), "utf8")).toBe("alpha");
+  expect(await readFile(join(f.root, "mods", "b.jar"), "utf8")).toBe("external");
+  await expect(f.mods.batch("i", "remove", [items[0], {...items[0], fileName:"A.jar"}])).rejects.toThrow();
+});
+it("local metadata parses disabled jars and isolates malformed archives", async () => {
+  const f = await fixture();
+  await mkdir(join(f.root, "mods"));
+  const {ZipFile} = await import("yazl");
+  const zip = new ZipFile();
+  zip.addBuffer(Buffer.from(JSON.stringify({schemaVersion:1,id:"fixture",name:"Actual Name",version:"2.3"})), "fabric.mod.json");
+  const chunks: Buffer[] = [];
+  const done = new Promise<Buffer>(resolve => {zip.outputStream.on("data", c => chunks.push(c)); zip.outputStream.on("end", () => resolve(Buffer.concat(chunks)));});
+  zip.end();
+  await writeFile(join(f.root,"mods","unrelated.jar.disabled"), await done);
+  await writeFile(join(f.root,"mods","broken.jar"), "bad zip");
+  const mods = await f.mods.list("i");
+  expect(mods.find(x => x.fileName === "unrelated.jar.disabled")).toMatchObject({name:"Actual Name",version:"2.3",loader:"fabric",enabled:false});
+  expect(mods.find(x => x.fileName === "broken.jar")?.parseWarning).toBeTruthy();
+});
+it("batch import preserves collisions and returns each file outcome", async () => {
+  const f = await fixture();
+  const a = join(f.root,"a.jar"), bad = join(f.root,"bad.txt");
+  await writeFile(a,"first"); await writeFile(bad,"bad");
+  expect((await f.mods.importMany("i", [a,bad,a])).map(x=>x.status)).toEqual(["completed","failed","failed"]);
+  expect(await readFile(join(f.root,"mods","a.jar"),"utf8")).toBe("first");
+});
+it("256 projects permit repeated completed dependency edges", async () => {
+  const f = await fixture();
+  for(let n=0;n<256;n++) f.version("p"+n,"p"+n,n===0 ? Array.from({length:255},(_,i)=>({version_id:"p"+(i+1),dependency_type:"required" as const})).concat([{version_id:"p255",dependency_type:"required" as const}]) : []);
+  await f.tasks.wait(f.mods.install("i","p0"));
+  expect((await f.mods.list("i")).length).toBe(256);
+},30000);
+
+it("batch updates wait for dependency bytes, retain partial failures and expose truthful results", async () => {
+  const f = await fixture();
+  f.version("old","good"); f.version("other","bad");
+  await f.tasks.wait(f.mods.install("i","old")); await f.tasks.wait(f.mods.install("i","other"));
+  f.version("new","good",[{version_id:"dep",dependency_type:"required"}]); f.version("dep");
+  const bad = f.version("badnew","bad"); bad.files[0].url = bad.files[0].url.replace("/jar","/unavailable");
+  const items = (await f.mods.list("i")).map(m=>({fileName:m.fileName,sha1:m.sha1,versionId:m.projectId === "good" ? "new":"badnew"}));
+  const task = f.mods.startBatchUpdate("i", items);
+  await expect(f.tasks.wait(task)).rejects.toThrow("部分");
+  expect(f.mods.batchResult(task)?.map(x=>x.status)).toEqual(["completed","failed"]);
+  expect(await readFile(join(f.root,"mods","new.jar"))).toEqual(f.bytes);
+  expect(await readFile(join(f.root,"mods","dep.jar"))).toEqual(f.bytes);
+  expect(await readFile(join(f.root,"mods","other.jar"))).toEqual(f.bytes);
+  expect(f.tasks.list().find(x=>x.id===task)?.status).toBe("failed");
+});
+it("cancelled batch preserves old bytes and marks remaining items skipped", async () => {
+  const f = await fixture();
+  f.version("old","a"); f.version("other","b");
+  await f.tasks.wait(f.mods.install("i","old")); await f.tasks.wait(f.mods.install("i","other"));
+  f.version("new","a"); f.version("newb","b");
+  const items = (await f.mods.list("i")).map(m=>({fileName:m.fileName,sha1:m.sha1,versionId:m.projectId==="a"?"new":"newb"}));
+  const gate = f.gate(); const task = f.mods.startBatchUpdate("i",items);
+  await gate.downloading; const cancelling = f.tasks.cancel(task); gate.release(); await cancelling;
+  expect(f.mods.batchResult(task)?.map(x=>x.status)).toEqual(["skipped","skipped"]);
+  expect(await readFile(join(f.root,"mods","old.jar"))).toEqual(f.bytes);
+  expect(await readFile(join(f.root,"mods","other.jar"))).toEqual(f.bytes);
+  expect(f.tasks.list().find(x=>x.id===task)?.status).toBe("cancelled");
+});
+it("detailed update checks retain per-file provider failures", async () => {
+  const f = await fixture(); f.version("old","a"); f.version("other","b");
+  await f.tasks.wait(f.mods.install("i","old")); await f.tasks.wait(f.mods.install("i","other"));
+  f.version("new","a"); const original = f.api.versions.bind(f.api);
+  f.api.versions = async (id,...rest) => {if(id==="b") throw new Error("provider unavailable"); return original(id,...rest);};
+  const result = await f.mods.checkUpdatesDetailed("i");
+  expect(result.updates.map(x=>x.fileName)).toEqual(["old.jar"]);
+  expect(result.errors).toEqual([{fileName:"other.jar",error:"provider unavailable"}]);
+});
+it("strict batch IPC rejects unknown fields, aliases, excessive selections and arbitrary import paths", async () => {
+ const f=await fixture(),router=new CommandRouter(); registerModCommands(router,f);
+ await expect(router.invoke("mods.batch",{instanceId:"i",action:"remove",items:[{fileName:"a.jar",sha1:"a".repeat(40)}],extra:true})).rejects.toThrow("字段");
+ await expect(router.invoke("mods.batch",{instanceId:"i",action:"remove",items:[{fileName:"a.jar",sha1:"a".repeat(40)},{fileName:"A.jar",sha1:"a".repeat(40)}]})).rejects.toThrow("重复");
+ await expect(router.invoke("mods.batch",{instanceId:"i",action:"remove",items:Array.from({length:201},(_,i)=>({fileName:i+".jar",sha1:"a".repeat(40)}))})).rejects.toThrow("200");
+ await expect(router.invoke("mods.importMany",{instanceId:"i",paths:["C:/arbitrary.jar"]})).rejects.toThrow("字段");
+ await expect(router.invoke("mods.importMany",{instanceId:"i",selectionId:"invented"})).rejects.toThrow("选择");
+});
+it("metadata supports conservative quilt and Forge literals and warns on unsupported or oversized metadata",async()=>{
+ const f=await fixture();await mkdir(join(f.root,"mods"));const {ZipFile}=await import("yazl");
+ const cases=[
+  ["quilt.jar","quilt.mod.json",JSON.stringify({quilt_loader:{version:"1.1",metadata:{name:"Quilt Name"}}})],
+  ["forge.jar","META-INF/mods.toml",'modLoader="javafml"\n[[mods]]\nmodId="a"\ndisplayName="Forge Name"\nversion="3.0"'],
+  ["neo.jar","META-INF/neoforge.mods.toml",'[[mods]]\ndisplayName=\'Neo Name\'\nversion=\'4.0\''],
+  ["unsupported.jar","META-INF/mods.toml",'[[mods]]\ndisplayName="""multiline\nname"""\nversion="${file.jarVersion}"'],
+  ["large.jar","fabric.mod.json","x".repeat(128*1024+1)],
+ ];
+ for(const [name,path,text] of cases){const zip=new ZipFile(),chunks:Buffer[]=[];zip.addBuffer(Buffer.from(text),path);const done=new Promise<Buffer>(r=>{zip.outputStream.on("data",c=>chunks.push(c));zip.outputStream.on("end",()=>r(Buffer.concat(chunks)));});zip.end();await writeFile(join(f.root,"mods",name),await done);}
+ const list=await f.mods.list("i");
+ expect(list.find(m=>m.fileName==="quilt.jar")).toMatchObject({name:"Quilt Name",version:"1.1",loader:"quilt"});
+ expect(list.find(m=>m.fileName==="forge.jar")).toMatchObject({name:"Forge Name",version:"3.0",loader:"forge"});
+ expect(list.find(m=>m.fileName==="neo.jar")).toMatchObject({name:"Neo Name",version:"4.0",loader:"neoforge"});
+ expect(list.find(m=>m.fileName==="unsupported.jar")?.parseWarning).toBeTruthy();
+ expect(list.find(m=>m.fileName==="large.jar")?.parseWarning).toBeTruthy();
+});
+it("batch enable/remove precise reviewed files and reject disabled or case import collisions",async()=>{
+ const f=await fixture();await mkdir(join(f.root,"mods"));
+ await writeFile(join(f.root,"mods","A.jar.disabled"),"keep-a");await writeFile(join(f.root,"mods","other.jar"),"keep-other");
+ await writeFile(join(f.root,"a.jar"),"new-a");
+ expect((await f.mods.importMany("i",[join(f.root,"a.jar")]))[0].status).toBe("failed");
+ let item=(await f.mods.list("i")).find(x=>x.fileName==="A.jar.disabled")!;
+ expect((await f.mods.batch("i","enable",[{fileName:item.fileName,sha1:item.sha1}]))[0].status).toBe("completed");
+ expect(await readFile(join(f.root,"mods","A.jar"),"utf8")).toBe("keep-a");
+ item=(await f.mods.list("i")).find(x=>x.fileName==="A.jar")!;
+ expect((await f.mods.batch("i","remove",[{fileName:item.fileName,sha1:item.sha1}]))[0].status).toBe("completed");
+ expect(await readdir(join(f.root,"mods"))).toEqual([".zhumeng-mods.json","other.jar"]);
+ expect(await readFile(join(f.root,"mods","other.jar"),"utf8")).toBe("keep-other");
+});
+it("external write during a batch update is preserved without publishing staged downloads",async()=>{
+ const f=await fixture();f.version("old","a");await f.tasks.wait(f.mods.install("i","old"));f.version("new","a");
+ const old=(await f.mods.list("i"))[0],gate=f.gate(),task=f.mods.startBatchUpdate("i",[{fileName:old.fileName,sha1:old.sha1,versionId:"new"}]);
+ await gate.downloading;await writeFile(join(f.root,"mods","old.jar"),"external user bytes");gate.release();
+ await expect(f.tasks.wait(task)).rejects.toThrow("部分");expect(f.mods.batchResult(task)?.[0].status).toBe("failed");
+ expect(await readFile(join(f.root,"mods","old.jar"),"utf8")).toBe("external user bytes");await expect(readFile(join(f.root,"mods","new.jar"))).rejects.toThrow();
+});
+it("a real 257th dependency is rejected before any files publish",async()=>{
+ const f=await fixture();for(let n=0;n<257;n++)f.version("p"+n,"p"+n,n===0?Array.from({length:256},(_,i)=>({version_id:"p"+(i+1),dependency_type:"required" as const})):[]);
+ await expect(f.tasks.wait(f.mods.install("i","p0"))).rejects.toThrow("256");expect(await f.mods.list("i")).toEqual([]);
+});
+it("local source manifest cannot override actual filename or inject unvalidated metadata",async()=>{
+ const f=await fixture();await mkdir(join(f.root,"mods"));await writeFile(join(f.root,"mods","real.jar"),"actual");const sha1=createHash("sha1").update("actual").digest("hex");
+ await writeFile(join(f.root,"mods",".zhumeng-mods.json"),JSON.stringify({"real.jar":{sha1,projectId:"p",versionId:"v",fileName:"fake.jar",enabled:false,name:"Injected",loader:"fabric"}}));
+ const [mod]=await f.mods.list("i");expect(mod.fileName).toBe("real.jar");expect(mod.enabled).toBe(true);expect(mod.name).toBeUndefined();expect(mod.loader).toBeUndefined();expect(mod.provider).toBe("modrinth");
 });
