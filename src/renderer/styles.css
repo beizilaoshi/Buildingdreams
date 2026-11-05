@@ -1506,7 +1506,7 @@ button.content-project-row:hover { background: var(--surface-hover, #758eab26); 
 .content-tags { opacity: .8; }
 .content-row-arrow { font-size: 28px; opacity: .5; }
 .content-detail .content-project-header { border: none; background: transparent; padding-left: 0; }
-.content-detail .content-project-icon { width: 80px; height: 80px; border-radius: 16px; flex-basis: 80px; }
+.content-detail .content-project-icon { width: 80px; height: 80px; flex-basis: 80px; }
 .content-project-actions { flex-wrap: wrap; margin-bottom: 14px; }
 .content-project-status { font-size: 12px; }
 .content-version-browser > .field { margin: 18px 0; }

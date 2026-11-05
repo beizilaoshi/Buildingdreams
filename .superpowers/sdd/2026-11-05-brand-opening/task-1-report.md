@@ -34,3 +34,6 @@ Inspected real final images include both-size dark/light logo frames, actual-hom
 
 ## Boundaries
 No broad backend/full verify or packaging was performed. Independent review and the controller's accepted-worktree package build remain the next gate. The final generated icon is opaque by explicit user override; no transparency reconstruction or hand redraw was substituted. Raw evidence and scratch logs are local and uncommitted.
+
+## Independent review cleanup
+Independent review approved with 0 Critical/Important issues and one minor scope comment. Removed the accidentally added 16px border radius from the existing content-detail project icon rule; that rule now exactly matches base 86c4070. Brand opening/nav tile radii are preserved. Verified with baseline CSS comparison and git diff --check. No build or tests were rerun for this reversible declaration-only cleanup; controller owns the ongoing packaging/build gate.
