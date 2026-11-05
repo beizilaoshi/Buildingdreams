@@ -34,6 +34,8 @@ Files: renderer home/styles (and main nav only if needed for screenshot), focuse
 ### Remaining subsystem plans
 Source-derived inventory is being written to docs/pcl-parity-inventory.md. Controller will turn each missing/partial category into focused tasks with exact commands, backend/UI integration and verification before implementation. Categories already observed: external auth and skin management; OptiFine/LiteLoader; version lifecycle/repair/per-game launch options; all content types and pack formats; multiplayer; custom-home/music/help/crash/update/system settings. None are silently excluded or marked done by this first task.
 
+2026-11-05 dependency recheck: after4C, implement **6B** common launch options/owned process lifecycle beforeTask5, then **6C** crash diagnostics separately. Task5 safe maintenance requires running-game state that currentLaunchService does not retain; its script export requires the commonbuilder plannedTask6. Move that export deliverable into6B; all otherTask5 requirements remain. Order4C→6B→5→6C→7–12, no feature dropped.6A Java remains approved. Detailedruling in SDD progress.md and task-6b-brief.md; no parallel source implementation.
+
 ### Task 2: PCL-style version browser (latest user screenshot override)
 Files: create focused renderer components/version-browser.ts and shared/minecraft-versions.ts as needed; modify services/install.ts, game-router.ts, shared/types.ts for validated real catalogue metadata; renderer/views/download.ts and styles.css; tests/install.test.ts, tests/ui.spec.ts; source-reference docs.
 - [x] Read original PageDownloadClient/ModDownload source for precise release/snapshot/ancient/April-Fools classification and newest selection, copy permitted small icon assets with exact provenance.
