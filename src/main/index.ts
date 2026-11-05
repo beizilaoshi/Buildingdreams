@@ -81,6 +81,7 @@ async function createWindow(): Promise<void> {
     minWidth: 960,
     minHeight: 640,
     title: "筑梦启动器",
+    icon: join(__dirname, "../renderer/assets/logos/zhumeng-generated.png"),
     show: false,
     frame: false,
     backgroundColor: "#141b33",

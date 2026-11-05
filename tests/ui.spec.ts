@@ -1165,3 +1165,5 @@ import './java-ui.spec';
 import './curseforge-ui.spec';
 
 import './launch-ui.spec';
+
+import './brand-opening-ui.spec';

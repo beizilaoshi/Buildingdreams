@@ -140,7 +140,7 @@ export function personalize() {
   node.append(glass);
   const motion = panel(
     "梦境凝光",
-    "2.4 秒的月光启程，也可以选择安静地直达。系统的减少动态效果偏好始终优先。",
+    "2.4 秒的筑梦启程，也可以选择安静地直达。系统的减少动态效果偏好始终优先。",
   );
   const motionGrid = e("div", "form-grid");
   const before = grid.childElementCount;

@@ -57,7 +57,7 @@ const shell = e("div", "app-shell");
 const nav = e("nav", "glass navigation");
 nav.setAttribute("aria-label", "主导航");
 const logo = document.createElement("img");
-logo.src = "./assets/logos/lunar.svg";
+logo.src = "./assets/logos/zhumeng-generated.png";
 logo.alt = "筑梦";
 logo.className = "nav-logo";
 nav.append(logo);
@@ -143,6 +143,7 @@ async function init() {
     render("home");
     installGlass();
     void playOpening(state.settings);
+    document.documentElement.classList.remove("booting");
     for (const query of [
       "(prefers-color-scheme: dark)",
       "(prefers-reduced-motion: reduce)",
@@ -151,6 +152,7 @@ async function init() {
         applySettings(state.settings),
       );
   } catch (error) {
+    document.documentElement.classList.remove("booting");
     main.replaceChildren(
       e("h1", "", "初始化遇到问题"),
       e("p", "error", String(error)),
