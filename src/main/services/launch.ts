@@ -110,7 +110,12 @@ export class LaunchService {
         this.states.set(instanceId, { instanceId, phase: 'preparing', time: Date.now() });
         this.events.emit('state', this.status(instanceId));
         entry.promise = this.start(instanceId, accountId, entry).catch(error => {
-            this.finish(instanceId, entry, { phase: entry.controller.signal.aborted ? 'cancelled' : 'failed', error: entry.controller.signal.aborted ? undefined : '启动失败，请检查启动日志与运行环境' });
+            // A runner may return a live child after cancellation. A rejected start is
+            // not proof that child exited; only its lifetime handlers may release it.
+            if (!entry.child)
+                this.finish(instanceId, entry, { phase: entry.controller.signal.aborted ? 'cancelled' : 'failed', error: entry.controller.signal.aborted ? undefined : '启动失败，请检查启动日志与运行环境' });
+            else if (entry.controller.signal.aborted)
+                this.state(instanceId, entry, { phase: 'stopping', pid: entry.child.pid });
             throw error;
         });
         return entry.promise;
@@ -199,16 +204,19 @@ export class LaunchService {
         try {
             child = await this.runner(options);
             entry.child = child;
-            if (signal.aborted) {
-                child.kill();
-                throw Error("启动已取消");
-            }
+            child.once('close', (code, signal) => this.finish(instanceId, entry, { phase: entry.controller.signal.aborted ? 'cancelled' : 'exited', code, signal }));
+            child.on('error', () => {
+                // Missing PID means OS spawn failed. Kill errors on an existing
+                // process do not imply exit, even if kill() returned false.
+                if (!child.pid)
+                    this.finish(instanceId, entry, { phase: 'failed', error: '游戏进程无法启动' });
+                else if (entry.controller.signal.aborted)
+                    this.state(instanceId, entry, { phase: 'stopping', pid: child.pid });
+            });
         }
         catch (error) {
             throw new Error(redact(error instanceof Error ? error.message : JSON.stringify(error)));
         }
-        child.once('close', (code, signal) => this.finish(instanceId, entry, { phase: entry.controller.signal.aborted ? 'cancelled' : 'exited', code, signal }));
-        child.on('error', () => this.finish(instanceId, entry, { phase: 'failed', error: '游戏进程无法启动' }));
         for (const [stream, source] of [
             [child.stdout, "stdout"],
             [child.stderr, "stderr"],
@@ -258,6 +266,11 @@ export class LaunchService {
             time: Date.now(),
         }));
         child.on("close", (code, signal) => this.emit({ instanceId, type: "exit", code, signal, time: Date.now() }));
+        if (signal.aborted) {
+            this.state(instanceId, entry, { phase: 'stopping', pid: child.pid });
+            child.kill();
+            throw Error('启动已取消');
+        }
         // Wait for the OS spawn result before reporting a PID; XMCL returns before spawn fires.
         await new Promise<void>((resolve, reject) => {
             child.once("spawn", resolve);

@@ -82,3 +82,17 @@ it('redacts split credentials and bounds a complete huge line before exposing lo
     expect(logs.some(e => e.text === '[Oversized log line omitted]')).toBe(true);
     expect(logs.every(e => (e.text?.length ?? 0) <= 65536)).toBe(true);
 });
+
+it('retains ownership when cancellation precedes a paused runner returning its live child',async()=>{
+ const {instances,item,java}=await setup();let release!:()=>void;let child!:ReturnType<typeof spawn>;let originalKill!:typeof child.kill;let count=0;
+ const service=new LaunchService(instances,java,async()=>({name:'Name',uuid:'uuid-value',accessToken:'secret-value'}),async()=>{count++;child=spawn(process.execPath,['-e','setInterval(()=>{},1000)']);originalKill=child.kill.bind(child);vi.spyOn(child,'kill').mockReturnValue(false);await new Promise<void>(r=>release=r);return child;});
+ const pending=service.launch(item.id,'a');const rejected=expect(pending).rejects.toThrow();
+ try{await vi.waitFor(()=>expect(release).toBeDefined());await service.cancel(item.id);release();await rejected;expect(service.isBusy(item.id)).toBe(true);expect(service.status(item.id).phase).toBe('stopping');process.kill(child.pid!,0);await expect(service.launch(item.id,'b')).rejects.toThrow();expect(count).toBe(1);originalKill();await vi.waitFor(()=>expect(service.isBusy(item.id)).toBe(false));expect(service.status(item.id).phase).toBe('cancelled');}
+ finally{release?.();originalKill?.();}
+});
+it('a failed kill error from a live child cannot release ownership or permit another spawn',async()=>{
+ const {instances,item,java}=await setup();let child!:ReturnType<typeof spawn>;let count=0;const service=new LaunchService(instances,java,async()=>({name:'Name',uuid:'uuid-value',accessToken:'secret-value'}),async()=>{count++;return child=spawn(process.execPath,['-e','setInterval(()=>{},1000)']);});
+ await service.launch(item.id,'a');const originalKill=child.kill.bind(child);vi.spyOn(child,'kill').mockImplementation(()=>{child.emit('error',Object.assign(new Error('kill EPERM'),{code:'EPERM'}));return false;});
+ try{await service.stop(item.id);expect(service.isBusy(item.id)).toBe(true);expect(service.status(item.id).phase).toBe('stopping');process.kill(child.pid!,0);await service.launch(item.id,'b');expect(count).toBe(1);originalKill();await vi.waitFor(()=>expect(service.isBusy(item.id)).toBe(false));}
+ finally{originalKill();}
+});

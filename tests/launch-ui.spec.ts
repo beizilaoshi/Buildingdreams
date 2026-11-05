@@ -37,10 +37,20 @@ test('launch settings inherit, owned lifecycle updates preserve focus, and nativ
                 await page.evaluate(async (theme) => { await window.launcher.invoke('settings.patch', { theme }); }, theme);
                 await page.reload();
                 await page.getByRole('button', { name: '设置', exact: true }).click();
-                await app.evaluate(({ BrowserWindow }, width) => BrowserWindow.getAllWindows()[0].setSize(width, 820), width);
+                await app.evaluate(({ BrowserWindow }, width) => BrowserWindow.getAllWindows()[0].setSize(width, width === 960 ? 640 : 820), width);
                 await page.getByRole('heading', { name: '启动选项', exact: true }).evaluate(node=>node.scrollIntoView({block:'start'}));
                 await page.waitForTimeout(150);
                 await page.screenshot({ path: `validation/pcl-launch-settings-${theme}-${width}.png` });
+                if(width===960){
+                    expect(await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].getSize())).toEqual([960,640]);
+                    await page.getByRole('radiogroup',{name:'启动选项范围',exact:true}).getByRole('radio',{name:'全局启动选项',exact:true}).click();
+                    const command=page.getByLabel('本地启动前命令',{exact:true});await command.focus();await expect(command).toBeFocused();await expect(command).toBeInViewport();
+                    await page.waitForTimeout(150);await page.screenshot({path:`validation/pcl-launch-fix1-${theme}-960x640-command.png`});
+                    const behavior=page.getByRole('radio',{name:'保持窗口',exact:true});await behavior.focus();await expect(behavior).toBeFocused();await expect(behavior).toBeInViewport();
+                    const priority=page.getByRole('radio',{name:'正常',exact:true});await priority.focus();await expect(priority).toBeFocused();await expect(priority).toBeInViewport();
+                    const save=page.getByRole('button',{name:'保存启动选项',exact:true});await save.focus();await expect(save).toBeFocused();await expect(save).toBeInViewport();
+                    await page.waitForTimeout(150);await page.screenshot({path:`validation/pcl-launch-fix1-${theme}-960x640-save.png`});
+                }
             }
         await page.getByRole('button', { name: '首页', exact: true }).click();
         await page.getByRole('button', { name: '启动游戏', exact: true }).click();
