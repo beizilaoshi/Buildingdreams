@@ -1,6 +1,19 @@
 # 2026-11-04 Windows 发行验收
 
-## 当前紧凑卡片与任务/通知发行验收（9882aed）
+## 当前发布验收（ca2bea5，2026-11-05）
+
+按用户最新要求先发布已审阅的可用版本，后续缺失功能优先选择性移植 PCL。Task4C 与6B均经过独立审阅及修复复审；Task5版本维护源码未完成，未混入发行包。以下旧批次段落是历史验收记录，以本节及当前哈希表为准。
+
+隔离 `git archive ca2bea5` 快照在 `validation/release-ca2bea5` 构建。共享依赖链接首次使许可清单路径不正确，检查明确失败，记录 `validation-launch-{dist,package}-preflight.log`；以 Node `--preserve-symlinks` 重新生成后完整重打包，未修改产品源码。最终 `validation-launch-{dist,package,desktop}.log` 均成功。788项asar、33项依赖清单、62个编译文件逐字节一致（`validation/release-ca2bea5/validation/dist-asar.json`）。实际EXE的DPAPI、本地身份重启、禁用GPU、运行许可及便携包所有权/隔离检查通过；NSIS静态84文件/4目录/403393531字节通过（`validation-launch-nsis.log`），未执行系统安装/卸载。
+
+实际发行EXE的卡片设置保存/重载、空闲状态IPC和本地脱敏脚本导出通过（`validation-launch-feature.log`、快照下`validation/launch-feature/report.json`）。保存对话框受控替换，未启动游戏；真实游戏证据为源码阶段1.21.1以1100×700初始化并停止owned PID33456，非真实微软账号游玩认证。脚本只导出实际argv，不包含前命令或窗口编排；显卡路由仍由系统决定。
+
+4C最终覆盖39单测/3Electron；6B修复覆盖25单测/1Electron及真实960×640双主题上下滚动与Save可达性。6B一次全量记录为311/312单测（旧内容安装5秒超时，定向11/11通过）、29/30Electron（发现原生select，修为卡片后定向2/2通过），未虚称一次全绿。最终类型检查/构建通过。完整报告及独立结论在SDD任务4C/6B报告中。
+
+发布目录EXE和app.asar与验收快照哈希一致；先前9882aed包保留在`validation/release-previous-9882aed`。原始档案、美术和参考项目未改动。原PCL两张截图已保留原release路径。真实微软OAuth、授权CF联网、完整PCL功能仍未全部验收。
+
+
+## 历史紧凑卡片与任务/通知发行验收（9882aed）
 
 Task4B 双源浏览/安装及紧凑项目卡片、Task4E 全局任务/通知、Task4F 构建清理分别通过独立规格和质量审阅。卡片实测约95像素高、44像素图标，查询/版本/搜索同排；1280×820首条结果顶部约523像素，960×640约512像素，未出现横向溢出。首页保持原布局；任务/通知390像素面板、30条会话记录、3条浮动提示，实际取消/重试、终态去重、计时暂停、键盘/焦点均有回归。未知来源 Java 取消文案及进度过度播报小项已关闭。
 
@@ -114,14 +127,14 @@ Java 自动选择、全局/实例手动配置、关闭自动获取、明确系�
 
 | 发行文件（release/） | 字节 | SHA256 |
 | --- | --- | --- |
-| 筑梦启动器-0.1.0-x64-portable.exe | 131216408 | 236c87efab2a60e0957f75022a0591d6de698184939d6877be713983c52d0ae9 |
-| 筑梦启动器-0.1.0-x64-nsis.exe | 142826312 | 2929f2e73172ea8cda218d901dc92bddd6bbf7bd38057ae95e6fc2f1fdc424f9 |
+| 筑梦启动器-0.1.0-x64-portable.exe | 131204123 | 6921c51914fbd4d5a949873b7a697b1e9f024468fca66d64afee5e1f9e75dbf5 |
+| 筑梦启动器-0.1.0-x64-nsis.exe | 142839090 | 2c2b08e908e1463d12c25a3e4e72dacbfff1317e344ebaabc3e79befa1cce3f1 |
 
 另有 `release/SHA256SUMS`、NSIS blockmap 与 `release/win-unpacked/筑梦启动器.exe`。未配置签名证书，electron-builder 明确跳过签名；不能声称 Windows 发布者已认证。
 
 `npm run verify:package` 通过，当前日志 `validation-feedback-package.log`，机器记录 `validation/package/package-report.json`：
 
-- 当前 asar 782 项；package.name 为 zhumeng-launcher，author 为杯艺宣（首次验收为 754 项）。
+- 当前 asar 788 项；package.name 为 zhumeng-launcher，author 为杯艺宣（首次验收为 754 项）。
 - 33 项解析运行时许可清单（含类型依赖与嵌套版本）；实际运行依赖均存在并匹配版本，包含新增 pngjs 与 PCL 方块资源通知。
 - 所有复制美术逐字节匹配，主页/开场等资源在包内；预加载和生产 JS/CSS/HTML 均在包内。
 - 自有编译资源无来源绝对路径或已知令牌形态；包中无 tests、scripts、validation、旧项目、账号库、settings/instances 或 .env。扫描范围与规则写在脚本中，不能保证识别任意未知秘密；本次构建本就未引入真实凭据。
