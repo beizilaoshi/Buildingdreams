@@ -1,3 +1,4 @@
+import { launchControls } from "../components/launch-controls";
 import { api, state, selected, account, e, button, go, notify } from "../ui";
 import { choice } from "../components/choice";
 import { dialog } from "../components/dialog";
@@ -48,6 +49,7 @@ export function home() {
   if (state.instances.length > 1) actions.append(button("切换游戏", chooseGame, "quiet"));
   actions.append(button("管理游戏库", () => go("library"), "quiet"));
   launch.append(actions);
+  if(item)launch.append(launchControls(item.id));
   const javaStatus = e("div","java-task-summary"); javaStatus.setAttribute("role","group"); javaStatus.setAttribute("aria-label","Java 配置任务");
   const updateJavaTask = () => {
     const task = state.tasks.filter(t=>t.label.includes("自动配置 Java")).at(-1);

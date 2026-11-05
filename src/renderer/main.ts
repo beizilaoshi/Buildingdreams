@@ -98,6 +98,13 @@ window.addEventListener("navigate", (event) =>
 );
 async function init() {
   try {
+    const launchPhases=new Map<string,string>();
+    window.launcher.onLaunch(snapshot=>{
+      const previous=launchPhases.get(snapshot.instanceId);launchPhases.set(snapshot.instanceId,snapshot.phase);
+      if(previous!==snapshot.phase&&snapshot.phase==='exited')notify(snapshot.code===0?'游戏正常退出':'游戏已退出，请查看启动日志',{kind:snapshot.code===0?'success':'warning'});
+      if(previous!==snapshot.phase&&snapshot.phase==='cancelled')notify('所选游戏启动或运行已停止',{kind:'info'});
+      for(const node of Array.from(main.querySelectorAll<HTMLElement>('.launch-controls')))if(node.dataset.instance===snapshot.instanceId)node.dispatchEvent(new CustomEvent('launch-state',{detail:snapshot}));
+    });
     const transitions = new TaskTransitions();
     let bootstrapping = true;
     const buffered: TaskSnapshot[] = [];

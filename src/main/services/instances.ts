@@ -1,3 +1,4 @@
+import { validateLaunchSettings } from "../../shared/launch-settings";
 import {
   readdir,
   readFile,
@@ -227,6 +228,14 @@ export class InstanceService {
   async resolve(id: string): Promise<ResolvedVersion> {
     const item = await this.get(id);
     return Version.parse(item.resourceDir, item.versionId);
+  }
+  async patchLaunch(id: string, launch: unknown): Promise<Instance> {
+    const valid = validateLaunchSettings(launch);
+    await this.get(id);
+    const item = this.items.find(x => x.id === id)!;
+    const previous = item.launch; item.launch = valid;
+    try { await this.save(); } catch(error) { item.launch = previous; throw error; }
+    return structuredClone(item);
   }
   async patch(
     id: string,

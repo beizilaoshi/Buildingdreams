@@ -1,3 +1,4 @@
+import { validateLaunchSettings } from "../shared/launch-settings";
 import type { CommandRouter } from "./ipc";
 import { noPayload } from "./ipc";
 import { InstanceService } from "./services/instances";
@@ -73,6 +74,7 @@ export function registerGameCommands(
       undefined,
       async () => (await defaults?.())?.javaPath ?? "",
       async () => (await defaults?.())?.autoDownloadJava !== false,
+      async () => (await defaults?.())?.launch ?? {},
     );
   const install = new InstallService(
     instances,
@@ -254,6 +256,10 @@ export function registerGameCommands(
     },
     (data) => launch.launch(data.instanceId, data.accountId),
   );
+  router.register("launch.status", text, async id=>launch.status(id));
+  router.register("launch.stop", text, id=>launch.stop(id));
+  router.register("launch.cancel", text, id=>launch.cancel(id));
+  router.register("instances.launchSettings", value=>{const data=fields(value,["id","launch"]);return {id:text(data.id),launch:validateLaunchSettings(data.launch)};}, data=>instances.patchLaunch(data.id,data.launch));
   router.register("launch.logs", text, async (id) => launch.logs(id));
   return { instances, java, launch, tasks, network, install, loaders };
 }

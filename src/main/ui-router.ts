@@ -1,3 +1,5 @@
+import type { LaunchService } from "./services/launch";
+import { publishLaunchScript } from "./services/launch-export";
 import { rememberModSelection } from "./services/mod-selection";
 import { app, BrowserWindow, dialog, shell, protocol, net } from "electron";
 import { copyFile, mkdir, stat, readFile } from "node:fs/promises";
@@ -19,7 +21,20 @@ export function registerUiCommands(
   router: CommandRouter,
   instances: InstanceService,
   getWindow: () => BrowserWindow | null,
+  launch?: LaunchService,
 ) {
+  router.register('launch.export', value=>{
+    if(!value||typeof value!=='object'||Array.isArray(value))throw Error('无效导出参数');
+    const data=value as Record<string,unknown>;
+    if(Object.keys(data).some(k=>!['instanceId','environment'].includes(k))||typeof data.instanceId!=='string'||!data.instanceId||data.instanceId.length>4096||typeof data.environment!=='boolean')throw Error('无效导出参数');
+    return {instanceId:data.instanceId,environment:data.environment};
+  },async data=>{
+    if(!launch)throw Error('启动服务未连接');
+    const script=await launch.exportScript(data.instanceId,data.environment);
+    const result=await dialog.showSaveDialog(getWindow()!,{title:'导出脱敏启动脚本',defaultPath:'启动游戏.ps1',filters:[{name:'PowerShell',extensions:['ps1']}],properties:['showOverwriteConfirmation']});
+    if(result.canceled||!result.filePath)return null;
+    return publishLaunchScript(result.filePath,script);
+  });
   router.register(
     "window.action",
     (value) => {

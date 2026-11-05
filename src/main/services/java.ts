@@ -17,6 +17,8 @@ export function parseJavaOutput(path: string, output: string): JavaRuntime {
     return { path, version, major, arch: output.match(/os.arch\s*=\s*(\S+)/)?.[1] ?? "unknown" };
 }
 export interface JavaResolveOptions {
+    /** Main-only caller ownership, never accepted from renderer. */
+    ownerScope?: string;
     memoryMb: number;
     manualPath?: string;
     autoDownload?: boolean;
@@ -85,7 +87,7 @@ export class JavaService {
         if (!this.managed || !this.tasks)
             throw new Error("Java 自动下载服务尚未连接");
         const requirement = javaRequirement(input);
-        const key = JSON.stringify([requirement, options?.manualPath, options?.memoryMb, options?.autoDownload]);
+        const key = JSON.stringify([requirement, options?.manualPath, options?.memoryMb, options?.autoDownload, options?.ownerScope]);
         const active = this.configuring.get(key);
         if (active)
             return active;
@@ -124,7 +126,7 @@ export class JavaService {
             throw new Error(`需要 Java ${plan.requirement.preferredMajor}；${plan.reason}`);
         if (process.platform !== "win32" || process.arch !== "x64")
             throw new Error("自动下载目前支持 Windows x64；请手动选择当前系统兼容的 Java");
-        const id = this.ensure(input);
+        const id = this.ensure(input, options.ownerScope ? { ...options, context: undefined } : undefined);
         const abort = () => { void this.tasks!.cancel(id); };
         options.context?.signal.addEventListener("abort", abort, { once: true });
         try {

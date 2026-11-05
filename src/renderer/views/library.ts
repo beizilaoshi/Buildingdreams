@@ -1,3 +1,4 @@
+import { launchControls } from "../components/launch-controls";
 import {
   api,
   state,
@@ -98,7 +99,7 @@ export function library() {
           "quiet",
         ),
       );
-      card.append(actions);
+      card.append(actions,launchControls(item.id));
       grid.append(card);
     }
     if (!state.instances.length) {

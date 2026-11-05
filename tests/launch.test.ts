@@ -404,3 +404,22 @@ it("router parent cancellation detaches a follower task while another game compl
         f.restore();
     }
 });
+
+it("same Minecraft and settings launch owners cancel independently over one verified archive",async()=>{
+ const f=await managedRouterFixture(true);vi.spyOn(f.services.java,"detect").mockResolvedValue([]);
+ const make=(ownerScope:string)=>f.services.tasks.start(ownerScope,context=>f.services.java.resolve({minecraft:"1.20.4",metadataMajor:17},{ownerScope,memoryMb:1024,autoDownload:true,context}));
+ const a=make("game-a"),b=make("game-b");const first=f.services.tasks.wait(a).catch(e=>e),second=f.services.tasks.wait<import("../src/shared/types").JavaRuntime>(b);
+ try {await vi.waitFor(()=>expect(f.count()).toBe(1));expect(f.services.tasks.list().filter(t=>t.label.startsWith("自动配置 Java"))).toHaveLength(2);await f.services.tasks.cancel(a);expect(f.services.tasks.list().find(t=>t.id===b)?.status).toBe("running");f.release();expect((await second).major).toBe(17);expect(f.count()).toBe(1);}
+ finally {f.release();await Promise.allSettled([first,second]);f.restore();}
+});
+
+it("two actual launch preparations with identical Java contexts isolate selected cancellation",async()=>{
+ const f=await managedRouterFixture(true);vi.spyOn(f.services.java,"detect").mockResolvedValue([]);
+ const original=f.instances.find(i=>i.minecraft==='1.20.4')!;await f.services.instances.patch(original.id,{memoryMb:1024,javaArgs:[],javaPath:''});
+ const a=await f.services.instances.get(original.id);const b=await f.services.instances.register({...a,id:'second-owned-game',name:'second-owned-game'});
+ await writeFile(join(a.resourceDir,'versions','1.20.4','1.20.4.jar'),'fixture not executed');
+ let spawned=0;const launch=new LaunchService(f.services.instances,f.services.java,async()=>({name:'Test',uuid:'fixture-id',accessToken:'fixture-token'}),async()=>{spawned++;return spawn(process.execPath,['-e','setInterval(()=>{},1000)']);});
+ const first=launch.launch(a.id,'local');const rejected=expect(first).rejects.toThrow();const second=launch.launch(b.id,'local');
+ try{await vi.waitFor(()=>expect(f.count()).toBe(1));await launch.cancel(a.id);await rejected;expect(launch.isBusy(b.id)).toBe(true);f.release();expect((await second).pid).toBeGreaterThan(0);expect(spawned).toBe(1);expect(f.count()).toBe(1);}
+ finally{f.release();await Promise.allSettled([first,second]);await launch.stop(b.id);f.restore();}
+});

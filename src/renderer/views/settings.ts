@@ -1,3 +1,4 @@
+import { launchSettingsCard } from "../components/launch-settings";
 import { choice } from "../components/choice";
 import {
   api,
@@ -426,6 +427,7 @@ export function settings() {
     ),
   );
   node.append(advanced);
+  node.append(launchSettingsCard());
   return node;
 }
 function deviceLogin(login: DeviceLogin, done: () => Promise<void>) {

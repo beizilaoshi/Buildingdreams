@@ -1,5 +1,7 @@
+import { DEFAULT_LAUNCH, effectiveLaunchSettings, validateLaunchSettings } from "./launch-settings";
 import type { Settings } from './types';
 export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({
+  launch: structuredClone(DEFAULT_LAUNCH),
   theme: 'system', wallpaper: 'builtin:moon-lake', wallpaperFit: 'cover', wallpaperBrightness: 0.8, wallpaperBlur: 0,
   glassOpacity: 0.65, glassBlur: 24, glassRefraction: 0.35, accentColor: '#93a8ff', cornerRadius: 20,
   density: 'comfortable', navigationLabels: true, libraryView: 'cards', openingTheme: 'dream', openingSpeed: 1,
@@ -21,7 +23,7 @@ export function validateSettingsPatch(input: unknown, clamp = false): Partial<Se
     if (!Object.hasOwn(DEFAULT_SETTINGS, key)) throw new Error(`未知配置项: ${key}`);
     const field = key as keyof Settings;
     const range = ranges[field];
-    if (range) {
+    if (field === 'launch') { result[key] = effectiveLaunchSettings(validateLaunchSettings(value)); } else if (range) {
       if (typeof value !== 'number' || !Number.isFinite(value)) throw new Error(`无效数字: ${key}`);
       if (!clamp && (value < range[0] || value > range[1])) throw new Error(`配置超出范围: ${key}`);
       result[key] = Math.max(range[0], Math.min(range[1], value));

@@ -1,3 +1,4 @@
+import type { LaunchSettings } from "./launch-settings";
 import type { MinecraftCatalog } from "./minecraft-versions";
 import type {
   ContentFilter,
@@ -8,6 +9,7 @@ import type {
   ModBatchAction, ModBatchItem, ModBatchResult, ModUpdateCheck,
 } from "./content";
 export interface Settings {
+  launch: LaunchSettings;
   theme: "light" | "dark" | "system";
   wallpaper: string;
   wallpaperFit: "cover" | "contain" | "stretch";
@@ -68,7 +70,12 @@ export interface LaunchEvent {
   code?: number | null;
   signal?: string | null;
 }
+export interface LaunchState {
+  instanceId: string; phase: "idle" | "preparing" | "running" | "stopping" | "exited" | "failed" | "cancelled";
+  pid?: number; code?: number | null; signal?: string | null; error?: string; time: number;
+}
 export interface Instance {
+  launch?: Partial<LaunchSettings>;
   versionId: string;
   resourceDir: string;
   status: "ready" | "invalid";
@@ -312,6 +319,11 @@ export interface CommandMap {
     payload: { instanceId: string; accountId: string };
     result: { pid: number };
   };
+  "launch.status": { payload: string; result: LaunchState };
+  "launch.stop": { payload: string; result: LaunchState };
+  "launch.cancel": { payload: string; result: LaunchState };
+  "launch.export": { payload: {instanceId: string; environment: boolean}; result: string | null };
+  "instances.launchSettings": { payload: {id: string; launch: Partial<LaunchSettings>}; result: Instance };
   "launch.logs": { payload: string; result: LaunchEvent[] };
   "settings.read": { payload: undefined; result: Settings };
   "settings.patch": { payload: Partial<Settings>; result: Settings };
@@ -323,6 +335,7 @@ export interface LauncherBridge {
     command: K,
     payload: CommandMap[K]["payload"],
   ): Promise<CommandMap[K]["result"]>;
+  onLaunch(callback: (state: LaunchState) => void): () => void;
   onTask(callback: (task: TaskSnapshot) => void): () => void;
 }
 declare global {

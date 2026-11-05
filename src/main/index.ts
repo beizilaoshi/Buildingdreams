@@ -56,7 +56,7 @@ async function createWindow(): Promise<void> {
   const providerSecrets = new ProviderSecrets(join(app.getPath("userData"), "providers.vault"), safeStorage);
   const content = registerModCommands(router, game, providerSecrets);
   registerPackCommands(router, game, content.modrinth, content.curseforge);
-  registerUiCommands(router, game.instances, () => window);
+  registerUiCommands(router, game.instances, () => window, game.launch);
   router.register("settings.read", noPayload, () => store.read());
   router.register(
     "settings.patch",
@@ -97,6 +97,10 @@ async function createWindow(): Promise<void> {
   const unsubscribeTasks = game.tasks.onSnapshot((task) => {
     if (!contents.isDestroyed()) contents.send("launcher:task", task);
   });
+  const launchState = (state: import('../shared/types').LaunchState) => { if(!contents.isDestroyed())contents.send('launcher:launch',state); };
+  game.launch.events.on('state',launchState);
+  game.launch.windowAction = action => { if(!window||window.isDestroyed())return; if(action==='hide')window.hide(); else if(action==='minimize')window.minimize(); else {window.show();if(window.isMinimized())window.restore();} };
+  window.once('closed',()=>{game.launch.dispose();game.launch.events.off('state',launchState);});
   window.once("closed", unsubscribeTasks);
   ipcMain.removeHandler("launcher:invoke");
   ipcMain.handle(
