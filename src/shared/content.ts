@@ -130,5 +130,5 @@ export function newPackName(value: string): string {
 }
 export type ModBatchAction = "enable" | "disable" | "remove" | "update";
 export interface ModBatchItem { fileName: string; sha1: string; versionId?: string }
-export interface ModBatchResult { fileName: string; status: "completed" | "failed" | "skipped"; error?: string }
+export interface ModBatchResult { fileName: string; status: "completed" | "failed" | "skipped"; reason?: "previously-completed"; error?: string }
 export interface ModUpdateCheck { updates: ModUpdate[]; errors: {fileName: string; error: string}[] }

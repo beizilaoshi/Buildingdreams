@@ -512,16 +512,32 @@ export class ModService {
   private batchResults = new Map<string, ModBatchResult[]>();
   startBatchUpdate(id: string, items: ModBatchItem[]): string {
     validateBatch("update", items);
-    let taskId = "";
-    taskId = this.tasks.start("批量更新 Mod", async context => {
-      const results = await this.batch(id, "update", items, context);
-      this.batchResults.set(taskId, results);
-      if (context.signal.aborted) throw new Error("批量更新已取消");
-      if (results.some(r => r.status !== "completed")) throw new Error("部分 Mod 更新失败，请查看逐项结果");
-      return results;
+    const reviewed = items.map(item => ({...item}));
+    const completed = new Set<string>();
+    // A retried historical task can be invoked more than once. Serialize this family's
+    // attempts so an overlapping retry cannot replay an already published item.
+    let priorAttempt: Promise<unknown> = Promise.resolve();
+    return this.tasks.start("批量更新 Mod", context => {
+      const attempt = priorAttempt.catch(() => {}).then(async () => {
+        if (!context.taskId) throw new Error("缺少任务执行标识");
+        const pending = reviewed.filter(item => !completed.has(item.fileName));
+        const actual = pending.length ? await this.batch(id, "update", pending, context) : [];
+        for (const result of actual) if (result.status === "completed") completed.add(result.fileName);
+        const results: ModBatchResult[] = reviewed.map(item =>
+          actual.find(result => result.fileName === item.fileName) ??
+          {fileName:item.fileName,status:"skipped",reason:"previously-completed"});
+        // Each execution owns an immutable report under its actual TaskService ID.
+        this.batchResults.set(context.taskId, results.map(result => ({...result})));
+        if (context.signal.aborted) throw new Error("批量更新已取消");
+        if (results.some(result => result.status !== "completed" && result.reason !== "previously-completed"))
+          throw new Error("部分 Mod 更新失败，请查看逐项结果");
+        return results;
+      });
+      priorAttempt = attempt;
+      return attempt;
     });
-    return taskId;
   }
+
   batchResult(taskId: string): ModBatchResult[] | null {
     return this.batchResults.get(taskId)?.map(r => ({...r})) ?? null;
   }

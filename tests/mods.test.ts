@@ -660,3 +660,33 @@ it("local source manifest cannot override actual filename or inject unvalidated 
  await writeFile(join(f.root,"mods",".zhumeng-mods.json"),JSON.stringify({"real.jar":{sha1,projectId:"p",versionId:"v",fileName:"fake.jar",enabled:false,name:"Injected",loader:"fabric"}}));
  const [mod]=await f.mods.list("i");expect(mod.fileName).toBe("real.jar");expect(mod.enabled).toBe(true);expect(mod.name).toBeUndefined();expect(mod.loader).toBeUndefined();expect(mod.provider).toBe("modrinth");
 });
+it("TOML rejects fields embedded in multiline descriptions and mismatched delimiters",async()=>{
+ const f=await fixture();await mkdir(join(f.root,"mods"));const {ZipFile}=await import("yazl");
+ const examples=[['unclosed.jar','[[mods]]\ndescription="unclosed\ndisplayName="Not a field"'],['embedded.jar','[[mods]]\ndescription="""\ndisplayName="Not actual name"\n"""'],['mismatch.jar','[[mods]]\ndisplayName="Forged\'']];
+ for(const [name,text] of examples){const zip=new ZipFile(),chunks:Buffer[]=[];zip.addBuffer(Buffer.from(text),'META-INF/mods.toml');const done=new Promise<Buffer>(r=>{zip.outputStream.on('data',c=>chunks.push(c));zip.outputStream.on('end',()=>r(Buffer.concat(chunks)));});zip.end();await writeFile(join(f.root,'mods',name),await done);}
+ const list=await f.mods.list('i');for(const mod of list){expect(mod.name).toBeUndefined();expect(mod.parseWarning).toBeTruthy();}
+});
+it("global retry retains immutable reports, retries only unfinished items and preserves reviewed external bytes",async()=>{
+ const f=await fixture();f.version('old','a');f.version('other','b');await f.tasks.wait(f.mods.install('i','old'));await f.tasks.wait(f.mods.install('i','other'));
+ f.version('new','a');const b=f.version('newb','b'),url=b.files[0].url;b.files[0].url=url.replace('/jar','/unavailable');
+ const items=(await f.mods.list('i')).map(m=>({fileName:m.fileName,sha1:m.sha1,versionId:m.projectId==='a'?'new':'newb'}));
+ const first=f.mods.startBatchUpdate('i',items);await expect(f.tasks.wait(first)).rejects.toThrow();const firstResults=structuredClone(f.mods.batchResult(first));
+ expect(firstResults?.map(r=>r.status)).toEqual(['completed','failed']);
+ b.files[0].url=url;await writeFile(join(f.root,'mods','other.jar'),'external user bytes');
+ const external=f.tasks.retry(first);await expect(f.tasks.wait(external)).rejects.toThrow();expect(f.mods.batchResult(first)).toEqual(firstResults);
+ expect(f.mods.batchResult(external)).toEqual([{fileName:'old.jar',status:'skipped',reason:'previously-completed'},{fileName:'other.jar',status:'failed',error:'Mod 已发生变化，请刷新后重新选择'}]);
+ expect(await readFile(join(f.root,'mods','other.jar'),'utf8')).toBe('external user bytes');
+ await writeFile(join(f.root,'mods','other.jar'),f.bytes);const retry=f.tasks.retry(external);await f.tasks.wait(retry);
+ expect(retry).not.toBe(first);expect(f.mods.batchResult(first)).toEqual(firstResults);expect(f.mods.batchResult(retry)?.map(r=>[r.status,r.reason])).toEqual([['skipped','previously-completed'],['completed',undefined]]);
+ expect(f.tasks.list().find(t=>t.id===retry)?.status).toBe('completed');expect(await readFile(join(f.root,'mods','new.jar'))).toEqual(f.bytes);expect(await readFile(join(f.root,'mods','newb.jar'))).toEqual(f.bytes);
+});
+it("cancelled batch retry publishes pending items under its new ID and keeps cancelled results",async()=>{
+ const f=await fixture();f.version('old','a');await f.tasks.wait(f.mods.install('i','old'));f.version('new','a');const mod=(await f.mods.list('i'))[0];
+ const gate=f.gate(),first=f.mods.startBatchUpdate('i',[{fileName:mod.fileName,sha1:mod.sha1,versionId:'new'}]);await gate.downloading;const cancelling=f.tasks.cancel(first);gate.release();await cancelling;
+ const before=structuredClone(f.mods.batchResult(first));const retry=f.tasks.retry(first);await f.tasks.wait(retry);
+ expect(f.mods.batchResult(first)).toEqual(before);expect(f.mods.batchResult(retry)).toEqual([{fileName:'old.jar',status:'completed'}]);expect(await readFile(join(f.root,'mods','new.jar'))).toEqual(f.bytes);expect(f.tasks.list().find(t=>t.id===retry)?.status).toBe('completed');
+});
+it("TaskService provides each real retry its own execution identity",async()=>{
+ const tasks=new TaskService(),ids:(string|undefined)[]=[];let attempts=0;
+ const first=tasks.start('identity',async context=>{ids.push(context.taskId);if(!attempts++)throw new Error('first fails');return 'actual result';});await expect(tasks.wait(first)).rejects.toThrow();const retry=tasks.retry(first);expect(await tasks.wait(retry)).toBe('actual result');expect(ids).toEqual([first,retry]);
+});

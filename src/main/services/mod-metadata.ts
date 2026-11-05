@@ -8,9 +8,24 @@ function label(value: unknown): string | undefined {
 // Only single-line quoted literal fields in the first [[mods]] table are supported.
 // This deliberately does not claim to implement TOML interpolation or multiline strings.
 function toml(text: string): { name?: string; version?: string } {
+  // Fail closed on unsupported multiline strings before interpreting any apparent field.
+  // Otherwise description content could impersonate a displayName assignment.
+  if (text.includes('"""') || text.includes("'''")) throw new Error("不支持多行 TOML 字符串");
+  for (const line of text.split(/\r?\n/)) {
+    let quote: string | undefined;
+    for (let index = 0; index < line.length; index++) {
+      const char = line[index];
+      if (!quote) {
+        if (char === "#") break;
+        if (char === '"' || char === "'") quote = char;
+      } else if (char === "\\" && quote === '"') index++;
+      else if (char === quote) quote = undefined;
+    }
+    if (quote) throw new Error("不支持未闭合的 TOML 字符串");
+  }
   const first = text.split(/^\s*\[\[mods\]\]\s*$/m)[1]?.split(/^\s*\[/m)[0];
   if (!first) throw new Error("不支持的 TOML 元数据结构");
-  const field = (key: string) => label(first.match(new RegExp('^\\s*'+key+'\\s*=\\s*["\']([^"\'\\\\]*)["\']\\s*(?:#.*)?$', 'm'))?.[1]);
+  const field = (key: string) => label(first.match(new RegExp("^[ \\t]*"+key+"[ \\t]*=[ \\t]*([\"'])([^\"'\\r\\n\\\\]*)\\1[ \\t]*(?:#.*)?$", "m"))?.[2]);
   const name=field("displayName"),version=field("version");
   if (!name && !version) throw new Error("不支持的 TOML 元数据字段");
   return {name,version};

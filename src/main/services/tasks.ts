@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 import type { TaskSnapshot } from "../../shared/types";
 
 export interface TaskContext {
+  /** Present for TaskService executions; optional for compatible standalone contexts. */
+  readonly taskId?: string;
   signal: AbortSignal;
   report(progress: number, bytesPerSecond?: number): void;
 }
@@ -39,6 +41,7 @@ export class TaskService {
         snapshot.status = "running";
         this.emit(entry);
         const result = await job({
+          taskId: id,
           signal: controller.signal,
           report: (progress, rate = 0) => {
             snapshot.progress = Math.max(0, Math.min(1, progress));

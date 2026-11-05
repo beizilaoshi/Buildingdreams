@@ -44,8 +44,12 @@ test("local mods select visible, expose hidden selection, confirm exact files an
   await page.locator(".local-mods").scrollIntoViewIfNeeded();
   await page.waitForTimeout(500);
   for(const theme of ["dark","light"] as const){
-   await page.evaluate(async theme=>{await window.launcher.invoke("settings.patch",{theme});document.documentElement.dataset.theme=theme;},theme);
-   await page.screenshot({path:`scratch/pcl-mod-batch-${theme}-min.png`,fullPage:false});
+   await page.evaluate(theme=>window.launcher.invoke("settings.patch",{theme,reducedMotion:true}),theme);
+   await page.reload();await page.waitForSelector(".home-intro");await page.keyboard.press("Escape");
+   await page.getByRole("button",{name:"模组",exact:true}).click();await page.locator(".local-mods").scrollIntoViewIfNeeded();
+   await expect(page.locator("html")).toHaveAttribute("data-motion","reduced");
+   await page.waitForTimeout(100);
+   await page.screenshot({path:`scratch/pcl-mod-batch-fix1-${theme}-min.png`,fullPage:false});
   }
  }finally{await app.close();await rm(data,{recursive:true,force:true});}
 });
@@ -85,7 +89,7 @@ test("batch update UI waits for actual task results and keeps per-file HTTP fail
    const version=(id:string)=>({id,project_id:id.endsWith("a")?"a":"b",name:id,version_number:id,date_published:id.startsWith("old")?"2025-01-01":"2026-01-01",game_versions:["1.21.1"],loaders:["fabric"],dependencies:[],files:[{filename:id+".jar",url:"https://cdn.modrinth.com/"+id,primary:true,size:bytes.length,hashes:{sha1}}]});
    globalThis.fetch=async(url:any)=>{const u=new URL(String(url));
     if((globalThis as any).holdModCheck && u.pathname.includes("/project/")){(globalThis as any).modCheckPending=true;await new Promise<void>(r=>(globalThis as any).releaseModCheck=r);}
-    if(u.hostname==="cdn.modrinth.com"){await new Promise(r=>setTimeout(r,200));return u.pathname.endsWith("new-b")?new Response("unavailable",{status:503}):new Response(bytes);}
+    if(u.hostname==="cdn.modrinth.com"){if((globalThis as any).holdModDownload){(globalThis as any).modDownloadPending=true;await new Promise<void>(r=>(globalThis as any).releaseModDownload=r);}await new Promise(r=>setTimeout(r,200));return u.pathname.endsWith("new-b") && !(globalThis as any).retryModSuccess?new Response("unavailable",{status:503}):new Response(bytes);}
     if(u.pathname.includes("/project/")&&u.pathname.endsWith("/version")){const id=u.pathname.split("/").at(-2)!;return new Response(JSON.stringify([version("new-"+id),version("old-"+id)]));}
     if(u.pathname.includes("/version/"))return new Response(JSON.stringify(version(u.pathname.split("/").at(-1)!)));
     return new Response(JSON.stringify({hits:[],offset:0,limit:20,total_hits:0}));};
@@ -97,6 +101,35 @@ test("batch update UI waits for actual task results and keeps per-file HTTP fail
   await expect(local.locator(".local-operation-report")).toContainText("a.jar：已完成");await expect(local.locator(".local-operation-report")).toContainText("b.jar：失败");await expect(local.locator(".local-operation-report")).toContainText("HTTP 503");
   expect(await readFile(join(mods,"new-a.jar"),"utf8")).toBe(bytes);expect(await readFile(join(mods,"b.jar"),"utf8")).toBe(bytes);
   const tasks=await page.evaluate(()=>window.launcher.invoke("tasks.list",undefined));expect(tasks.find(t=>t.label==="批量更新 Mod")?.status).toBe("failed");
+  const originalId=tasks.find(t=>t.label==="批量更新 Mod")!.id;
+  const originalReport=await page.evaluate(id=>window.launcher.invoke("mods.batchResult",id),originalId);
+  await app.evaluate(()=>{(globalThis as any).retryModSuccess=true;});
+  await page.locator("#task-toggle").click();
+  await page.locator(`#task-panel [data-task-id="${originalId}"]`).getByRole("button",{name:"重试",exact:true}).click();
+  await expect.poll(()=>page.evaluate(async()=> (await window.launcher.invoke("tasks.list",undefined)).filter(t=>t.label==="批量更新 Mod").map(t=>t.status))).toEqual(["failed","completed"]);
+  const retryId=await page.evaluate(async()=> (await window.launcher.invoke("tasks.list",undefined)).filter(t=>t.label==="批量更新 Mod")[1].id);
+  expect(await page.evaluate(id=>window.launcher.invoke("mods.batchResult",id),originalId)).toEqual(originalReport);
+  expect(await page.evaluate(id=>window.launcher.invoke("mods.batchResult",id),retryId)).toEqual([{fileName:"a.jar",status:"skipped",reason:"previously-completed"},{fileName:"b.jar",status:"completed"}]);
+  expect(await readFile(join(mods,"new-b.jar"),"utf8")).toBe(bytes);
+  await page.keyboard.press("Escape");
+  const captured=await page.evaluate(async()=> (await window.launcher.invoke("instances.list",undefined)).find(i=>i.name==="1.21.1")!.id);
+  const reviewed=await page.evaluate(id=>window.launcher.invoke("mods.list",id),captured);
+  await app.evaluate(()=>{(globalThis as any).holdModDownload=true;});
+  const cancelledId=await page.evaluate(({id,items})=>window.launcher.invoke("mods.batchUpdate",{instanceId:id,items}),{id:captured,items:reviewed.map(m=>({fileName:m.fileName,sha1:m.sha1,versionId:m.projectId==="a"?"next-a":"next-b"}))});
+  await expect.poll(()=>app.evaluate(()=>Boolean((globalThis as any).modDownloadPending))).toBe(true);
+  await page.locator("#task-toggle").click();
+  await page.locator(`#task-panel [data-task-id="${cancelledId}"]`).getByRole("button",{name:"取消任务",exact:true}).click();
+  await app.evaluate(()=>{(globalThis as any).holdModDownload=false;(globalThis as any).releaseModDownload();});
+  await expect(page.locator(`#task-panel [data-task-id="${cancelledId}"]`)).toContainText("已取消");
+  const cancelledReport=await page.evaluate(id=>window.launcher.invoke("mods.batchResult",id),cancelledId);expect(cancelledReport?.map(r=>r.status)).toEqual(["skipped","skipped"]);
+  await page.locator(`#task-panel [data-task-id="${cancelledId}"]`).getByRole("button",{name:"重试",exact:true}).click();
+  await expect.poll(()=>page.evaluate(async()=> (await window.launcher.invoke("tasks.list",undefined)).filter(t=>t.label==="批量更新 Mod").map(t=>t.status))).toEqual(["failed","completed","cancelled","completed"]);
+  const cancelledRetry=await page.evaluate(async()=> (await window.launcher.invoke("tasks.list",undefined)).filter(t=>t.label==="批量更新 Mod")[3].id);
+  expect(await page.evaluate(id=>window.launcher.invoke("mods.batchResult",id),cancelledId)).toEqual(cancelledReport);
+  expect((await page.evaluate(id=>window.launcher.invoke("mods.batchResult",id),cancelledRetry))?.map(r=>r.status)).toEqual(["completed","completed"]);
+  expect(await readFile(join(mods,"next-a.jar"),"utf8")).toBe(bytes);expect(await readFile(join(mods,"next-b.jar"),"utf8")).toBe(bytes);
+  expect(await readFile(join(root,"versions","Other","mods","other.jar"),"utf8")).toBe("other");
+  await page.keyboard.press("Escape");
   await app.evaluate(()=>{(globalThis as any).holdModCheck=true;});
   await local.getByRole("button",{name:"检查更新",exact:true}).click();
   await expect.poll(()=>app.evaluate(()=>Boolean((globalThis as any).modCheckPending))).toBe(true);
