@@ -1,4 +1,4 @@
-# 2026-11-04 Windows 发行验收
+# Windows 发行验收（最新2026-11-05）
 
 ## 当前发布验收（ca2bea5，2026-11-05）
 
@@ -132,7 +132,7 @@ Java 自动选择、全局/实例手动配置、关闭自动获取、明确系�
 
 另有 `release/SHA256SUMS`、NSIS blockmap 与 `release/win-unpacked/筑梦启动器.exe`。未配置签名证书，electron-builder 明确跳过签名；不能声称 Windows 发布者已认证。
 
-`npm run verify:package` 通过，当前日志 `validation-feedback-package.log`，机器记录 `validation/package/package-report.json`：
+`npm run verify:package` 通过，当前日志 `validation-launch-package.log`，机器记录 `validation/release-ca2bea5/validation/package/package-report.json`：
 
 - 当前 asar 788 项；package.name 为 zhumeng-launcher，author 为杯艺宣（首次验收为 754 项）。
 - 33 项解析运行时许可清单（含类型依赖与嵌套版本）；实际运行依赖均存在并匹配版本，包含新增 pngjs 与 PCL 方块资源通知。
@@ -141,11 +141,11 @@ Java 自动选择、全局/实例手动配置、关闭自动获取、明确系�
 - Electron 运行文件、完整 LICENSE.electron.txt、约 5.7 MB LICENSES.chromium.html，以及 resources/notices 的完整正文/来源/补充许可证均存在。
 - 两个有效 MZ Windows 发行文件并生成 SHA256SUMS。Windows EXE ProductName/FileDescription 为筑梦启动器，CompanyName 为杯艺宣。
 
-用 electron-builder 缓存自带 7za 对当前 NSIS 执行 `t`，嵌入 payload 为 84 files / 4 folders / 403340533 bytes，`Everything is Ok`，退出码 0，日志 `validation-feedback-nsis.log`；出现 `There are data after the end of archive` 单条警告，原因是对可执行安装器内嵌 7z 的检查，文件尾仍有 NSIS 安装器内容。未通过运行安装器来验证卸载/系统注册。
+用 electron-builder 缓存自带 7za 对当前 NSIS 执行 `t`，嵌入 payload 为 84 files / 4 folders / 403393531 bytes，`Everything is Ok`，退出码 0，日志 `validation-launch-nsis.log`；出现 `There are data after the end of archive` 单条警告，原因是对可执行安装器内嵌 7z 的检查，文件尾仍有 NSIS 安装器内容。未通过运行安装器来验证卸载/系统注册。
 
 ## 实际发行版桌面与截图
 
-`node scripts/smoke-package.cjs`，当前输出 `validation-feedback-desktop.log`：
+`node scripts/smoke-package.cjs`，当前输出 `validation-launch-desktop.log`：
 
 `BUILT_DESKTOP_PASS: DPAPI, encrypted local identity restart, 9 screenshots, runtime licenses`
 
@@ -155,7 +155,7 @@ Java 自动选择、全局/实例手动配置、关闭自动获取、明确系�
 
 重启时同时传 `--disable-gpu`，主页与启动按钮可见，截图 `home-gpu-disabled.png`；证明软件路径下界面可用，未做 GPU 性能基准。portable EXE 通过真正自解压/启动自身 Electron（CDP 连接实际渲染窗口），主页、受限桥和 Node 隔离检查通过；关闭其窗口与自己的 bootstrap PID，未安装 NSIS。
 
-截图均在 `E:\筑梦启动器\validation\package\`：home-installed.png、library.png、download.png、mods.png、packs.png、personalize.png、settings.png、about.png、licenses.png、home-gpu-disabled.png、portable-home.png。主页选择实际 Live Vanilla 1.21.1；已检查主页、真实实例库、开发者仅杯艺宣的关于页，以及禁用 GPU 主页。其他页面截图可复现审阅。Task 7 的 1280/960 深浅主题、开场截图保留于 validation/task7。
+本次截图在 `E:\筑梦启动器\validation\release-ca2bea5\validation\package\`：home-installed.png、library.png、download.png、mods.png、packs.png、personalize.png、settings.png、about.png、licenses.png、home-gpu-disabled.png、portable-home.png。主页选择实际 Live Vanilla 1.21.1；已检查主页、真实实例库、开发者仅杯艺宣的关于页，以及禁用 GPU 主页。其他页面截图可复现审阅。Task 7 的 1280/960 深浅主题、开场截图保留于 validation/task7。
 
 ## 尚未验证的外部条件
 
