@@ -1,0 +1,9 @@
+# PCL native feasibility probe (Task 1 only)
+
+This is an unintegrated .NET Framework 4.8 WinExe proof harness, not an authentication backend. Build with `./build.ps1`, then run `./smoke.ps1` in PowerShell. VS MSBuild and installed net48 reference assemblies are required. No package restore is needed.
+
+The smoke controller pins the user-supplied original SHA256, copies it with the worker into a random ignored `runs/` directory, supplies private cwd/TEMP/TMP/profile environment directories, redirects inherited pipes, and sends only the probe/cancel commands. The worker independently pins its copied EXE before assembly loading, maps its own HKCU process view to an unpredictable dedicated key, validates synthetic sentinel separation, and only then loads PCL. Embedded dependencies are resolved only from the pinned binary's PCL.Resources and an exact four-name allowlist; no application startup is called.
+
+The probe initializes ModBase, ModMain and ModLaunch, checks private paths, nonnull queue/loader, emits observed helper signatures, checks EnumWindows for visible windows owned by its own PID at initialization/cancel checkpoints, and emits a timer heartbeat every five seconds. It restores the predefined key, reopens its own sentinel through HKCU, and deletes only its own random registry paths. No existing PCL configuration, registry account keys or logs are read. The original executable remains read-only.
+
+Limitations: checkpoint window enumeration cannot prove absence of a window shorter than a checkpoint interval. The harness does not invoke any authentication helper, process PCL prompts, run a WPF dispatcher, request a device code, test errors during authentication, or establish entitlement. It does not implement production transport bounds, account storage, or the controller's ten-second/long-wait UX. Those require a separate reviewed Task 2. Private copied binaries and run directories are ignored and must never be packaged or committed.
