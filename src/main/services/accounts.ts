@@ -115,15 +115,29 @@ export class AccountService {
       await this.load();
       const value = this.accounts.find((item) => item.summary.id === id);
       if (!value) throw new Error("账户不存在");
-      return { id, uuid: value.summary.uuid, kind: value.summary.kind, texture: value.texture };
+      return {
+        id,
+        uuid: value.summary.uuid,
+        kind: value.summary.kind,
+        texture: value.texture,
+      };
     });
-    return new AppearanceService(this.fetcher).get(a.id, a.uuid, a.kind, a.texture);
+    return new AppearanceService(this.fetcher).get(
+      a.id,
+      a.uuid,
+      a.kind,
+      a.texture,
+    );
   }
   addLocal(name: string): Promise<AccountSummary> {
     return this.serialized(async () => {
       if (!/^[A-Za-z0-9_]{3,16}$/.test(name))
         throw new Error("本地名称须为 3–16 位字母、数字或下划线");
       await this.load();
+      const existing = this.accounts.find(
+        (a) => a.summary.kind === "local" && a.summary.name === name,
+      );
+      if (existing) return this.summary(existing);
       const bytes = createHash("md5")
         .update("OfflinePlayer:" + name, "utf8")
         .digest();
@@ -144,6 +158,40 @@ export class AccountService {
     return this.serialized(async () => {
       await this.load();
       await this.save(this.accounts.filter((a) => a.summary.id !== id));
+    });
+  }
+  renameLocal(value: { id: string; name: string }): Promise<AccountSummary> {
+    return this.serialized(async () => {
+      if (!/^[A-Za-z0-9_]{3,16}$/.test(value.name))
+        throw new Error("本地名称须为 3–16 位字母、数字或下划线");
+      await this.load();
+      const account = this.accounts.find((a) => a.summary.id === value.id);
+      if (!account) throw new Error("账户不存在");
+      if (account.summary.kind !== "local")
+        throw new Error("Microsoft 玩家名须在官方个人资料中修改");
+      if (
+        this.accounts.some(
+          (a) =>
+            a !== account &&
+            a.summary.kind === "local" &&
+            a.summary.name === value.name,
+        )
+      )
+        throw new Error("已有同名本地账号，请选择该账号");
+      const bytes = createHash("md5")
+        .update("OfflinePlayer:" + value.name, "utf8")
+        .digest();
+      bytes[6] = (bytes[6] & 15) | 48;
+      bytes[8] = (bytes[8] & 63) | 128;
+      const summary = {
+        ...account.summary,
+        name: value.name,
+        uuid: bytes.toString("hex"),
+      };
+      await this.save(
+        this.accounts.map((a) => (a === account ? { ...a, summary } : a)),
+      );
+      return { ...summary };
     });
   }
   private async request(

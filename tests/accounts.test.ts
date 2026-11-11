@@ -47,7 +47,11 @@ const device = {
 test("local account appearance is explicit default and performs no network requests", async () => {
   const s = service();
   const a = await s.addLocal("Steve");
-  expect(await s.appearance(a.id)).toEqual({ accountId: a.id, source: "default", reason: "local" });
+  expect(await s.appearance(a.id)).toEqual({
+    accountId: a.id,
+    source: "default",
+    reason: "local",
+  });
   expect(requests).toHaveLength(0);
 });
 function success(items = [{ name: "game_minecraft" }]) {
@@ -126,14 +130,24 @@ test("active texture metadata survives encrypted login/refresh without entering 
   const url = "https://textures.minecraft.net/texture/" + "b".repeat(64);
   const s = service();
   const chain = success();
-  (chain[5] as any).skins = [{ state: "INACTIVE", url: "https://evil.invalid/a" }, { state: "ACTIVE", url }];
+  (chain[5] as any).skins = [
+    { state: "INACTIVE", url: "https://evil.invalid/a" },
+    { state: "ACTIVE", url },
+  ];
   replies = [device, ...chain];
-  const d = await s.beginMicrosoftLogin(); now += 5000;
+  const d = await s.beginMicrosoftLogin();
+  now += 5000;
   await s.pollMicrosoftLogin(d.loginId);
-  const persisted = JSON.parse(protector.decryptString(await readFile(join(dir, "accounts.vault"))));
+  const persisted = JSON.parse(
+    protector.decryptString(await readFile(join(dir, "accounts.vault"))),
+  );
   expect(persisted[0].texture).toBe(url);
   expect(JSON.stringify(await s.list())).not.toMatch(/texture|SECRET|skins/);
-  replies = [new Response(new Uint8Array(PNG.sync.write(new PNG({ width: 64, height: 64 }))))];
+  replies = [
+    new Response(
+      new Uint8Array(PNG.sync.write(new PNG({ width: 64, height: 64 }))),
+    ),
+  ];
   const appearance = await service().appearance((await s.list())[0].id);
   expect(appearance.source).toBe("official");
   expect(requests.at(-1).url).toBe(url);
@@ -143,15 +157,41 @@ test("active texture metadata survives encrypted login/refresh without entering 
   (next[5] as any).skins = [];
   replies = next;
   await s.getLaunchIdentity((await s.list())[0].id);
-  expect(JSON.parse(protector.decryptString(await readFile(join(dir, "accounts.vault"))))[0].texture).toBeNull();
+  expect(
+    JSON.parse(
+      protector.decryptString(await readFile(join(dir, "accounts.vault"))),
+    )[0].texture,
+  ).toBeNull();
 });
 test("legacy encrypted vault without texture remains launch compatible and fetches only its public official UUID", async () => {
   const uuid = "0123456789abcdef0123456789abcdef";
-  await writeFile(join(dir, "accounts.vault"), protector.encryptString(JSON.stringify([{ summary: { id: "legacy", name: "Steve", uuid, kind: "microsoft", status: "ready" }, accessToken: "SECRET_GAME", expiresAt: now + 3600000 }])));
+  await writeFile(
+    join(dir, "accounts.vault"),
+    protector.encryptString(
+      JSON.stringify([
+        {
+          summary: {
+            id: "legacy",
+            name: "Steve",
+            uuid,
+            kind: "microsoft",
+            status: "ready",
+          },
+          accessToken: "SECRET_GAME",
+          expiresAt: now + 3600000,
+        },
+      ]),
+    ),
+  );
   const s = service();
   replies = [{ id: uuid, properties: [] }];
-  expect(await s.appearance("legacy")).toMatchObject({ source: "default", reason: "missing" });
-  expect(requests[0].url).toBe("https://sessionserver.mojang.com/session/minecraft/profile/" + uuid);
+  expect(await s.appearance("legacy")).toMatchObject({
+    source: "default",
+    reason: "missing",
+  });
+  expect(requests[0].url).toBe(
+    "https://sessionserver.mojang.com/session/minecraft/profile/" + uuid,
+  );
   expect(requests[0].init.headers).toBeUndefined();
   expect((await s.getLaunchIdentity("legacy")).accessToken).toBe("SECRET_GAME");
 });
@@ -187,6 +227,79 @@ test("local identity has vanilla offline UUID and no encryption fallback", async
   expect((await s.getLaunchIdentity(a.id)).accessToken).toBeTruthy();
   const bad = service("", { ...protector, isEncryptionAvailable: () => false });
   await expect(bad.addLocal("Steve")).rejects.toThrow("加密");
+});
+test("offline rename retains record identity, recalculates UUID and persists other accounts", async () => {
+  const s = service();
+  const a = await s.addLocal("Steve"),
+    other = await s.addLocal("Alex");
+  const renamed = await s.renameLocal({ id: a.id, name: "Notch" });
+  expect(renamed).toEqual({
+    ...a,
+    name: "Notch",
+    uuid: "b50ad385829d3141a2167e7d7539ba7f",
+  });
+  expect(await service().list()).toEqual([renamed, other]);
+  expect(await s.addLocal("Notch")).toEqual(renamed);
+  expect(await s.list()).toHaveLength(2);
+});
+test("offline rename rejects invalid, absent, Microsoft and duplicate targets without changing vault", async () => {
+  const s = service();
+  const a = await s.addLocal("Steve");
+  await s.addLocal("Alex");
+  replies = [device, ...success()];
+  const d = await s.beginMicrosoftLogin();
+  now += 5000;
+  await s.pollMicrosoftLogin(d.loginId);
+  const before = await s.list();
+  for (const value of [
+    { id: a.id, name: "x" },
+    { id: a.id, name: "中文名" },
+    { id: "missing", name: "Notch" },
+    { id: a.id, name: "Alex" },
+    { id: before[2].id, name: "Notch" },
+  ])
+    await expect(s.renameLocal(value)).rejects.toThrow();
+  expect(await s.list()).toEqual(before);
+  expect(await service().list()).toEqual(before);
+});
+test("rename IPC validates exact fields and clipboard only accepts bounded device codes", async () => {
+  const s = service(),
+    router = new CommandRouter();
+  let copied = "";
+  registerAccountCommands(router, s, async (code) => {
+    copied = code;
+  });
+  const a = await s.addLocal("Steve");
+  for (const payload of [
+    null,
+    [],
+    {},
+    { id: a.id, name: "Notch", extra: true },
+    { id: 42, name: "Notch" },
+  ])
+    await expect(
+      router.invoke("accounts.renameLocal", payload),
+    ).rejects.toThrow();
+  await expect(
+    router.invoke("accounts.renameLocal", { id: a.id, name: "Notch" }),
+  ).resolves.toMatchObject({ id: a.id, name: "Notch" });
+  for (const payload of ["", "a".repeat(33), "hello world", 42, "ABCD\0"])
+    await expect(
+      router.invoke("accounts.copyUserCode", payload),
+    ).rejects.toThrow();
+  expect(copied).toBe("");
+  await router.invoke("accounts.copyUserCode", "ABCD-EFGH");
+  expect(copied).toBe("ABCD-EFGH");
+});
+test("failed offline rename commit retains previous memory and encrypted identity", async () => {
+  const s = service(),
+    a = await s.addLocal("Steve");
+  vi.mocked(rename).mockRejectedValueOnce(new Error("disk failure"));
+  await expect(s.renameLocal({ id: a.id, name: "Notch" })).rejects.toThrow(
+    "disk failure",
+  );
+  expect(await s.list()).toEqual([a]);
+  expect(await service().list()).toEqual([a]);
 });
 import { registerAccountCommands } from "../src/main/account-router";
 import { CommandRouter } from "../src/main/ipc";

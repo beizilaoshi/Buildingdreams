@@ -13,10 +13,38 @@ function text(value: unknown): string {
 export function registerAccountCommands(
   router: CommandRouter,
   accounts: AccountService,
+  copyCode: (code: string) => Promise<void> = async (code) => {
+    const { clipboard } = await import("electron");
+    await clipboard.writeText(code);
+  },
 ): void {
   router.register("accounts.list", noPayload, () => accounts.list());
   router.register("accounts.appearance", text, (id) => accounts.appearance(id));
   router.register("accounts.addLocal", text, (name) => accounts.addLocal(name));
+  router.register(
+    "accounts.renameLocal",
+    (value) => {
+      if (
+        !value ||
+        typeof value !== "object" ||
+        Array.isArray(value) ||
+        Object.keys(value).sort().join(",") !== "id,name"
+      )
+        throw new Error("无效账户参数");
+      const v = value as { id: unknown; name: unknown };
+      return { id: text(v.id), name: text(v.name) };
+    },
+    (value) => accounts.renameLocal(value),
+  );
+  router.register(
+    "accounts.copyUserCode",
+    (value) => {
+      if (typeof value !== "string" || !/^[A-Z0-9-]{4,32}$/.test(value))
+        throw new Error("无效设备代码");
+      return value;
+    },
+    copyCode,
+  );
   router.register("accounts.beginMicrosoftLogin", noPayload, () =>
     accounts.beginMicrosoftLogin(),
   );

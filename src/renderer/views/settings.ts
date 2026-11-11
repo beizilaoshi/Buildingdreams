@@ -13,12 +13,11 @@ import {
   instancePicker,
   notify,
   refresh,
-  focusAccounts,
 } from "../ui";
 import { dialog } from "../components/dialog";
 import { taskCards } from "./download";
 import type { JavaContext } from "../../shared/types";
-import type { DeviceLogin } from "../../shared/types";
+import { accountManager } from "../components/account-manager";
 export function settings() {
   const node = e("div");
   node.append(heading("设置", "管理运行环境与身份，让每次启动都从容。"));
@@ -312,78 +311,7 @@ export function settings() {
     ),
   );
   node.append(source);
-  const accounts = panel(
-    "账号与身份",
-    "正版账号通过 Microsoft 设备授权；本地账号仅适用于本地测试与离线环境。",
-  );
-  focusAccounts(accounts);
-  const list = e("div");
-  const render = () => {
-    list.replaceChildren();
-    for (const account of state.accounts) {
-      const row = e("div", "version-row");
-      row.append(
-        e("strong", "", account.name),
-        e(
-          "span",
-          "badge",
-          `${account.kind === "local" ? "本地" : "Microsoft"} · ${account.status}`,
-        ),
-        button(
-          state.accountId === account.id ? "已选择" : "选择",
-          () => {
-            state.accountId = account.id;
-            localStorage.setItem("account", account.id);
-            render();
-          },
-          "quiet",
-        ),
-        button(
-          "移除",
-          async () => {
-            await api("accounts.remove", account.id);
-            await refresh();
-            render();
-          },
-          "quiet",
-        ),
-      );
-      list.append(row);
-    }
-    if (!state.accounts.length)
-      list.append(e("p", "muted", "还没有账号。添加一个身份，准备出发。"));
-  };
-  render();
-  const local = input("", "3–16 位英文字母、数字或下划线");
-  const add = e("div", "toolbar");
-  add.append(
-    field("本地玩家名", local),
-    button(
-      "添加本地账号",
-      async () => {
-        const account = await api("accounts.addLocal", local.value);
-        state.accountId = account.id;
-        localStorage.setItem("account", account.id);
-        await refresh();
-        render();
-        local.value = "";
-      },
-      "quiet",
-    ),
-    button(
-      "登录 Microsoft",
-      async () => {
-        const login = await api("accounts.beginMicrosoftLogin", undefined);
-        deviceLogin(login, async () => {
-          await refresh();
-          render();
-        });
-      },
-      "primary",
-    ),
-  );
-  accounts.append(list, add);
-  node.append(accounts);
+  node.append(accountManager());
   const advanced = panel(
     "高级配置",
     "Microsoft 公共客户端 ID 需要允许个人账号设备授权并具有 Minecraft 服务权限。",
@@ -431,65 +359,4 @@ export function settings() {
   node.append(advanced);
   node.append(launchSettingsCard());
   return node;
-}
-function deviceLogin(login: DeviceLogin, done: () => Promise<void>) {
-  const body = e("div");
-  const status = e("p", "muted", "请在浏览器中输入设备代码，等待授权完成。");
-  body.append(
-    e("div", "device-code", login.userCode),
-    status,
-    button(
-      "打开 Microsoft 验证页面",
-      () => api("app.openVerification", login.verificationUri),
-      "primary",
-    ),
-  );
-  const modal = dialog("登录 Microsoft", body);
-  let stopped = false;
-  let timer: ReturnType<typeof setTimeout>;
-  const poll = async () => {
-    if (stopped) return;
-    try {
-      const result = await api("accounts.pollMicrosoftLogin", login.loginId);
-      if (stopped) return;
-      if (result.status === "pending") {
-        timer = setTimeout(() => void poll(), result.interval * 1000);
-        return;
-      }
-      stopped = true;
-      if (result.status === "completed") {
-        await done();
-        notify("Microsoft 登录成功");
-        modal.close();
-      } else status.textContent = `登录状态：${result.status}`;
-    } catch (error) {
-      if (stopped) return;
-      status.textContent = String(error);
-      timer = setTimeout(() => void poll(), login.interval * 1000);
-    }
-  };
-  const cancelOrClose = async () => {
-    if (stopped) {
-      modal.close();
-      return;
-    }
-    try {
-      await api("accounts.cancelMicrosoftLogin", login.loginId);
-      stopped = true;
-      clearTimeout(timer);
-      modal.close();
-    } catch (error) {
-      notify(error);
-      status.textContent = String(error);
-    }
-  };
-  body.append(button("取消登录", cancelOrClose, "quiet"));
-  modal.addEventListener("cancel", (event) => {
-    event.preventDefault();
-    void cancelOrClose();
-  });
-  modal.querySelector("button")!.onclick = () => {
-    void cancelOrClose();
-  };
-  timer = setTimeout(() => void poll(), login.interval * 1000);
 }

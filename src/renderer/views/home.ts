@@ -1,3 +1,4 @@
+import { localAccountDialog } from "../components/account-manager";
 import { launchControls } from "../components/launch-controls";
 import { api, state, selected, account, e, button, go, openAccounts } from "../ui";
 import { choice } from "../components/choice";
@@ -64,6 +65,7 @@ export function home() {
   player.append(info); aside.append(player);
   const accountActions = e("div", "row account-actions");
   if (state.accounts.length > 1) accountActions.append(button("切换账号", chooseAccount, "quiet"));
+  if (identity?.kind === "local") accountActions.append(button("修改名字", () => localAccountDialog(identity, () => go("home")), "text-button"));
   accountActions.append(button(identity ? "账号设置 →" : "登录 / 添加账号 →", openAccounts, "text-button"));
   aside.append(accountActions);
   workspace.append(launch, aside); node.append(workspace);
