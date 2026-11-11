@@ -44,6 +44,9 @@ internal static class Program {
  static void Emit(string kind,string stage){lock(OutputLock)Console.Out.WriteLine(new JavaScriptSerializer().Serialize(new{version=1,kind,stage,time=DateTime.UtcNow.ToString("o")}));}
  static void NoWindows(){bool found=false;EnumWindows((h,p)=>{uint pid;GetWindowThreadProcessId(h,out pid);if(pid==(uint)System.Diagnostics.Process.GetCurrentProcess().Id&&IsWindowVisible(h))found=true;return true;},IntPtr.Zero);if(found)throw new InvalidOperationException("visible_owned_window");}
  [STAThread] static int Main(string[] args){
+#if BRIDGE_TESTS
+ if(args.Length==1&&args[0]=="--test-timing")return AuthTiming.Tests();
+#endif
  if(args.Length==1&&args[0]=="--auth")return AuthHost.Run();
  Console.SetOut(new StreamWriter(Console.OpenStandardOutput()){AutoFlush=true}); Console.SetIn(new StreamReader(Console.OpenStandardInput()));
  string root="Software\\ZhumengPclBridge\\probe-"+Guid.NewGuid().ToString("N");

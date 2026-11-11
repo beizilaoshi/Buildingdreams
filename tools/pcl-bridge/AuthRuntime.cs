@@ -115,12 +115,14 @@ internal sealed class AuthRuntime {
    step.Join();if(failure!=null)ExceptionDispatchInfo.Capture(failure).Throw();pair=result;
   }
   var access=Item(pair,1);var refresh=Item(pair,2);if(String.IsNullOrEmpty(refresh))refresh=request.Refresh;
-  var xbl=Call("MsLoginStep2",access);var xsts=Call("MsLoginStep3",xbl);var minecraft=Call("MsLoginStep4",xsts);
+  var xbl=Call("MsLoginStep2",access);var xsts=Call("MsLoginStep3",xbl);
+  var issuedAt=DateTime.UtcNow;var minecraft=Call("MsLoginStep4",xsts);
   var mcAccess=Item(minecraft,1);var ttl=(int)minecraft.GetType().GetField("Item2").GetValue(minecraft);
+  var expiresAt=AuthTiming.Expiry(issuedAt,ttl);
   Call("MsLoginStep5",mcAccess);var profile=Call("MsLoginStep6",mcAccess);
   var metadata=Parse(Item(profile,3));
   cancel.ThrowIfCancellationRequested();
-  return new Dictionary<string,object>{{"uuid",Item(profile,1)},{"name",Item(profile,2)},{"accessToken",mcAccess},{"refreshToken",refresh},{"expiresAt",DateTime.UtcNow.AddSeconds(ttl).ToString("o")},{"profile",metadata}};
+  return new Dictionary<string,object>{{"uuid",Item(profile,1)},{"name",Item(profile,2)},{"accessToken",mcAccess},{"refreshToken",refresh},{"expiresAt",expiresAt.ToString("o")},{"profile",metadata}};
  }
  static Dictionary<string,object> Parse(string json){try{return new JavaScriptSerializer{MaxJsonLength=65536,RecursionLimit=16}.DeserializeObject(json) as Dictionary<string,object>??throw new BridgeFailure("unsupported");}catch(BridgeFailure){throw;}catch{throw new BridgeFailure("unsupported");}}
  static string Text(Dictionary<string,object> d,string key){object v;if(!d.TryGetValue(key,out v)||!(v is string)||((string)v).Length==0||((string)v).Length>16384)throw new BridgeFailure("unsupported");return (string)v;}
@@ -138,7 +140,7 @@ internal sealed class AuthRuntime {
    var response=Post("https://login.microsoftonline.com/consumers/oauth2/v2.0/token",body);
    object error;
    if(!response.TryGetValue("error",out error))return new[]{Text(response,"access_token"),Text(response,"refresh_token")};
-   switch(error as string){case "authorization_pending":break;case "slow_down":interval=Math.Min(60,interval+5);break;case "authorization_declined":throw new BridgeFailure("declined");case "expired_token":throw new BridgeFailure("expired");default:throw new BridgeFailure("network_error");}
+   switch(error as string){case "authorization_pending":break;case "slow_down":interval=AuthTiming.SlowDown(interval);break;case "authorization_declined":throw new BridgeFailure("declined");case "expired_token":throw new BridgeFailure("expired");default:throw new BridgeFailure("network_error");}
   }
   throw new BridgeFailure("expired");
  }

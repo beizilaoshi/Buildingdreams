@@ -19,13 +19,17 @@ Copy-Item "$PSScriptRoot/bin/Test/*" $base
 Copy-Item -LiteralPath $source -Destination "$base/Plain Craft Launcher 2.exe"
 function Case([string]$mode,[string]$inputLine,[bool]$deviceCase=$false){
  $id=[guid]::NewGuid().ToString('D');$nonce=$id.Replace('-','');$key="Software\ZhumengPclBridge\auth-$nonce"
- $existing=[Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($key);if($existing){$existing.Dispose();throw 'Nonce collision; existing key is not ours'}
+ $fixture=$null;$fixtureMarker=[guid]::NewGuid().ToString('N');$ownedAck=$false
+ $existing=[Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($key);if($existing){$existing.Dispose();throw 'Test nonce collision; choose another nonce'}
+ if($mode -eq 'collision'){$fixture=[Microsoft.Win32.Registry]::CurrentUser.CreateSubKey($key);$fixture.SetValue('TestActor',$fixtureMarker)}
  $si=[Diagnostics.ProcessStartInfo]::new("$base/PclBridge.exe",'--auth');$si.WorkingDirectory=$base
  $si.UseShellExecute=$false;$si.CreateNoWindow=$true;$si.RedirectStandardInput=$true;$si.RedirectStandardOutput=$true;$si.RedirectStandardError=$true
  $si.EnvironmentVariables['BRIDGE_TEST_AUTH']=$mode
  foreach($n in @('TEMP','TMP','APPDATA','LOCALAPPDATA','USERPROFILE')){$p=Join-Path $base $n;New-Item -ItemType Directory -Force $p|Out-Null;$si.EnvironmentVariables[$n]=$p}
- $p=[Diagnostics.Process]::Start($si);$events=@();$deviceSeen=$false;$beats=0;$cancelled=$false
+ $p=[Diagnostics.Process]::Start($si);$events=@();$deviceSeen=$false;$beats=0;$cancelled=$false;$cancelAt=$null
  try {
+  # Simulate another actor winning after the parent's old absence check.
+  if($mode -eq 'race'){$fixture=[Microsoft.Win32.Registry]::CurrentUser.CreateSubKey($key);$fixture.SetValue('TestActor',$fixtureMarker)}
   $line=if($inputLine){$inputLine.Replace('SESSION',$id)}else{"{`"command`":`"login`",`"sessionId`":`"$id`"}"}
   $p.StandardInput.WriteLine($line);$p.StandardInput.Flush()
   if($mode -eq 'eof'){$p.StandardInput.Close()}
@@ -35,14 +39,16 @@ function Case([string]$mode,[string]$inputLine,[bool]$deviceCase=$false){
    if($read.Wait(100)){
     if($null -eq $read.Result){break};$e=$read.Result|ConvertFrom-Json;$events+=,$e
     if($e.version -ne 2){throw 'Not protocol v2'}
+    if($e.registryOwned){if($e.sessionId -ne $id -or $e.registryOwner -ne 'zhumeng.pcl.auth.v2'){throw 'Invalid ownership acknowledgement'};$ownedAck=$true}
     if($e.kind -eq 'device'){$deviceSeen=$true}
     if($e.kind -eq 'heartbeat'){$beats++}
     if($deviceCase -and $e.testCode){"DEVICE_DIAGNOSTIC code=$($e.testCode)"}
     if($mode -eq 'prompt' -and $e.testHook){"HOOK_SIGNATURE=$($e.testHook)"}
-    if(!$cancelled -and (($deviceCase -and $deviceSeen -and $beats -ge 2) -or (!$deviceCase -and $e.stage -eq 'test_wait'))){
+    if(!$cancelled -and (($deviceCase -and $deviceSeen -and $beats -ge 2) -or (!$deviceCase -and $e.stage -in @('test_wait','test_init_wait')))){
+     if($mode -eq 'init_eof'){$cancelAt=[DateTime]::UtcNow;$p.StandardInput.Close();$cancelled=$true;$read=$p.StandardOutput.ReadLineAsync();continue}
      $cancelId=if($mode -eq 'mismatch'){[guid]::NewGuid().ToString('D')}else{$id}
      $cancel="{`"command`":`"cancel`",`"sessionId`":`"$cancelId`"}"
-     $p.StandardInput.WriteLine($cancel);if($mode -eq 'duplicate'){$p.StandardInput.WriteLine($cancel)};$p.StandardInput.Flush();$cancelled=$true
+     $cancelAt=[DateTime]::UtcNow;$p.StandardInput.WriteLine($cancel);if($mode -eq 'duplicate'){$p.StandardInput.WriteLine($cancel)};$p.StandardInput.Flush();$cancelled=$true
     }
     $read=$p.StandardOutput.ReadLineAsync()
    }
@@ -52,15 +58,29 @@ function Case([string]$mode,[string]$inputLine,[bool]$deviceCase=$false){
   $terminal=@($events|Where-Object kind -eq terminal)
   if($terminal.Count -ne 1 -or @($events|Where-Object kind -eq completed).Count){throw 'Terminal/result invariant'}
   if(@($events|Where-Object kind -eq cleanup).Count -ne 1){throw 'Cleanup event invariant'}
-  $expected=if($mode -eq 'prompt'){'unlicensed'}elseif($mode -in @('hung','duplicate','eof') -or $deviceCase){'cancelled'}else{'unsupported'}
+  $expected=if($mode -eq 'prompt'){'unlicensed'}elseif($mode -in @('hung','duplicate','eof','init_cancel','init_eof') -or $deviceCase){'cancelled'}else{'unsupported'}
   if($terminal[0].code -ne $expected){throw 'Unexpected typed terminal'}
+  $expectedExit=if($mode -in @('hung','mismatch','duplicate','init_cancel','init_eof') -or $deviceCase){32}elseif($mode -in @('prompt','eof')){0}else{20}
+  if($p.ExitCode -ne $expectedExit){throw 'Unexpected process exit'}
+  if($mode -in @('init_cancel','init_eof') -and (!$cancelAt -or ([DateTime]::UtcNow-$cancelAt).TotalSeconds -gt 2)){throw 'Initialization cancellation exceeded bound'}
+  if($mode -notin @('invalid','duplicate_field','nested','oversize','unknown_pin','collision','race') -and !$ownedAck){throw 'Missing atomic ownership acknowledgement'}
   if($deviceCase -and (!$deviceSeen -or $beats -lt 2 -or $terminal[0].code -ne 'cancelled')){"DEVICE_SMOKE_FAILED stage=$($terminal[0].stage) code=$($terminal[0].code) device_received=$deviceSeen heartbeat_count=$beats";throw 'Actual device request failed'}
   "PASS case=$mode terminal=$($terminal[0].code) device_received=$deviceSeen heartbeat_count=$beats owned_windows=False cleanup_event=True exit=$($p.ExitCode)"
  }finally{
   if(!$p.HasExited){$p.Kill();$p.WaitForExit()}
-  # Parent owns this exact nonce and never accepts a path from the worker.
-  [Microsoft.Win32.Registry]::CurrentUser.DeleteSubKeyTree($key,$false)
-  $check=[Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($key);if($check){$check.Dispose();throw 'Owned key cleanup failed'}
+  # Deletion requires positive proof of native atomic create-new, never absence.
+  if($ownedAck){[Microsoft.Win32.Registry]::CurrentUser.DeleteSubKeyTree($key,$false)}
+  $check=[Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($key)
+  try {
+   if($fixture){
+    if($ownedAck -or !$check -or $check.GetValue('TestActor') -ne $fixtureMarker){throw 'Collision/race key was modified or removed'}
+    "PASS case=$mode collision_key_preserved=True ownership_ack=False"
+   }elseif($check){throw 'Unproven registry ownership; key preserved for investigation'}
+  }finally{
+   if($check){$check.Dispose()}
+   # Separate test actor cleans its own fixture only after preservation proof.
+   if($fixture){$fixture.Dispose();[Microsoft.Win32.Registry]::CurrentUser.DeleteSubKeyTree($key,$false)}
+  }
  }
 }
 try {
@@ -75,6 +95,13 @@ try {
  Case 'mismatch' ''
  Case 'duplicate' ''
  Case 'eof' ''
+ Case 'init_cancel' ''
+ Case 'init_eof' ''
+ Case 'collision' ''
+ Case 'race' ''
+ $timingInfo=[Diagnostics.ProcessStartInfo]::new("$base/PclBridge.exe",'--test-timing');$timingInfo.UseShellExecute=$false;$timingInfo.CreateNoWindow=$true;$timingInfo.RedirectStandardOutput=$true
+ $timing=[Diagnostics.Process]::Start($timingInfo);if(!$timing.WaitForExit(5000)){$timing.Kill();$timing.WaitForExit();throw 'Timing test timeout'}
+ if($timing.ExitCode -ne 0){throw 'Timing tests failed'};$timing.StandardOutput.ReadToEnd().Trim()
  if($Device){Copy-Item "$PSScriptRoot/bin/Release/PclBridge.exe" "$base/PclBridge.exe" -Force;Case 'release_device' '' $true}
 } finally {
  $runRoot=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot 'runs')).TrimEnd('\')+'\'

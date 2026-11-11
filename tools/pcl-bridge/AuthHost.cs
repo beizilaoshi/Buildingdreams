@@ -18,25 +18,38 @@ internal static class AuthHost {
    var request=AuthRequest.Read(Console.In);if(request==null)throw new BridgeFailure("cancelled");events=new AuthEvents(request.Session);
    if(request.Command=="cancel")throw new BridgeFailure("cancelled");
    isolation=new AuthIsolation(request.Session);
-   // Application startup, FormMain, MyMsgLogin and dispatcher pumping are never invoked.
-   var app=new System.Windows.Application{ShutdownMode=System.Windows.ShutdownMode.OnExplicitShutdown};
+   // Positive, flushed proof of this child's atomic create-new ownership.
+   events.Emit("progress",new Dictionary<string,object>{{"registryOwned",true},{"registryOwner","zhumeng.pcl.auth.v2"}});
    heartbeat=new Timer(_=>events.Emit("heartbeat"),null,0,5000);
-   targetLoaded=true;
-   var runtime=new AuthRuntime(isolation.Target,events,cancellation.Token);
-   if(WindowPresent())throw new BridgeFailure("unsupported");
    var input=new Thread(()=>{
     try{while(true){var next=AuthRequest.Read(Console.In);if(next==null){events.End("cancelled");cancellation.Cancel();return;}if(next.Session!=request.Session||next.Command!="cancel"){events.End("unsupported");cancellation.Cancel();return;}events.End("cancelled");cancellation.Cancel();}}
     catch{events.End("unsupported");cancellation.Cancel();}
    }){IsBackground=true};input.Start();
    auth=new Thread(()=>{
     try{
+     cancellation.Token.ThrowIfCancellationRequested();
+     Volatile.Write(ref targetLoaded,true);
+#if BRIDGE_TESTS
+     var initMode=Environment.GetEnvironmentVariable("BRIDGE_TEST_AUTH");
+     if(initMode=="init_cancel"||initMode=="init_eof"){events.Progress("test_init_wait");while(true)Thread.Sleep(1000);}
+#endif
+     // Target loading/static constructors run on a dedicated STA, never on the
+     // cancellation supervisor or input thread. No dispatcher pumping/startup.
+     var app=new System.Windows.Application{ShutdownMode=System.Windows.ShutdownMode.OnExplicitShutdown};
+     var runtime=new AuthRuntime(isolation.Target,events,cancellation.Token);
+     if(WindowPresent())throw new BridgeFailure("unsupported");
 #if BRIDGE_TESTS
      var mode=Environment.GetEnvironmentVariable("BRIDGE_TEST_AUTH");
      if(mode=="prompt"){events.Stage="MsLoginStep5";runtime.SyntheticPrompt();}
      if(mode=="hung"||mode=="mismatch"||mode=="duplicate"){events.Progress("test_wait");while(true)Thread.Sleep(1000);}
      if(mode=="eof"){while(!cancellation.IsCancellationRequested)Thread.Sleep(10);throw new OperationCanceledException();}
 #endif
-     var result=runtime.Authenticate(request);cancellation.Token.ThrowIfCancellationRequested();events.Complete(result);
+     // Keep PCL's recorded UI-owner STA distinct from every network helper.
+     Dictionary<string,object> result=null;Exception backendFailure=null;
+     var backend=new Thread(()=>{try{result=runtime.Authenticate(request);}catch(Exception e){backendFailure=e;}}){IsBackground=true};
+     backend.Start();backend.Join();
+     if(backendFailure!=null)System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(backendFailure).Throw();
+     cancellation.Token.ThrowIfCancellationRequested();events.Complete(result);
     }catch(Exception e){
 #if BRIDGE_TESTS
      string diagnostic=e is NullReferenceException?"internal_null":e is TypeInitializationException?"initialization_failed":e is System.Net.WebException?"transport_failed":e is System.AggregateException?"aggregate_failed":e is MissingMethodException?"method_missing":e is System.IO.FileNotFoundException?"dependency_missing":e is InvalidOperationException?"invalid_operation":e is PclPromptException?"prompt_rejected":"other_failure";
@@ -48,7 +61,7 @@ internal static class AuthHost {
      string code=e is OperationCanceledException?(events.Stage=="MsLoginStep6"&&!cancellation.IsCancellationRequested?"profile_required":"cancelled"):e is BridgeFailure?((BridgeFailure)e).Code:e is PclPromptException?(events.Stage=="MsLoginStep5"?"unlicensed":events.Stage=="MsLoginStep6"?"profile_required":"account_action_required"):"network_error";
      events.End(code);
     }
-   }){IsBackground=true};auth.Start();
+   }){IsBackground=true};auth.SetApartmentState(ApartmentState.STA);auth.Start();
    while(auth.IsAlive&&!cancellation.IsCancellationRequested){if(WindowPresent()){events.End("unsupported");cancellation.Cancel();break;}Thread.Sleep(20);}
    if(!auth.Join(250)||Volatile.Read(ref AuthRuntime.ActiveCalls)>0){
     events.End("cancelled");heartbeat.Dispose();events.Emit("cleanup",new Dictionary<string,object>{{"code","parent_required"}});
@@ -61,7 +74,7 @@ internal static class AuthHost {
    // Target static constructors may own additional background work. Preserve the
    // process-local override through OS teardown on ALL post-load paths; parent
    // deletes its exact nonce root only after observing child exit.
-   if(targetLoaded){events.Emit("cleanup",new Dictionary<string,object>{{"code","parent_required"}});Environment.Exit(exit);}
+   if(Volatile.Read(ref targetLoaded)){events.Emit("cleanup",new Dictionary<string,object>{{"code","parent_required"}});Environment.Exit(exit);}
    // Auth can only be live here if initialization threw after starting it.
    if((auth!=null&&auth.IsAlive)||Volatile.Read(ref AuthRuntime.ActiveCalls)>0){events.Emit("cleanup",new Dictionary<string,object>{{"code","parent_required"}});Environment.Exit(32);}
    try{if(isolation!=null)isolation.Dispose();events.Emit("cleanup",new Dictionary<string,object>{{"code","complete"}});}catch{events.Emit("cleanup",new Dictionary<string,object>{{"code","failed"}});exit=31;}
