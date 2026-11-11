@@ -1,4 +1,5 @@
 import { button, e, input } from "../ui";
+import "./choice-motion.css";
 export type ChoiceOption = { value: string; label: string; category?: string };
 export type ChoiceControl = HTMLDivElement & {
   value: string;
@@ -29,7 +30,7 @@ export function choice(
     "显示更多",
     () => {
       limit += 24;
-      render();
+      render(true);
     },
     "quiet choice-more",
   );
@@ -42,32 +43,63 @@ export function choice(
     };
   }
   node.append(status, grid, more);
-  const render = () => {
+  const render = (animateContent = false) => {
     const focused = grid.contains(document.activeElement)
       ? (document.activeElement as HTMLElement).dataset.value
       : undefined;
-    grid.replaceChildren();
     const query = search.value.toLowerCase().trim();
     const matches = all.filter(
       (x) =>
         (!category || x.category === category) &&
         (!query || x.label.toLowerCase().includes(query)),
     );
-    for (const option of matches.slice(0, searchable ? limit : all.length)) {
-      const tile = button(
-        option.label,
-        () => {
-          current = option.value;
-          render();
-          node.dispatchEvent(new Event("change", { bubbles: true }));
-        },
-        "choice-card",
+    const visible = matches.slice(0, searchable ? limit : all.length);
+    const cards = Array.from(grid.children) as HTMLButtonElement[];
+    // Selection/status updates keep the live radios, focus and CSS transition
+    // history. Only a changed visible list needs new content.
+    const sameContent =
+      cards.length === visible.length &&
+      visible.every(
+        (option, index) =>
+          cards[index].dataset.value === option.value &&
+          cards[index].textContent === option.label,
       );
-      tile.setAttribute("role", "radio");
-      tile.setAttribute("aria-checked", String(current === option.value));
-      tile.dataset.value = option.value;
+    if (!sameContent) {
+      grid.replaceChildren();
+      for (const option of visible) {
+        const tile = button(
+          option.label,
+          () => {
+            current = option.value;
+            render();
+            node.dispatchEvent(new Event("change", { bubbles: true }));
+          },
+          "choice-card",
+        );
+        tile.setAttribute("role", "radio");
+        tile.dataset.value = option.value;
+        if (
+          animateContent &&
+          document.documentElement.dataset.motion !== "reduced" &&
+          !matchMedia("(prefers-reduced-motion: reduce)").matches
+        ) {
+          tile.classList.add("choice-content-enter");
+          // Retiring the class also prevents a cancelled entrance from replaying
+          // if reduced motion is subsequently turned off.
+          const finish = () => {
+            tile.classList.remove("choice-content-enter");
+            tile.removeEventListener("animationend", finish);
+            tile.removeEventListener("animationcancel", finish);
+          };
+          tile.addEventListener("animationend", finish);
+          tile.addEventListener("animationcancel", finish);
+        }
+        grid.append(tile);
+      }
+    }
+    for (const tile of Array.from(grid.children) as HTMLButtonElement[]) {
+      tile.setAttribute("aria-checked", String(current === tile.dataset.value));
       tile.disabled = disabled;
-      grid.append(tile);
     }
     if (focused !== undefined)
       Array.from(grid.querySelectorAll<HTMLButtonElement>("button"))
@@ -143,6 +175,7 @@ export function choice(
         const chip = button(
           label,
           () => {
+            const changed = category !== id;
             category = id;
             limit = 24;
             for (const child of Array.from(filters.children))
@@ -150,7 +183,7 @@ export function choice(
                 "aria-pressed",
                 String((child as HTMLElement).dataset.category === id),
               );
-            render();
+            render(changed);
           },
           "quiet filter-chip",
         );
