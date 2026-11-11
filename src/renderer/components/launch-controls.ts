@@ -5,6 +5,14 @@ import './launch-controls.css';
 const labels: Record<LaunchState['phase'], string> = { idle: '未由当前启动器启动', preparing: '正在准备启动', running: '游戏运行中', stopping: '正在停止', exited: '游戏已退出', failed: '启动失败', cancelled: '启动已取消' };
 // Shared across mounted home/cards so rerenders cannot issue a second request.
 const pending = new Set<string>();
+function setPending(instanceId: string, value: boolean) {
+    if (value) pending.add(instanceId);
+    else pending.delete(instanceId);
+    // Find only currently mounted controls; detached views retain no global subscription.
+    for (const node of Array.from(document.querySelectorAll<HTMLElement>('.launch-controls'))) {
+        if (node.dataset.instance === instanceId) node.dispatchEvent(new Event('launch-pending'));
+    }
+}
 export function launchControls(instanceId: string, primaryClass = 'primary', onSelect?: () => void): HTMLElement {
     const node = e('div', 'launch-controls');
     node.dataset.instance = instanceId;
@@ -33,14 +41,14 @@ export function launchControls(instanceId: string, primaryClass = 'primary', onS
         const identity = account();
         if (!identity) { notify('请先添加或登录账号'); openAccounts(); return; }
         const accountId = identity.id;
-        pending.add(instanceId); revision++; paint();
+        setPending(instanceId, true); revision++; paint();
         try {
             await api('launch.start', { instanceId, accountId });
         } catch (error) {
             // Cancellation is reported by the lifecycle stream, not as a failed launch toast.
             if (phase !== 'cancelled' && phase !== 'stopping') notify(error);
         } finally {
-            pending.delete(instanceId);
+            setPending(instanceId, false);
             const version = ++revision;
             try { const value = await api('launch.status', instanceId); if (revision === version) update(value); }
             catch (error) { notify(error); }
@@ -58,6 +66,7 @@ export function launchControls(instanceId: string, primaryClass = 'primary', onS
         finally { stopPending = false; paint(); }
     }, 'quiet');
     node.addEventListener('launch-state', event => { revision++; update((event as CustomEvent<LaunchState>).detail); });
+    node.addEventListener('launch-pending', paint);
     const version = revision;
     void api('launch.status', instanceId).then(value => { if (revision === version) update(value); }).catch(error => { ready = true; paint(); notify(error); });
     node.append(action, stop, status); paint();

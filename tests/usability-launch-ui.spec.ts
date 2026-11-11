@@ -3,6 +3,76 @@ import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+for (const outcome of ['failed', 'cancelled'] as const) {
+  test(`remounted launch controls immediately retry after ${outcome} without releasing another instance`, async () => {
+    const data = await mkdtemp(join(tmpdir(), 'zhumeng-remounted-launch-'));
+    const game = join(data, 'game');
+    for (const id of ['Alpha', 'Beta']) {
+      await mkdir(join(game, 'versions', id), { recursive: true });
+      await writeFile(join(game, 'versions', id, id + '.json'), JSON.stringify({ id, mainClass: 'NeverExecuted', libraries: [], minecraftArguments: '' }));
+    }
+    const app = await electron.launch({ args: ['.'], env: { ...process.env, ZHUMENG_DATA_DIR: data } });
+    try {
+      const page = await app.firstWindow();
+      await page.waitForSelector('.home-intro'); await page.keyboard.press('Escape');
+      await page.evaluate(async root => {
+        await window.launcher.invoke('instances.import', root);
+        await window.launcher.invoke('accounts.addLocal', 'RemountPlayer');
+        await window.launcher.invoke('settings.patch', { openingEnabled: false, reducedMotion: true });
+      }, game);
+      await app.evaluate((_electron, cwd) => {
+        const req = (process as any).mainModule.require.bind((process as any).mainModule);
+        const Launch = req(req('node:path').join(cwd, 'dist/main/services/launch.js')).LaunchService;
+        const f: any = (globalThis as any).remountLaunch = { calls: [], attempts: new Map() };
+        f.emit = (service: any, id: string, phase: string) => {
+          const value = { instanceId: id, phase, time: Date.now(), error: phase === 'failed' ? 'remount fixture failure' : undefined };
+          service.states.set(id, value); service.events.emit('state', value); return value;
+        };
+        Launch.prototype.launch = async function(id: string, accountId: string) {
+          f.calls.push({ id, accountId }); f.emit(this, id, 'preparing');
+          return new Promise((_resolve, reject) => {
+            f.attempts.set(id, { service: this, reject });
+          });
+        };
+        f.finish = (id: string, phase: string) => {
+          const attempt = f.attempts.get(id);
+          const value = f.emit(attempt.service, id, phase);
+          attempt.phase = phase; return value;
+        };
+        f.release = (id: string) => { const attempt = f.attempts.get(id); f.attempts.delete(id); attempt.reject(new Error(attempt.phase)); };
+        Launch.prototype.cancel = async function(id: string) { return f.finish(id, 'cancelled'); };
+      }, process.cwd());
+      await page.reload();
+      await expect(page.locator('.launch-panel h2')).toHaveText('Alpha');
+      await page.getByRole('button', { name: '启动游戏', exact: true }).click();
+      await expect(page.getByRole('button', { name: '正在启动…', exact: true })).toBeDisabled();
+      await page.getByRole('button', { name: '游戏库', exact: true }).click();
+      const alpha = page.locator('.game-card').filter({ has: page.getByRole('heading', { name: 'Alpha', exact: true }) });
+      const beta = page.locator('.game-card').filter({ has: page.getByRole('heading', { name: 'Beta', exact: true }) });
+      const alphaId = await alpha.locator('.launch-controls').getAttribute('data-instance');
+      const betaId = await beta.locator('.launch-controls').getAttribute('data-instance');
+      await expect(alpha.getByRole('button', { name: '正在启动…', exact: true })).toBeDisabled();
+      await beta.getByRole('button', { name: '启动游戏', exact: true }).click();
+      await expect(beta.getByRole('button', { name: '正在启动…', exact: true })).toBeDisabled();
+      if (outcome === 'cancelled') await alpha.getByRole('button', { name: '取消启动', exact: true }).click();
+      else await app.evaluate((_electron, id) => (globalThis as any).remountLaunch.finish(id, 'failed'), alphaId);
+      await expect(alpha.locator('[role="status"]')).toContainText(outcome === 'failed' ? '启动失败' : '启动已取消');
+      await expect(alpha.getByRole('button', { name: '正在准备启动…', exact: true })).toBeDisabled();
+      await app.evaluate((_electron, id) => (globalThis as any).remountLaunch.release(id), alphaId);
+      // No navigation/reload between terminal event and retry: the replacement control must repaint itself.
+      await expect(alpha.getByRole('button', { name: '启动游戏', exact: true })).toBeEnabled();
+      await expect(beta.getByRole('button', { name: '正在启动…', exact: true })).toBeDisabled();
+      await beta.getByRole('button', { name: '正在启动…', exact: true }).evaluate((node: HTMLButtonElement) => { node.click(); node.click(); });
+      expect(await app.evaluate(() => (globalThis as any).remountLaunch.calls.length)).toBe(2);
+      await alpha.getByRole('button', { name: '启动游戏', exact: true }).click();
+      await expect(alpha.getByRole('button', { name: '正在启动…', exact: true })).toBeDisabled();
+      expect(await app.evaluate(() => (globalThis as any).remountLaunch.calls.map((call: any) => call.id))).toEqual([alphaId, betaId, alphaId]);
+      await expect(page.getByText('游戏进程已启动', { exact: true })).toHaveCount(0);
+      await app.evaluate((_electron, ids) => { for (const id of ids) { const f = (globalThis as any).remountLaunch; f.finish(id, 'cancelled'); f.release(id); } }, [alphaId, betaId]);
+    } finally { await app.close(); await rm(data, { recursive: true, force: true }); }
+  });
+}
+
 test('truthful launch lifecycle, captured library target, account focus and explicit management', async () => {
   const data = await mkdtemp(join(tmpdir(), 'zhumeng-usability-'));
   const game = join(data, 'game');
