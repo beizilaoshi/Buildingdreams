@@ -1,5 +1,5 @@
 import { launchControls } from "../components/launch-controls";
-import { api, state, selected, account, e, button, go, notify } from "../ui";
+import { api, state, selected, account, e, button, go, openAccounts } from "../ui";
 import { choice } from "../components/choice";
 import { dialog } from "../components/dialog";
 import { avatar } from "../components/avatar";
@@ -38,18 +38,13 @@ export function home() {
   const item = selected();
   const identity = account();
   launch.append(e("p", "eyebrow", "A WORLD OF POSSIBILITIES"), e("h2", "", item?.name ?? "为梦想，创建第一个世界"), e("p", "muted", item ? `Minecraft ${item.minecraft} · ${item.loader?.kind ?? "原版"} · ${item.memoryMb} MB` : "安装喜爱的版本，或带上已有的游戏目录。"));
-  if (item) launch.append(e("p", "launch-status", item.status === "ready" ? "● 已就绪，可以启动" : "● 需要检查游戏文件"));
+  if (item) launch.append(e("p", "launch-status", item.status === "ready" ? "● 游戏文件已就绪" : "● 需要检查游戏文件"));
   const actions = e("div", "row");
-  actions.append(button(item ? "启动游戏" : "安装游戏", async () => {
-    if (!item) return go("download");
-    if (!identity) { notify("请先在设置中添加或登录账号"); return go("settings"); }
-    await api("launch.start", { instanceId: item.id, accountId: identity.id });
-    notify("游戏进程已启动");
-  }, "primary launch-button"));
+  if (item) actions.append(launchControls(item.id, 'primary launch-button'));
+  else actions.append(button('安装游戏', () => go('download'), 'primary launch-button'));
   if (state.instances.length > 1) actions.append(button("切换游戏", chooseGame, "quiet"));
   actions.append(button("管理游戏库", () => go("library"), "quiet"));
   launch.append(actions);
-  if(item)launch.append(launchControls(item.id));
   const javaStatus = e("div","java-task-summary"); javaStatus.setAttribute("role","group"); javaStatus.setAttribute("aria-label","Java 配置任务");
   const updateJavaTask = () => {
     const task = state.tasks.filter(t=>t.label.includes("自动配置 Java")).at(-1);
@@ -69,7 +64,7 @@ export function home() {
   player.append(info); aside.append(player);
   const accountActions = e("div", "row account-actions");
   if (state.accounts.length > 1) accountActions.append(button("切换账号", chooseAccount, "quiet"));
-  accountActions.append(button(identity ? "账号设置 →" : "登录 / 添加账号 →", () => go("settings"), "text-button"));
+  accountActions.append(button(identity ? "账号设置 →" : "登录 / 添加账号 →", openAccounts, "text-button"));
   aside.append(accountActions);
   workspace.append(launch, aside); node.append(workspace);
   return node;

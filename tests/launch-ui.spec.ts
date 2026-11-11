@@ -61,12 +61,15 @@ test('launch settings inherit, owned lifecycle updates preserve focus, and nativ
         const file = join(data, 'export script.ps1');
         await writeFile(file, 'existing sentinel');
         await app.evaluate(({ dialog }, path) => { dialog.showSaveDialog = (async () => ({ canceled: true, filePath: path })) as any; }, file);
+        await page.getByRole('button', { name: '游戏库', exact: true }).click();
+        await page.getByRole('button', { name: '管理游戏', exact: true }).click();
         await page.getByRole('button', { name: '导出启动脚本', exact: true }).click();
         await page.getByRole('button', { name: '选择保存位置', exact: true }).click();
         expect(await readFile(file, 'utf8')).toBe('existing sentinel');
         await app.evaluate(({ dialog }, path) => { dialog.showSaveDialog = (async () => ({ canceled: false, filePath: path })) as any; }, file);
         await page.getByRole('button', { name: '选择保存位置', exact: true }).click();
-        await expect(page.getByRole('dialog')).toBeHidden();
+        await expect(page.getByRole('dialog', { name: '导出启动脚本', exact: true })).toBeHidden();
+        await page.keyboard.press('Escape');
         const script = await readFile(file, 'utf8');
         expect(script).not.toContain('LifecyclePlayer');
         expect(script).toContain('REDACTED_TOKEN');

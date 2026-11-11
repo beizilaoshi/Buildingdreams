@@ -11,11 +11,11 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "dist": "npm run build && electron-builder --win",
-    "verify": "npm run typecheck && npm test && npm run build && playwright test tests/ui.spec.ts",
+    "verify": "npm run typecheck && npm test && npm run build && playwright test tests/ui.spec.ts && playwright test --config tests/usability.config.ts",
     "smoke:network": "npm run build && node scripts/smoke-network.ts",
     "verify:package": "node scripts/verify-package.mjs",
     "smoke:shell": "npm run build && electron scripts/smoke-shell.cjs",
-    "test:ui": "npm run build && playwright test tests/ui.spec.ts"
+    "test:ui": "npm run build && playwright test tests/ui.spec.ts && playwright test --config tests/usability.config.ts"
   },
   "devDependencies": {
     "@playwright/test": "^1.64.1",

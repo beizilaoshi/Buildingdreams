@@ -13,6 +13,7 @@ import {
   instancePicker,
   notify,
   refresh,
+  focusAccounts,
 } from "../ui";
 import { dialog } from "../components/dialog";
 import { taskCards } from "./download";
@@ -315,6 +316,7 @@ export function settings() {
     "账号与身份",
     "正版账号通过 Microsoft 设备授权；本地账号仅适用于本地测试与离线环境。",
   );
+  focusAccounts(accounts);
   const list = e("div");
   const render = () => {
     list.replaceChildren();

@@ -1,6 +1,7 @@
 import { e, button } from "../ui";
 export function dialog(title: string, content: HTMLElement) {
   const node = document.createElement("dialog");
+  node.setAttribute("aria-label", title);
   node.className = "glass dialog";
   const top = e("div", "row between");
   top.append(

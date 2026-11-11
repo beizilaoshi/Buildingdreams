@@ -1,4 +1,4 @@
-import { launchControls } from "../components/launch-controls";
+import { launchControls, exportLaunchButton } from "../components/launch-controls";
 import {
   api,
   state,
@@ -49,6 +49,14 @@ export function library() {
         e("p", "muted game-data-path", `游戏数据目录：${item.gameDir}`),
       );
       const actions = e("div", "row");
+      const updateSelection = () => {
+        for (const select of Array.from(grid.querySelectorAll<HTMLButtonElement>('[data-select-instance]'))) {
+          const active = select.dataset.selectInstance === selected()?.id;
+          select.textContent = active ? '已选择' : '选择';
+          select.setAttribute('aria-pressed', String(active));
+        }
+      };
+      actions.append(launchControls(item.id, 'primary', updateSelection));
       actions.append(
         button(
           selected()?.id === item.id ? "已选择" : "选择",
@@ -57,7 +65,7 @@ export function library() {
             localStorage.setItem("instance", item.id);
             render();
           },
-          "primary",
+          "quiet",
         ),
         button(
           state.favorites.has(item.id) ? "★" : "☆",
@@ -68,6 +76,10 @@ export function library() {
           "icon-button",
         ),
         button("目录", () => api("app.openInstance", item.id), "quiet"),
+      );
+      actions.append(button('管理游戏', () => {
+        const management = e('div');
+        management.append(exportLaunchButton(item.id),
         button(
           "更改数据目录",
           async () => {
@@ -75,6 +87,7 @@ export function library() {
             if (!gameDir) return;
             await api("instances.mapGameDirectory", { id: item.id, gameDir });
             await refresh();
+            managementDialog.close();
             render();
             notify("已更新数据目录映射，原文件保留在原处");
           },
@@ -99,8 +112,18 @@ export function library() {
           "quiet",
         ),
       );
-      card.append(actions,launchControls(item.id));
+        const managementDialog = dialog(item.name + ' · 管理游戏', management);
+      }, 'quiet'));
+      const select = actions.querySelector<HTMLButtonElement>(':scope > button')!;
+      select.dataset.selectInstance = item.id;
+      select.setAttribute('aria-pressed', String(selected()?.id === item.id));
+      card.append(actions);
       grid.append(card);
+    }
+    if (state.instances.length && !grid.childElementCount) {
+      const empty = e('section', 'glass empty');
+      empty.append(e('h2', '', '没有匹配的游戏'), e('p', 'muted', `没有找到“${search.value}”。试试其他名称或版本。`), button('清空搜索', () => { search.value = ''; render(); search.focus(); }, 'quiet'));
+      grid.append(empty);
     }
     if (!state.instances.length) {
       const empty = e("section", "glass empty");

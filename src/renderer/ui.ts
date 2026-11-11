@@ -113,3 +113,20 @@ export function persistFavorite(id: string) {
     : state.favorites.add(id);
   localStorage.setItem("favorites", JSON.stringify([...state.favorites]));
 }
+
+let accountFocusRequested = false;
+export function openAccounts() {
+  accountFocusRequested = true;
+  go('settings');
+}
+export function focusAccounts(section: HTMLElement) {
+  if (!accountFocusRequested) return;
+  accountFocusRequested = false;
+  section.tabIndex = -1;
+  section.setAttribute('aria-label', '账号与身份');
+  requestAnimationFrame(() => {
+    if (!section.isConnected) return;
+    section.scrollIntoView({ block: 'start' });
+    section.focus({ preventScroll: true });
+  });
+}
