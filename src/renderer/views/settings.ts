@@ -311,12 +311,14 @@ export function settings() {
     ),
   );
   node.append(source);
-  node.append(accountManager());
+  const client = input(state.settings.microsoftClientId);
+  node.append(accountManager((id) => {
+    client.value = id;
+  }));
   const advanced = panel(
     "高级配置",
     "Microsoft 公共客户端 ID 需要允许个人账号设备授权并具有 Minecraft 服务权限。",
   );
-  const client = input(state.settings.microsoftClientId);
   advanced.append(
     field("Microsoft 客户端 ID", client),
     button(

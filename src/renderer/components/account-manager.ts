@@ -97,7 +97,10 @@ export function localAccountDialog(
   return modal;
 }
 let activeLogin: HTMLDialogElement | undefined;
-export function microsoftLogin(done: () => unknown) {
+export function microsoftLogin(
+  done: () => unknown,
+  clientConfigured: (id: string) => void = () => {},
+) {
   if (activeLogin?.open) {
     activeLogin.focus();
     return;
@@ -196,6 +199,7 @@ export function microsoftLogin(done: () => unknown) {
             state.settings = await api("settings.patch", {
               microsoftClientId: client.value.trim(),
             });
+            clientConfigured(state.settings.microsoftClientId);
           } catch (err) {
             error.textContent = message(err);
             busy = false;
@@ -279,7 +283,7 @@ export function microsoftLogin(done: () => unknown) {
   void begin();
   return modal;
 }
-export function accountManager() {
+export function accountManager(clientConfigured: (id: string) => void = () => {}) {
   const node = panel(
     "账号与身份",
     "正版账号通过 Microsoft 设备授权；本地账号仅适用于本地测试与离线环境。",
@@ -311,7 +315,11 @@ export function accountManager() {
               () => localAccountDialog(account, render),
               "quiet",
             )
-          : button("重新登录", () => microsoftLogin(render), "quiet"),
+          : button(
+              "重新登录",
+              () => microsoftLogin(render, clientConfigured),
+              "quiet",
+            ),
         button(
           "移除",
           async () => {
@@ -339,7 +347,7 @@ export function accountManager() {
       () => localAccountDialog(undefined, render),
       "quiet",
     ),
-    button("登录 Microsoft", () => microsoftLogin(render), "primary"),
+    button("登录 Microsoft", () => microsoftLogin(render, clientConfigured), "primary"),
   );
   return node;
 }

@@ -412,3 +412,27 @@ test("offline pending submit guard, duplicate reuse, select and remove preserve 
     remaining[0].id,
   );
 });
+
+test('inline client configuration synchronizes advanced save without losing directory draft', async () => {
+  const clientId = '12345678-1234-1234-1234-123456789abc';
+  await page.getByRole('button', { name: '登录 / 添加账号 →', exact: true }).click();
+  const advanced = page.locator('section').filter({ has: page.getByRole('heading', { name: '高级配置', exact: true }) });
+  await expect(advanced.getByLabel('Microsoft 客户端 ID', { exact: true })).toHaveValue('');
+  const directoryDraft = 'E:\\UnsavedAccountRegressionDraft';
+  await advanced.getByLabel('新游戏安装目录（留空使用应用数据目录）').fill(directoryDraft);
+  await page.getByRole('button', { name: '登录 Microsoft', exact: true }).click();
+  const modal = page.getByRole('dialog', { name: '登录 Microsoft', exact: true });
+  await expect(modal.getByLabel('Microsoft 客户端 ID', { exact: true })).toBeVisible();
+  await fixture();
+  await modal.getByLabel('Microsoft 客户端 ID', { exact: true }).fill(clientId);
+  await modal.getByRole('button', { name: '保存并重试', exact: true }).click();
+  await expect(modal).toContainText('ABCD-EFGH');
+  await modal.getByRole('button', { name: '关闭', exact: true }).click();
+  await expect(modal).toHaveCount(0);
+  await expect(advanced.getByLabel('Microsoft 客户端 ID', { exact: true })).toHaveValue(clientId);
+  await expect(advanced.getByLabel('新游戏安装目录（留空使用应用数据目录）')).toHaveValue(directoryDraft);
+  await advanced.getByRole('button', { name: '保存客户端 ID', exact: true }).click();
+  const saved = await page.evaluate(() => window.launcher.invoke('settings.read', undefined));
+  expect(saved.microsoftClientId).toBe(clientId);
+  expect(saved.gameDirectory).toBe('');
+});
