@@ -136,6 +136,8 @@ export interface CommandMap {
   "accounts.list": { payload: undefined; result: AccountSummary[] };
   "accounts.appearance": { payload: string; result: AccountAppearance };
   "accounts.addLocal": { payload: string; result: AccountSummary };
+  "accounts.renameLocal": { payload: { id: string; name: string }; result: AccountSummary };
+  "accounts.copyUserCode": { payload: string; result: void };
   "accounts.beginMicrosoftLogin": { payload: undefined; result: DeviceLogin };
   "accounts.pollMicrosoftLogin": { payload: string; result: DevicePoll };
   "accounts.cancelMicrosoftLogin": { payload: string; result: void };
