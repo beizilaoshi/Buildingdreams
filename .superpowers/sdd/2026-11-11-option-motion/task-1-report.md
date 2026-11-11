@@ -28,3 +28,15 @@ All logs below are under `.superpowers/sdd/2026-11-11-option-motion/`.
 - Screenshots are still images; recorded running effect metadata and Electron assertions provide motion evidence, not a video capture or a claim about a currently open app.
 - Searchable category data is a controlled 60-item fixture mounted into the real Electron renderer component to avoid remote catalog dependency. Selection settings use the normal actual UI and backend IPC.
 - Whole test suites and packaging were intentionally not run per task scope. Existing unrelated dirty files were preserved. Evidence/logs remain in the ignored evidence directory; only this report is force-added alongside task-owned source/test files.
+
+## Review round 1 fix: wallpaper outline cue
+Reviewer finding confirmed against existing global CSS: wallpaper selection is indicated by `outline`, which was missing from the focused transition properties. Added wallpaper-only outline-color interpolation plus stable transparent 2px outline/2px offset on unselected non-focus-visible cards. The existing selected outline and keyboard focus outline remain supplied by their existing rules; no global file was edited and outline geometry does not affect layout.
+
+Added a real Electron test that clicks the actual wallpaper picker, observes a running outline-color CSSTransition, waits for settlement, and asserts exactly one selected card with the expected 2px outline, 2px offset and default accent rgb(147,168,255). It then enables the actual reduced-motion checkbox and selects another wallpaper, asserting immediate correct outline styling with no active animation.
+
+- RED: `npx playwright test --config tests/usability.config.ts tests/usability-option-motion.spec.ts -g 'wallpaper selected outline'` exit 1, no running outline-color transition (`fix-wallpaper-red.log`).
+- `npm run typecheck` exit 0 (`fix-wallpaper-typecheck.log`).
+- `npm run build` exit 0 (`fix-wallpaper-build.log`), no packaging.
+- Same targeted Electron command GREEN exit 0, 1/1 passed (`fix-wallpaper-green.log`). Repeated once after strengthening settled color assertions, also exit 0, 1/1 passed; final log retained.
+- `git diff --check -- src/renderer/components/choice-motion.css tests/usability-option-motion.spec.ts` exit 0 (line-ending warnings only).
+- `wallpaper-motion.json` records the real running outline-color transition. No full suites were rerun; the fix is limited to the isolated stylesheet and focused test.

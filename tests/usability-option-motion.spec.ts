@@ -17,6 +17,30 @@ test.beforeEach(async () => {
 });
 test.afterEach(async () => { await app?.close(); if (data) await rm(data, { recursive: true, force: true }); });
 
+test('wallpaper selected outline interpolates, settles, and obeys reduced motion', async () => {
+  await page.getByRole('button', { name: '个性化', exact: true }).click();
+  const aurora = page.locator('.wallpaper-choice[data-wallpaper="builtin:aurora"]');
+  await aurora.click();
+  await expect(aurora).toHaveAttribute('aria-pressed', 'true');
+  const running = await aurora.evaluate(x => x.getAnimations().map(a => ({
+    property: (a as CSSTransition).transitionProperty, state: a.playState,
+  })));
+  expect(running.some(x => x.property === 'outline-color' && x.state === 'running')).toBe(true);
+  await expect.poll(() => aurora.evaluate(x => x.getAnimations().length)).toBe(0);
+  await expect(aurora).toHaveCSS('outline-width', '2px');
+  await expect(aurora).toHaveCSS('outline-offset', '2px');
+  await expect(aurora).toHaveCSS('outline-color', 'rgb(147, 168, 255)');
+  await expect(page.locator('.wallpaper-choice[aria-pressed="true"]')).toHaveCount(1);
+  await page.getByRole('checkbox', { name: '减少动态效果', exact: true }).check();
+  await expect(page.locator('html')).toHaveAttribute('data-motion', 'reduced');
+  const garden = page.locator('.wallpaper-choice[data-wallpaper="builtin:garden"]');
+  await garden.click(); await expect(garden).toHaveAttribute('aria-pressed', 'true');
+  expect(await garden.evaluate(x => x.getAnimations().length)).toBe(0);
+  await expect(garden).toHaveCSS('outline-width', '2px');
+  await expect(garden).toHaveCSS('outline-color', 'rgb(147, 168, 255)');
+  await writeFile(`${evidence}/wallpaper-motion.json`, JSON.stringify(running, null, 2));
+});
+
 // Rebuilding tiles breaks both CSS interpolation and the focused radio's identity.
 test('selection retains live radios, focus, transitions and immediate rapid-click events', async () => {
   await page.getByRole('button', { name: '个性化', exact: true }).click();
