@@ -9,6 +9,8 @@ import {
   field,
   refresh,
   focusAccounts,
+  selectAccount,
+  account as currentAccount,
 } from "../ui";
 import { dialog } from "./dialog";
 import "./account-manager.css";
@@ -20,10 +22,6 @@ function message(error: unknown): string {
     .replace(/^Error:\s*/, "");
 }
 
-function select(account: AccountSummary) {
-  state.accountId = account.id;
-  localStorage.setItem("account", account.id);
-}
 export function localAccountDialog(
   account?: AccountSummary,
   done: () => unknown = () => {},
@@ -77,7 +75,7 @@ export function localAccountDialog(
           })
         : await api("accounts.addLocal", name.value);
       if (!modal.open) return;
-      if (!account) select(result);
+      if (!account) selectAccount(result);
       await refresh();
       if (!modal.open) return;
       modal.close();
@@ -161,7 +159,7 @@ export function microsoftLogin(
         return;
       }
       if (result.status === "completed") {
-        select(result.account);
+        selectAccount(result.account);
         await refresh();
         if (!current(generation)) return;
         login = undefined;
@@ -302,9 +300,9 @@ export function accountManager(clientConfigured: (id: string) => void = () => {}
           `${account.kind === "local" ? "本地" : "Microsoft"} · ${account.status === "ready" ? "可用" : "需重新登录"}`,
         ),
         button(
-          state.accountId === account.id ? "已选择" : "选择",
+          currentAccount()?.id === account.id ? "已选择" : "选择",
           () => {
-            select(account);
+            selectAccount(account);
             render();
           },
           "quiet",
@@ -325,10 +323,6 @@ export function accountManager(clientConfigured: (id: string) => void = () => {}
           async () => {
             await api("accounts.remove", account.id);
             await refresh();
-            if (state.accountId === account.id) {
-              state.accountId = state.accounts[0]?.id ?? "";
-              localStorage.setItem("account", state.accountId);
-            }
             render();
           },
           "quiet",

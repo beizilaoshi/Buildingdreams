@@ -1,9 +1,7 @@
-import { localAccountDialog } from "../components/account-manager";
+import { homeAccount, addHomeAccount } from "../components/home-account";
 import { launchControls } from "../components/launch-controls";
-import { api, state, selected, account, e, button, go, openAccounts } from "../ui";
-import { choice } from "../components/choice";
+import { api, state, selected, e, button, go } from "../ui";
 import { dialog } from "../components/dialog";
-import { avatar } from "../components/avatar";
 
 function chooseGame() {
   const cards = e("div", "home-game-choices");
@@ -19,16 +17,6 @@ function chooseGame() {
     cards.append(card);
   }
 }
-function chooseAccount() {
-  const picker = choice(state.accounts.map((x) => [x.id, x.name]), account()?.id);
-  picker.setAttribute("aria-label", "当前账号");
-  const modal = dialog("选择账号", picker);
-  picker.onchange = () => {
-    state.accountId = picker.value;
-    localStorage.setItem("account", picker.value);
-    modal.close(); go("home");
-  };
-}
 export function home() {
   const node = e("div", "home-page");
   const intro = e("header", "home-intro");
@@ -37,11 +25,10 @@ export function home() {
   const workspace = e("div", "home-lower");
   const launch = e("section", "glass launch-panel");
   const item = selected();
-  const identity = account();
   launch.append(e("p", "eyebrow", "A WORLD OF POSSIBILITIES"), e("h2", "", item?.name ?? "为梦想，创建第一个世界"), e("p", "muted", item ? `Minecraft ${item.minecraft} · ${item.loader?.kind ?? "原版"} · ${item.memoryMb} MB` : "安装喜爱的版本，或带上已有的游戏目录。"));
   if (item) launch.append(e("p", "launch-status", item.status === "ready" ? "● 游戏文件已就绪" : "● 需要检查游戏文件"));
   const actions = e("div", "row");
-  if (item) actions.append(launchControls(item.id, 'primary launch-button'));
+  if (item) actions.append(launchControls(item.id, 'primary launch-button', undefined, () => addHomeAccount()));
   else actions.append(button('安装游戏', () => go('download'), 'primary launch-button'));
   if (state.instances.length > 1) actions.append(button("切换游戏", chooseGame, "quiet"));
   actions.append(button("管理游戏库", () => go("library"), "quiet"));
@@ -56,18 +43,7 @@ export function home() {
     else if(task.status === "failed") javaStatus.append(e("span","error",task.error ?? "Java 配置失败"));
   };
   javaStatus.addEventListener("java-task",updateJavaTask);updateJavaTask();launch.append(javaStatus);
-  const aside = e("aside", "glass home-aside");
-  aside.append(e("p", "eyebrow", "旅途信息"));
-  const player = e("div", "player-summary");
-  player.append(avatar(identity));
-  const info = e("div", "player-info");
-  info.append(e("h3", "", identity?.name ?? "尚未选择账号"), e("p", "muted", identity?.kind === "microsoft" ? identity.status === "ready" ? "Microsoft · 正版账号" : "Microsoft · 需要重新登录" : identity ? "本地身份" : "登录 Microsoft 或添加本地身份"));
-  player.append(info); aside.append(player);
-  const accountActions = e("div", "row account-actions");
-  if (state.accounts.length > 1) accountActions.append(button("切换账号", chooseAccount, "quiet"));
-  if (identity?.kind === "local") accountActions.append(button("修改名字", () => localAccountDialog(identity, () => go("home")), "text-button"));
-  accountActions.append(button(identity ? "账号设置 →" : "登录 / 添加账号 →", openAccounts, "text-button"));
-  aside.append(accountActions);
+  const aside = homeAccount();
   workspace.append(launch, aside); node.append(workspace);
   return node;
 }

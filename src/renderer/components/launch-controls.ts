@@ -13,7 +13,7 @@ function setPending(instanceId: string, value: boolean) {
         if (node.dataset.instance === instanceId) node.dispatchEvent(new Event('launch-pending'));
     }
 }
-export function launchControls(instanceId: string, primaryClass = 'primary', onSelect?: () => void): HTMLElement {
+export function launchControls(instanceId: string, primaryClass = 'primary', onSelect?: () => void, onMissingAccount: () => unknown = openAccounts): HTMLElement {
     const node = e('div', 'launch-controls');
     node.dataset.instance = instanceId;
     let phase: LaunchState['phase'] = 'idle';
@@ -39,7 +39,7 @@ export function launchControls(instanceId: string, primaryClass = 'primary', onS
         if (action.disabled) return;
         state.instanceId = instanceId; localStorage.setItem('instance', instanceId); onSelect?.();
         const identity = account();
-        if (!identity) { notify('请先添加或登录账号'); openAccounts(); return; }
+        if (!identity) { notify('请先添加或登录账号'); onMissingAccount(); return; }
         const accountId = identity.id;
         setPending(instanceId, true); revision++; paint();
         try {

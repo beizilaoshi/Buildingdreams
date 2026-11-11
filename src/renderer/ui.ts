@@ -24,6 +24,14 @@ function readFavorites(): string[] {
     return [];
   }
 }
+type AccountKind = AccountSummary['kind'];
+function readAccountSelection(): { kind?: AccountKind; local?: string; microsoft?: string } {
+  try {
+    const value = JSON.parse(localStorage.getItem('accountSelection') ?? '{}');
+    return value && typeof value === 'object' ? value : {};
+  } catch { return {}; }
+}
+const accountSelection = readAccountSelection();
 export const state = {
   settings: null as unknown as Settings,
   instances: [] as Instance[],
@@ -31,13 +39,41 @@ export const state = {
   tasks: [] as TaskSnapshot[],
   instanceId: localStorage.getItem("instance") ?? "",
   accountId: localStorage.getItem("account") ?? "",
+  accountKind: (accountSelection.kind === 'microsoft' || accountSelection.kind === 'local' ? accountSelection.kind : undefined) as AccountKind | undefined,
   page: "home",
   favorites: new Set<string>(readFavorites()),
 };
 export const selected = () =>
   state.instances.find((x) => x.id === state.instanceId) ?? state.instances[0];
-export const account = () =>
-  state.accounts.find((x) => x.id === state.accountId) ?? state.accounts[0];
+function persistAccountSelection() {
+  accountSelection.kind = state.accountKind;
+  localStorage.setItem('accountSelection', JSON.stringify(accountSelection));
+  if (state.accountId) localStorage.setItem('account', state.accountId);
+  else localStorage.removeItem('account');
+}
+export function selectAccount(identity: AccountSummary) {
+  state.accountKind = identity.kind;
+  state.accountId = identity.id;
+  accountSelection[identity.kind] = identity.id;
+  persistAccountSelection();
+}
+export function selectAccountKind(kind: AccountKind) {
+  state.accountKind = kind;
+  state.accountId = accountSelection[kind] ?? '';
+  account();
+  persistAccountSelection();
+}
+export function account() {
+  // Migrate legacy selection once; explicit modes never fall back across kinds.
+  if (!state.accountKind) state.accountKind = state.accounts.find(x => x.id === state.accountId)?.kind ?? state.accounts[0]?.kind ?? 'local';
+  const kind = state.accountKind;
+  const identity = state.accounts.find(x => x.kind === kind && x.id === state.accountId)
+    ?? state.accounts.find(x => x.kind === kind && x.id === accountSelection[kind])
+    ?? state.accounts.find(x => x.kind === kind);
+  state.accountId = identity?.id ?? '';
+  if (identity) accountSelection[kind] = identity.id;
+  return identity;
+}
 export async function refresh(includeTasks = true) {
   const [instances, accounts, tasks] = await Promise.all([
     api("instances.list", undefined),
@@ -45,6 +81,7 @@ export async function refresh(includeTasks = true) {
     includeTasks ? api("tasks.list", undefined) : Promise.resolve(undefined),
   ]);
   state.instances = instances; state.accounts = accounts;
+  account(); persistAccountSelection();
   if (tasks) state.tasks = tasks;
 }
 export const e = (tag: string, className = "", text = "") => {
