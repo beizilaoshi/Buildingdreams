@@ -35,6 +35,7 @@ export function download() {
   loaderStatus.setAttribute("role", "status");
   let loading = false;
   let loadersPending = false;
+  let loaderFailed = false;
   let loaderGeneration = 0;
   const updateInstallState = () => {
     installButton.disabled =
@@ -42,11 +43,14 @@ export function download() {
       !version.value ||
       loadersPending ||
       Boolean(loader.value && !loaderVersion.value);
+    loaderRetry.hidden = !loaderFailed;
+    loaderRetry.disabled = loadersPending;
   };
-  const reloadLoaders = async () => {
+  const reloadLoaders = async (retrying = false) => {
     const generation = ++loaderGeneration;
     const requestedKind = loader.value;
     const requestedMinecraft = version.value;
+    if (!retrying) loaderFailed = false;
     loaderVersion.setOptions([]);
     loadersPending = Boolean(requestedKind && requestedMinecraft);
     loaderVersion.disabled = true;
@@ -66,6 +70,7 @@ export function download() {
         minecraft: requestedMinecraft,
       });
       if (!current()) return;
+      loaderFailed = false;
       loaderVersion.setOptions(
         versions.map((x) => ({
           value: x.version,
@@ -78,7 +83,8 @@ export function download() {
         : "此 Minecraft 版本暂无可用加载器。";
     } catch (error) {
       if (current()) {
-        loaderStatus.textContent = "加载器版本获取失败，请切换加载器后重试。";
+        loaderFailed = true;
+        loaderStatus.textContent = "加载器版本获取失败，可重试。";
         notify(error);
       }
     } finally {
@@ -88,6 +94,11 @@ export function download() {
       }
     }
   };
+  const loaderRetry = button("重试获取加载器", () => {
+    if (loadersPending || !loaderFailed) return;
+    return reloadLoaders(true);
+  }, "quiet");
+  loaderRetry.hidden = true;
 
   loader.onchange = () => void reloadLoaders().catch(notify);
   loaderVersion.onchange = updateInstallState;
@@ -128,7 +139,7 @@ export function download() {
     },
     "primary",
   );
-  form.append(grid, loaderStatus, e("p","muted","Java 按实际游戏与加载器要求自动选择；缺少时会在下载任务中配置并校验官方运行环境。可在设置中关闭自动下载或手动指定。"), installButton);
+  form.append(grid, loaderStatus, loaderRetry, e("p","muted","Java 按实际游戏与加载器要求自动选择；缺少时会在下载任务中配置并校验官方运行环境。可在设置中关闭自动下载或手动指定。"), installButton);
   updateInstallState();
   const browser = versionBrowser((item) => {
     version.value = item.id;

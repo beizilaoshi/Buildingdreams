@@ -9,16 +9,28 @@ import type {
 } from "../../shared/content";
 import { projectRow, type ProjectIdentity } from "./content-project-row";
 import { projectDetail } from "./content-project-detail";
-interface SearchState {
-  provider: "modrinth" | "curseforge";
+interface SearchFilters {
   query: string;
   mc: string;
   loader: string;
   tag?: string;
+}
+interface SearchRequest {
+  filters: SearchFilters;
   page: number;
+}
+interface SearchState {
+  provider: "modrinth" | "curseforge";
+  draft: SearchFilters;
+  request?: SearchRequest;
   response?: SearchPage;
   generation: number;
 }
+const sameFilters = (a: SearchFilters, b?: SearchFilters) =>
+  Boolean(
+    b && a.query === b.query && a.mc === b.mc &&
+    a.loader === b.loader && a.tag === b.tag,
+  );
 const memories = new Map<string, SearchState>();
 const activeProviders = new Map<ContentKind, SearchState["provider"]>();
 export function contentSearch(type: ContentKind) {
@@ -35,10 +47,11 @@ export function contentSearch(type: ContentKind) {
   if (!memory) {
     memory = {
       provider: activeProvider,
-      query: "",
-      mc: selected()?.minecraft ?? "",
-      loader: usesLoader ? (selected()?.loader?.kind ?? "") : "",
-      page: 0,
+      draft: {
+        query: "",
+        mc: selected()?.minecraft ?? "",
+        loader: usesLoader ? (selected()?.loader?.kind ?? "") : "",
+      },
       generation: 0,
     };
     memories.set(`${type}:${activeProvider}`, memory);
@@ -54,12 +67,12 @@ export function contentSearch(type: ContentKind) {
         : `发现${label}`,
     "点击项目查看介绍、前置资源与版本文件",
   );
-  const query = input(saved.query, "搜索项目");
+  const query = input(saved.draft.query, "搜索项目");
   query.setAttribute(
     "aria-label",
     type === "mod" ? "搜索 Mod" : `搜索${label}`,
   );
-  const mc = input(saved.mc, "例如 1.21.1");
+  const mc = input(saved.draft.mc, "例如 1.21.1");
   const loader = choice(
     [
       ["", "所有加载器"],
@@ -68,10 +81,35 @@ export function contentSearch(type: ContentKind) {
       ["forge", "Forge"],
       ["neoforge", "NeoForge"],
     ],
-    saved.loader,
+    saved.draft.loader,
   );
   const toolbar = e("div", "content-search-toolbar");
   const results = e("div", "content-search-results");
+  const context = e("p", "muted content-search-context");
+  context.setAttribute("role", "status");
+  const draftFilters = (): SearchFilters => ({
+    ...saved.draft,
+    mc: saved.draft.mc.trim(),
+  });
+  const renderContext = () => {
+    const filters = saved.request?.filters;
+    if (!filters) {
+      context.textContent = "";
+      return;
+    }
+    const tag = contentTags[type].find((t) => t.id === filters.tag)?.label;
+    const conditions = [
+      filters.query || "全部项目",
+      filters.mc || "所有版本",
+      ...(usesLoader ? [filters.loader || "所有加载器"] : []),
+      ...(tag ? [tag] : []),
+    ];
+    context.textContent = `结果条件：${conditions.join(" · ")}${
+      sameFilters(draftFilters(), filters)
+        ? ""
+        : "。筛选已修改，尚未搜索；搜索或翻页将应用新条件。"
+    }`;
+  };
   const stack: {
     node: HTMLElement;
     scroll: number;
@@ -82,7 +120,7 @@ export function contentSearch(type: ContentKind) {
     const scroller = host.closest(".content");
     if (scroller) scroller.scrollTop = scroll;
   };
-  const open = (hit: ProjectIdentity) => {
+  const open = (hit: ProjectIdentity, filters: SearchFilters) => {
     if (stack.length >= 8) {
       notify("前置浏览已达 8 层，请先返回上一级");
       return;
@@ -101,8 +139,8 @@ export function contentSearch(type: ContentKind) {
       hit,
       type,
       {
-        minecraft: saved.mc || target?.minecraft || "",
-        loader: usesLoader ? saved.loader || target?.loader?.kind || "" : "",
+        minecraft: filters.mc || target?.minecraft || "",
+        loader: usesLoader ? filters.loader || target?.loader?.kind || "" : "",
         instance: target
           ? {
               id: target.id,
@@ -112,7 +150,7 @@ export function contentSearch(type: ContentKind) {
             }
           : undefined,
       },
-      open,
+      (dependency) => open(dependency, filters),
       () => {
         const previous = stack.pop()!;
         show(previous.node, previous.scroll);
@@ -130,18 +168,20 @@ export function contentSearch(type: ContentKind) {
   const render = () => {
     results.replaceChildren();
     const response = saved.response;
-    if (!response) return;
+    const request = saved.request;
+    renderContext();
+    if (!response || !request) return;
     results.append(
       e(
         "p",
         "muted content-result-count",
-        `${response.total_hits.toLocaleString()} 个项目 · 第 ${saved.page + 1} 页`,
+        `${response.total_hits.toLocaleString()} 个项目 · 第 ${request.page + 1} 页`,
       ),
     );
     if (response.mappingNotice)
       results.append(e("p", "muted", response.mappingNotice));
     for (const hit of response.hits)
-      results.append(projectRow(hit, () => open(hit)));
+      results.append(projectRow(hit, () => open(hit, request.filters)));
     if (!response.hits.length)
       results.append(
         e(
@@ -153,39 +193,47 @@ export function contentSearch(type: ContentKind) {
     const pages = e("div", "row content-pagination");
     const previous = button(
       "上一页",
-      () => search(false, saved.page - 1),
+      () => search(request.page - 1),
       "quiet",
     );
-    previous.disabled = saved.page === 0;
-    const next = button("下一页", () => search(false, saved.page + 1), "quiet");
+    previous.disabled = request.page === 0;
+    const next = button("下一页", () => search(request.page + 1), "quiet");
     next.disabled =
       response.offset + response.hits.length >= response.total_hits;
     pages.append(previous, next);
     results.append(pages);
   };
-  const search = async (reset = true, page = 0) => {
-    saved.query = query.value;
-    saved.mc = mc.value.trim();
-    saved.loader = loader.value;
-    saved.page = reset ? 0 : page;
+  const search = async (page?: number, revalidate = false) => {
+    // Revalidation/retry belongs to the committed request, never an unsubmitted draft.
+    const filters = revalidate && saved.request
+      ? { ...saved.request.filters }
+      : draftFilters();
+    const request: SearchRequest = {
+      filters,
+      page: sameFilters(filters, saved.request?.filters)
+        ? Math.max(0, page ?? saved.request?.page ?? 0)
+        : 0,
+    };
+    saved.request = request;
     const searchState = saved;
     const generation = ++saved.generation;
     saved.response = undefined;
     const filter: ContentFilter = {
       provider: saved.provider,
       projectType: type,
-      ...(saved.tag ? { tag: saved.tag } : {}),
-      ...(saved.mc ? { minecraft: saved.mc } : {}),
-      ...(usesLoader && saved.loader
-        ? { loader: saved.loader as ContentFilter["loader"] }
+      ...(filters.tag ? { tag: filters.tag } : {}),
+      ...(filters.mc ? { minecraft: filters.mc } : {}),
+      ...(usesLoader && filters.loader
+        ? { loader: filters.loader as ContentFilter["loader"] }
         : {}),
-      offset: saved.page * 40,
+      offset: request.page * 40,
       limit: 40,
     };
     results.replaceChildren(e("p", "muted", "正在搜索…"));
+    renderContext();
     try {
       const response = await api("content.search", {
-        query: saved.query,
+        query: filters.query,
         filter,
       });
       if (saved !== searchState || generation !== saved.generation) return;
@@ -199,7 +247,7 @@ export function contentSearch(type: ContentKind) {
           "error",
           `搜索失败：${error instanceof Error ? error.message : String(error)}`,
         ),
-        button("重试搜索", () => search(false, saved.page), "quiet"),
+        button("重试搜索", () => search(request.page, true), "quiet"),
         ...(saved.provider === "curseforge"
           ? [
               e(
@@ -214,7 +262,7 @@ export function contentSearch(type: ContentKind) {
   };
   const tagsHost = e("div", "content-tag-filter");
   const selectTag = (tag?: ContentTag) => {
-    saved.tag = tag?.id;
+    saved.draft.tag = tag?.id;
     renderTags();
     void search();
   };
@@ -230,7 +278,7 @@ export function contentSearch(type: ContentKind) {
       "quiet filter-chip",
     );
     tile.disabled = !tag[saved.provider];
-    tile.setAttribute("aria-pressed", String(saved.tag === tag.id));
+    tile.setAttribute("aria-pressed", String(saved.draft.tag === tag.id));
     if (!tag[saved.provider]) tile.title = "此标签不支持当前来源";
     return tile;
   };
@@ -242,10 +290,10 @@ export function contentSearch(type: ContentKind) {
       e(
         "span",
         "muted",
-        `标签：${tags.find((t) => t.id === saved.tag)?.label ?? "全部"}`,
+        `标签：${tags.find((t) => t.id === saved.draft.tag)?.label ?? "全部"}`,
       ),
     );
-    if (saved.tag)
+    if (saved.draft.tag)
       summary.append(button("清除标签", () => selectTag(), "quiet"));
     const priorities = [
       "optimization",
@@ -262,7 +310,7 @@ export function contentSearch(type: ContentKind) {
     const visible = tags.filter(
       (t) =>
         common.includes(t) ||
-        t.id === saved.tag ||
+        t.id === saved.draft.tag ||
         (query.value.trim() && t.label.includes(query.value.trim())),
     );
     const cards = e("div", "row content-tag-cards");
@@ -323,14 +371,17 @@ export function contentSearch(type: ContentKind) {
   };
   renderTags();
   query.oninput = () => {
-    saved.query = query.value;
+    saved.draft.query = query.value;
     renderTags();
+    renderContext();
   };
   mc.oninput = () => {
-    saved.mc = mc.value;
+    saved.draft.mc = mc.value;
+    renderContext();
   };
   loader.onchange = () => {
-    saved.loader = loader.value;
+    saved.draft.loader = loader.value;
+    renderContext();
   };
   query.onkeydown = (event) => {
     if (event.key === "Enter") void search();
@@ -351,21 +402,22 @@ export function contentSearch(type: ContentKind) {
     if (!next) {
       next = {
         provider: value,
-        query: "",
-        mc: selected()?.minecraft ?? "",
-        loader: usesLoader ? (selected()?.loader?.kind ?? "") : "",
-        page: 0,
+        draft: {
+          query: "",
+          mc: selected()?.minecraft ?? "",
+          loader: usesLoader ? (selected()?.loader?.kind ?? "") : "",
+        },
         generation: 0,
       };
       memories.set(`${type}:${value}`, next);
     }
     saved = next;
-    query.value = saved.query;
-    mc.value = saved.mc;
-    loader.value = saved.loader;
+    query.value = saved.draft.query;
+    mc.value = saved.draft.mc;
+    loader.value = saved.draft.loader;
     renderTags();
     if (saved.response && saved.provider === "modrinth") render();
-    else void search();
+    else void search(undefined, true);
   };
   toolbar.append(
     field(type === "mod" ? "搜索 Mod" : `搜索${label}`, query),
@@ -377,10 +429,11 @@ export function contentSearch(type: ContentKind) {
     field("内容来源", provider),
     ...(usesLoader ? [field("兼容加载器", loader)] : []),
     tagsHost,
+    context,
     results,
   );
   show(searchPanel);
   if (saved.response && saved.provider === "modrinth") render();
-  else void search();
+  else void search(undefined, true);
   return host;
 }

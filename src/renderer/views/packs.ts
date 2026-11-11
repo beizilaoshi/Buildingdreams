@@ -22,10 +22,8 @@ export function packs() {
     "支持 .mrpack 与 CurseForge ZIP；缺失文件可在安装前逐项补全。",
   );
   const preview = e("div");
-  let file = "",
-    info: PackPreview | undefined;
+  let selectionGeneration = 0;
   let inspectionGeneration = 0;
-  const mappings: NonNullable<PackInstallOptions["suppliedFiles"]> = [];
   const name = input();
   const key = input();
   key.type = "password";
@@ -37,27 +35,27 @@ export function packs() {
     button(
       "选择整合包文件",
       async () => {
+        const selection = ++selectionGeneration;
         const chosen = await api("dialog.choose", "pack");
-        if (!chosen) return;
+        if (!chosen || selection !== selectionGeneration) return;
         const generation = ++inspectionGeneration;
-        file = "";
-        info = undefined;
-        mappings.splice(0);
+        const current = () => generation === inspectionGeneration;
+        const mappings: NonNullable<PackInstallOptions["suppliedFiles"]> = [];
         key.value = "";
         preview.replaceChildren(e("p", "muted", "正在检查整合包…"));
         let inspected: PackPreview;
         try {
           inspected = await api("packs.inspect", chosen);
         } catch (error) {
-          if (generation === inspectionGeneration)
-            preview.replaceChildren(
-              e("p", "error", "无法读取此整合包，请重新选择文件。"),
-            );
+          if (!current()) return;
+          preview.replaceChildren(
+            e("p", "error", "无法读取此整合包，请重新选择文件。"),
+          );
           throw error;
         }
-        if (generation !== inspectionGeneration) return;
-        file = chosen;
-        info = inspected;
+        if (!current()) return;
+        const file = chosen;
+        const info = inspected;
         preview.replaceChildren(
           e("h3", "", info.name),
           e(
@@ -92,62 +90,83 @@ export function packs() {
               ["resourcepacks", "资源包"],
               ["shaderpacks", "光影包"],
             ]);
-            row.append(
-              status,
-              field("文件类型", target),
-              button(
-                "选择并校验",
-                async () => {
+            let pending = false;
+            const chooseSupplied = button(
+              "选择并校验",
+              async () => {
+                if (!current() || pending) return;
+                pending = true;
+                chooseSupplied.disabled = true;
+                try {
                   const path = await api("dialog.choose", "supplied");
-                  if (!path) return;
+                  if (!current() || !path) return;
                   const sha1 = await api("packs.hashSupplied", path);
+                  if (!current()) return;
                   const existing = mappings.findIndex(
                     (x) =>
-                      x.projectID === missing.projectID &&
-                      x.fileID === missing.fileID,
+                      x.projectID === missing.projectID && x.fileID === missing.fileID,
                   );
                   const entry = {
                     ...missing,
                     path,
                     sha1,
-                    target: target.value as
-                      | "mods"
-                      | "resourcepacks"
-                      | "shaderpacks",
+                    target: target.value as "mods" | "resourcepacks" | "shaderpacks",
                   };
                   if (existing >= 0) mappings[existing] = entry;
                   else mappings.push(entry);
                   status.textContent = `项目 ${missing.projectID} / 文件 ${missing.fileID} · 已校验 ${sha1.slice(0, 10)}…`;
                   target.onchange = () => {
-                    entry.target = target.value as typeof entry.target;
+                    if (current()) entry.target = target.value as typeof entry.target;
                   };
-                },
-                "quiet",
-              ),
+                } catch (error) {
+                  if (current()) throw error;
+                } finally {
+                  pending = false;
+                  chooseSupplied.disabled = false;
+                }
+              },
+              "quiet",
+            );
+            row.append(
+              status,
+              field("文件类型", target),
+              chooseSupplied,
             );
             preview.append(row);
           }
           preview.append(field("临时 CurseForge API Key（不保存）", key));
         }
-        preview.append(
-          button(
-            "安装整合包",
-            async () => {
-              await api("packs.install", {
-                file,
-                name: name.value,
-                options: {
-                  includeOptional: optional.checked,
-                  suppliedFiles: mappings,
-                  ...(key.value ? { curseForgeKey: key.value } : {}),
-                },
-              });
+        let installing = false;
+        const installButton = button(
+          "安装整合包",
+          async () => {
+            if (!current() || installing) return;
+            const payload = {
+              file,
+              name: name.value,
+              options: {
+                includeOptional: optional.checked,
+                suppliedFiles: mappings.map((entry) => ({ ...entry })),
+                ...(key.value ? { curseForgeKey: key.value } : {}),
+              },
+            };
+            installing = true;
+            installButton.disabled = true;
+            try {
+              await api("packs.install", payload);
+              if (!current()) return;
               key.value = "";
               notify("整合包安装已加入任务");
-            },
-            "primary",
-          ),
+            } catch (error) {
+              if (current()) throw error;
+            } finally {
+              installing = false;
+              installButton.disabled = false;
+            }
+          },
+          "primary",
         );
+        preview.append(installButton);
       },
       "primary",
     ),
