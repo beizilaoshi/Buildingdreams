@@ -23,7 +23,8 @@ function Start-Owned {
 $p=Start-Owned
 if(!$p.WaitForExit(10000)){$p.Kill();throw 'Unknown binary timeout'}
 $unknown=$p.StandardOutput.ReadToEnd();$errors=$p.StandardError.ReadToEnd()
-if($p.ExitCode -ne 20 -or $unknown -notmatch 'hash_mismatch' -or $unknown -match 'registry_isolated' -or $errors){throw 'Unknown binary did not fail closed'}
+if($p.ExitCode -ne 20 -or $unknown -notmatch 'hash_mismatch' -or $unknown -match 'registry_isolated' -or $unknown -notmatch 'registry_calls_0"' -or $errors){throw 'Unknown binary did not fail closed'}
+$unknown
 'PASS unknown hash rejected before registry/assembly load'
 Copy-Item -LiteralPath $PclPath -Destination $target -Force
 $p=Start-Owned
@@ -46,10 +47,38 @@ try {
  if(!$p.WaitForExit(10000)){throw 'Owned cancellation timeout'}
  $tail=$p.StandardOutput.ReadToEnd();if($tail){$lines.Add($tail)}
  $stderr=$p.StandardError.ReadToEnd();$lines
- if($p.ExitCode -ne 0 -or $stderr -or ($lines -join "`n") -notmatch 'registry_restored'){throw 'Cancellation/restoration/stderr proof failed'}
+ if($p.ExitCode -ne 0 -or $stderr -or ($lines -join "`n") -notmatch 'registry_cleanup_complete'){throw 'Cancellation/restoration/stderr proof failed'}
  'PASS isolated actual module initialization, helpers/queue, no visible owned HWND, 5 second heartbeat, cancellation and registry restoration'
 } finally {if(!$p.HasExited){$p.Kill();$p.WaitForExit()}}
 $after=(Get-FileHash -LiteralPath $PclPath -Algorithm SHA256).Hash
 if($after -ne $before){throw 'Original source hash changed'}
 'PASS original executable hash unchanged'
 "Private run artifacts: $base"
+
+
+# Fault hooks are compiled only into a separate test executable, never Release.
+$testWorker=Join-Path $PSScriptRoot 'bin/Test/PclBridge.exe'
+if(!(Test-Path $testWorker)){throw 'Missing BRIDGE_TESTS worker; run build.ps1'}
+Copy-Item -LiteralPath $testWorker -Destination (Join-Path $base 'PclBridge.exe') -Force
+function Own-KeySnapshot {
+ $key=[Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Software\ZhumengPclBridge')
+ try {if($key){@($key.GetSubKeyNames() | Sort-Object)}}finally{if($key){$key.Dispose()}}
+}
+foreach($fault in @('before_sentinel','delete_failure')) {
+ $keysBefore=@(Own-KeySnapshot)
+ $env:BRIDGE_TEST_FAULT=$fault
+ try {$p=Start-Owned}finally{Remove-Item Env:BRIDGE_TEST_FAULT}
+ try {
+  if($fault -eq 'delete_failure'){$p.StandardInput.WriteLine('{"command":"probe"}');$p.StandardInput.WriteLine('cancel');$p.StandardInput.Flush()}
+  if(!$p.WaitForExit(10000)){throw 'Fault cleanup timeout'}
+  $output=$p.StandardOutput.ReadToEnd();$stderr=$p.StandardError.ReadToEnd()
+  $expected=if($fault -eq 'delete_failure'){31}else{30}
+  $stage=if($fault -eq 'delete_failure'){'registry_cleanup_failed'}else{'registry_cleanup_complete'}
+  if($p.ExitCode -ne $expected -or $output -notmatch $stage -or $stderr){throw "Fault $fault did not fail/clean as expected"}
+  if(@(Compare-Object $keysBefore @(Own-KeySnapshot)).Count){throw "Fault $fault leaked an owned registry subtree"}
+  "PASS injected $fault exit=$($p.ExitCode) stage=$stage; owned subtree snapshot unchanged"
+ } finally {if(!$p.HasExited){$p.Kill();$p.WaitForExit()}}
+}
+if((Get-FileHash -LiteralPath $PclPath -Algorithm SHA256).Hash -ne $before){throw 'Original changed after negatives'}
+'PASS original hash unchanged after negative cleanup tests'
+
