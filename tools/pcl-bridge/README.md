@@ -1,11 +1,46 @@
-# PCL native feasibility probe (Task 1 only)
+# Private PCL authentication worker (Task 2)
 
-This is an unintegrated .NET Framework 4.8 WinExe proof harness, not an authentication backend. Build with `./build.ps1`, then run `./smoke.ps1` in PowerShell. VS MSBuild and installed net48 reference assemblies are required. No package restore is needed.
+Unintegrated .NET Framework 4.8 x64 WinExe. Run `./build.ps1` in PowerShell with installed VS MSBuild/net48 reference assemblies. Restore uses SHA256-pinned Lib.Harmony 2.4.3 net48 in ignored `vendor/`, never global installation. See `third-party/PROVENANCE.md` and MIT license. Production outputs: `bin/Release/PclBridge.exe` and `bin/Release/0Harmony.dll`. Test faults/diagnostics exist only in `bin/Test/` under BRIDGE_TESTS; never distribute that executable.
 
-The smoke controller pins the user-supplied original SHA256, copies it with the worker into a random ignored `runs/` directory, supplies private cwd/TEMP/TMP/profile environment directories, redirects inherited pipes, and sends only the probe/cancel commands. The worker independently pins its copied EXE before assembly loading, maps its own HKCU process view to an unpredictable dedicated key, validates synthetic sentinel separation, and only then loads PCL. Embedded dependencies are resolved only from the pinned binary's PCL.Resources and an exact four-name allowlist; no application startup is called.
+## Parent integration contract
 
-The probe initializes ModBase, ModMain and ModLaunch, checks private paths, nonnull queue/loader, emits observed helper signatures, checks EnumWindows for visible windows owned by its own PID at initialization/cancel checkpoints, and emits a timer heartbeat every five seconds. It restores the predefined key, reopens its own sentinel through HKCU, and deletes only its own random registry paths. No existing PCL configuration, registry account keys or logs are read. The original executable remains read-only.
+1. Generate and reserve a fresh nonempty GUID per attempt. Check that `HKCU\Software\ZhumengPclBridge\auth-<GUID as 32 lowercase hex without hyphens>` is absent. On collision choose another GUID; never delete an existing key. Child uses native create-new semantics. Never accept a cleanup path from worker output.
+2. Create a private directory. Copy Release EXE/DLL and user-supplied `Plain Craft Launcher 2.exe` into it. Its SHA256 must be `0DB34E19D9EEB6D496D20FABE786EC16BBD36BA6B0CCDC8D29CB7E909C114397`. Never copy user PCL accounts/configuration/logs, call normal startup, or package the original binary.
+3. Spawn the private `PclBridge.exe` with single argument `--auth`, private cwd, `windowsHide: true`, private TEMP/TMP/APPDATA/LOCALAPPDATA/USERPROFILE directories and redirected private stdin/stdout/stderr. Immediately send the first JSON line. Never put credentials in argv/environment or forward raw pipes to logs/renderer. Interactive console invocation is unsupported.
+4. Enforce bounded UTF-8 JSON lines, exact known fields/types and matching session. One attempt per child. Heartbeat means responsiveness only; ten-second initial grace and patient-waiting UX belong to Task 3.
+5. Cancel with matching JSON below and wait for owned child exit; a parent deadline may kill only that spawned child. After exit, delete only the exact parent-reserved registry key, check deletion, then remove its verified private directory. Cleanup is mandatory after every post-load path including success, failure/crash. Never restore/remap live child HKCU from the parent.
+6. Save credentials in secure main-process account storage only after `completed`, child exit 0 and successful parent cleanup. Rejection/cancellation never saves an account. Unknown events, nonzero exit or missing result/cleanup fail. Tokens/raw profile never go to renderer. Only parent may open validated official device URL.
 
-Limitations: checkpoint window enumeration cannot prove absence of a window shorter than a checkpoint interval. The harness does not invoke any authentication helper, process PCL prompts, run a WPF dispatcher, request a device code, test errors during authentication, or establish entitlement. It does not implement production transport bounds, account storage, or the controller's ten-second/long-wait UX. Those require a separate reviewed Task 2. Private copied binaries and run directories are ignored and must never be packaged or committed.
+Requests (replace GUID with canonical reserved GUID):
 
-Cleanup uses separately protected restore, verify, close and delete steps. A successful status is emitted only after all required native calls succeed; exit 31 reports any cleanup failure. Unknown hash emits an observed worker registry-call count of zero before the registry try/finally is entered. The separate ignored Test build enables controlled partial-initialization and cleanup-action fault injections; these hooks are absent from Release. Smoke verifies both fault cases leave the owned vendor subtree snapshot unchanged and that cleanup failure still exits nonzero.
+```json
+{"command":"login","sessionId":"GUID"}
+{"command":"refresh","sessionId":"GUID","refreshToken":"MAIN_PROCESS_ONLY"}
+{"command":"cancel","sessionId":"GUID"}
+```
+
+Only these fields are permitted. Refresh token is nonempty, at most 16384 characters. Lines are at most 64 KiB UTF-8; duplicate keys, coercion and nesting are rejected (depth one, stricter than depth-16 ceiling). Subsequent commands must be matching-session cancel; duplicate cancel is idempotent. EOF cancels. Invalid initial input uses all-zero GUID rejection envelope because no valid session exists.
+
+Every event has version 2, sessionId, kind, stage, UTC ISO time. Additional fields:
+
+| Kind | Fields |
+| --- | --- |
+| heartbeat, progress | none |
+| device | userCode, allowlisted verificationUri, UTC expiresAt, integer interval; never secret device_code |
+| completed | uuid, name, accessToken, refreshToken, UTC expiresAt, parsed profile object; main-only |
+| terminal | enum code: account_action_required, unlicensed, profile_required, network_error, declined, expired, cancelled, unsupported |
+| cleanup | enum code: complete, failed, parent_required |
+
+Completed and terminal are mutually exclusive final attempt events; only cleanup may follow. Heartbeat runs every five seconds independently of auth/input. Stages: initializing, presentation_gate_passed, actual MsLoginStep1New/MsLoginStep1Refresh/MsLoginStep2..6. Exit 0 may accompany auth rejection; event is authoritative. Exit 20 is initialization/protocol rejection; 31 pre-load cleanup failure; 32 blocked owned work terminated with override retained. ALL post-load exits emit cleanup parent_required and retain override until OS teardown, including exit 0, preventing target background code from accessing real HKCU.
+
+## Authentication and presentation boundary
+
+Real pinned PCL Step1New obtains initial device code. Its ConcurrentQueue.TryDequeue converter is consumed privately; bounded HTTPS polling uses its runtime built-in public registration literal, never copied into source. Polling handles interval, slow_down, expiry, decline and cancellation. Converter Result is actual binary's indexable string pair. Refresh calls real Step1Refresh. Both then call real Steps 2, 3, 4, 5 entitlement, 6 profile. Whole McLoginMsStart/McLaunchStart are never invoked.
+
+Hooks exist only inside private worker after pin and HKCU override. Exact targets: PCL.ModMain.MyMsgBox (11 parameters, integer return) and PCL.ModBase.OpenWebsite(string) throw our typed prompt exception; PCL.ModLaunch.McLaunchLog and 16 explicit signature-locked MeloongCore.Logger.Log/Info/Warn/Error overloads discard UI/logging. Exact logger signatures are in AuthRuntime.cs. No auth step, validator, token/crypto or entitlement predicate is patched. No PatchAll; every hook owner is checked. Actual synthetic MyMsgBox invocation must throw our error with unchanged queue before any network. PCL FormMain/MyMsgLogin/Application_Startup are never invoked. Bare WPF Application exists without dispatcher pumping.
+
+## Verification
+
+Run `./auth-smoke.ps1 -Device`. Synthetic tests use Test worker; actual initial-device-code/cancel uses Release. Output contains sanitized booleans/codes/hook signatures only; no user code, registration ID, tokens, prompts or response bodies. No browser or account approval. Cases cover malformed/duplicate/nested/oversize protocol, unknown pin, actual prompt rejection, held work cancel, session mismatch, duplicate cancel, EOF, independent heartbeats, owned visible-window snapshots, exact parent registry/private-file cleanup and unchanged original hash.
+
+`./smoke.ps1` retains Task 1 initialization and cleanup-negative probe. Without --auth, legacy protocol/version 1 restores/deletes its synthetic roots. Window checks are snapshots, not continuous OS tracing. Full Microsoft approval/refresh success/entitlement/profile completion, product integration/storage/UI and game launch remain later verification.
