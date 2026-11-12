@@ -13,7 +13,8 @@ export function productPclBridge(): PclBridge {
     } catch {}
     return join(app.getPath("desktop"),"Plain Craft Launcher 2.exe");
   };
-  const bridge=new PclBridge(privatePclRuntime(join(data,"pcl-private"),join(app.getAppPath(),"tools","pcl-bridge","bin","Release"),dependency),Date.now,async () => {
+  const worker=app.isPackaged ? join(process.resourcesPath,"pcl-bridge") : join(app.getAppPath(),"tools","pcl-bridge","bin","Release");
+  const bridge=new PclBridge(privatePclRuntime(join(data,"pcl-private"),worker,dependency),Date.now,async () => {
     const choice=await dialog.showOpenDialog({title:"选择受支持的 Plain Craft Launcher 2.exe",properties:["openFile"],filters:[{name:"PCL 可执行文件",extensions:["exe"]}]});
     if(choice.canceled || choice.filePaths.length !== 1) return false;
     await mkdir(data,{recursive:true});

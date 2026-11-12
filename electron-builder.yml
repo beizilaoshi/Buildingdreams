@@ -7,6 +7,16 @@ files:
   - package.json
 asar: true
 extraResources:
+  - from: tools/pcl-bridge/bin/Release
+    to: pcl-bridge
+    filter:
+      - PclBridge.exe
+      - 0Harmony.dll
+  - from: tools/pcl-bridge/third-party
+    to: notices/pcl-bridge
+    filter:
+      - Lib.Harmony.LICENSE
+      - PROVENANCE.md
   - from: THIRD-PARTY-NOTICES.md
     to: notices/THIRD-PARTY-NOTICES.md
   - from: ASSET-SOURCES.md

@@ -5,7 +5,8 @@ import { join, resolve, normalize } from 'node:path';
 const require = createRequire(import.meta.url);
 const asar = require('@electron/asar');
 const { assertArtifacts } = require('./package-smoke-guards.cjs');
-const root = resolve('release/win-unpacked'), archive = join(root, 'resources/app.asar');
+const packageDir = resolve(process.env.ZHUMENG_PACKAGE_DIR || 'release');
+const root = join(packageDir, 'win-unpacked'), archive = join(root, 'resources/app.asar');
 const files = asar.listPackage(archive).map(p => p.replaceAll('\\', '/').replace(/^\//, ''));
 const has = path => { if (!files.includes(path)) throw new Error('Missing packaged file: ' + path); };
 const extract = path => asar.extractFile(archive, normalize(path));
@@ -48,14 +49,23 @@ for (const file of ['LICENSE.electron.txt', 'LICENSES.chromium.html', 'icudtl.da
 if ((await stat(join(root, 'LICENSES.chromium.html'))).size < 1000000) throw new Error('Chromium notices incomplete');
 if (!(await readFile(join(root, 'LICENSES.chromium.html'))).equals(await readFile('node_modules/electron/dist/LICENSES.chromium.html'))) throw new Error('Chromium notices differ from runtime');
 if (!(await readFile(join(root, 'resources/notices/licenses.txt'))).equals(await readFile('public/licenses.txt'))) throw new Error('Runtime notices differ from generated licenses');
-const artifacts = assertArtifacts(await readdir('release'), pkg);
+const workerDir = join(root, 'resources/pcl-bridge');
+const workerFiles = (await readdir(workerDir)).sort();
+if (JSON.stringify(workerFiles) !== JSON.stringify(['0Harmony.dll', 'PclBridge.exe'])) throw new Error('Unexpected native bridge resources');
+for (const file of workerFiles) {
+  if (!(await readFile(join(workerDir, file))).equals(await readFile(join('tools/pcl-bridge/bin/Release', file)))) throw new Error('Native bridge differs: ' + file);
+}
+for (const file of ['Lib.Harmony.LICENSE', 'PROVENANCE.md']) {
+  if (!(await readFile(join(root, 'resources/notices/pcl-bridge', file))).equals(await readFile(join('tools/pcl-bridge/third-party', file)))) throw new Error('Native bridge notice differs: ' + file);
+}
+const artifacts = assertArtifacts(await readdir(packageDir), pkg);
 const hashes = [];
 for (const file of artifacts) {
-  const bytes = await readFile(join('release', file));
+  const bytes = await readFile(join(packageDir, file));
   if (bytes.length < 10000000 || bytes.toString('ascii', 0, 2) !== 'MZ') throw new Error('Invalid Windows artifact: ' + file);
   hashes.push({ file, bytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') });
 }
-await writeFile('release/SHA256SUMS', hashes.map(h => `${h.sha256}  ${h.file}`).join('\n') + '\n');
+await writeFile(join(packageDir, 'SHA256SUMS'), hashes.map(h => `${h.sha256}  ${h.file}`).join('\n') + '\n');
 const report = { checkedAt: new Date().toISOString(), root, package: { name: pkg.name, version: pkg.version, author: pkg.author }, asarFiles: files.length, runtimeInventoryEntries: inventory.length, artifacts: hashes, checks: ['asar identity', 'runtime production dependency versions', 'all copied artwork bytes', 'private/development files absent', 'own compiled assets source-path/token scan', 'Electron runtime and full Chromium notices', 'portable and NSIS PE headers', 'SHA256SUMS'] };
 await mkdir('validation/package', { recursive: true });
 await writeFile('validation/package/package-report.json', JSON.stringify(report, null, 2));
