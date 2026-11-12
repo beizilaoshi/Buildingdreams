@@ -219,6 +219,25 @@ export class LaunchService {
         catch (error) {
             throw new Error(redact(error instanceof Error ? error.message : JSON.stringify(error)));
         }
+        const held = () => this.owned.get(instanceId) === entry && entry.child === child && child.exitCode === null && child.signalCode === null;
+        const windowController = new AbortController();
+        let graphicsReady = false;
+        const complete = (readinessSource: 'window' | 'graphics-log') => {
+            if (!held() || signal.aborted || this.status(instanceId).phase !== 'running') return;
+            const alreadyReady = this.status(instanceId).gameReady;
+            this.state(instanceId, entry, { gameReady: true, readinessSource, ...(readinessSource === 'window' ? { windowReady: true } : {}) });
+            if (readinessSource === 'graphics-log') windowController.abort();
+            if (!alreadyReady && entry.preferences!.launcherAction !== 'keep') this.windowAction(entry.preferences!.launcherAction);
+        };
+        // PCL ModWatcher.GameLog final graphics stage; early LWJGL/OpenAL logs are insufficient.
+        // Reference: https://github.com/Hex-Dragon/PCL2/blob/main/Plain%20Craft%20Launcher%202/Modules/Minecraft/ModWatcher.vb
+        const observeGraphics = (line: string) => {
+            if (!held() || signal.aborted || line.includes('[CHAT]')) return;
+            if ((line.includes('Created') && line.includes('textures') && line.includes('-atlas')) || line.includes('Found animation info')) {
+                graphicsReady = true;
+                complete('graphics-log');
+            }
+        };
         for (const [stream, source] of [
             [child.stdout, "stdout"],
             [child.stderr, "stderr"],
@@ -232,6 +251,7 @@ export class LaunchService {
                 buffer += chunk;
                 let pos;
                 while ((pos = buffer.indexOf("\n")) >= 0) {
+                    if (!omitted && pos <= 65536) observeGraphics(buffer.slice(0, pos));
                     this.emit({
                         instanceId,
                         type: "log",
@@ -251,6 +271,7 @@ export class LaunchService {
                 }
             });
             stream.on("end", () => {
+                if (!omitted) observeGraphics(buffer);
                 if (buffer || omitted)
                     this.emit({
                         instanceId,
@@ -283,14 +304,16 @@ export class LaunchService {
         signal.throwIfAborted();
         if (this.owned.get(instanceId) === entry) {
             this.state(instanceId, entry, { phase: 'running', pid: child.pid });
-            const held = () => this.owned.get(instanceId) === entry && entry.child === child && child.exitCode === null && child.signalCode === null;
-            const windowSignal = AbortSignal.any([signal, entry.helperController.signal]);
+            if (graphicsReady) complete('graphics-log');
+            const windowSignal = AbortSignal.any([signal, entry.helperController.signal, windowController.signal]);
             void this.windowDetector(child, windowSignal, own, held).then(ready => {
-                if (!ready || !held() || windowSignal.aborted) return;
-                this.state(instanceId, entry, { windowReady: true });
-                if (entry.preferences!.launcherAction !== 'keep')
-                    this.windowAction(entry.preferences!.launcherAction);
-            }).catch(() => { /* Detection failure must never claim the game window exists. */ });
+                if (!held() || windowSignal.aborted) return;
+                if (ready) complete('window');
+                if (!ready && held() && !windowSignal.aborted)
+                    this.emit({ instanceId, type: 'log', text: '窗口检测未完成，继续等待游戏材质加载完成。', time: Date.now() });
+            }).catch(() => {
+                if (held() && !windowSignal.aborted) this.emit({ instanceId, type: 'log', text: '窗口检测辅助程序失败，继续等待游戏材质加载完成。', time: Date.now() });
+            });
             void applyCosmetics(child, entry.preferences, AbortSignal.any([signal, entry.helperController.signal]), own, () => this.owned.get(instanceId) === entry && entry.child === child && child.exitCode === null && child.signalCode === null).catch(() => {
                 if (this.owned.get(instanceId) === entry && !signal.aborted)
                     this.emit({ instanceId, type: 'log', text: '窗口标题或优先级未应用：窗口尚未就绪、权限不足或当前平台不支持。游戏仍在运行。', time: Date.now() });

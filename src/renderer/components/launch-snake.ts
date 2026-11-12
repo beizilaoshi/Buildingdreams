@@ -37,7 +37,7 @@ export function beginLaunchSnake(instanceId: string): { reject: () => Promise<vo
   const feed = (event: MouseEvent) => { if ((event.target as HTMLElement).closest('button')) return; field.feed(event.clientX / width * field.cols, event.clientY / height * field.rows); field.step(); draw(); canvas.dataset.feeds = String(Number(canvas.dataset.feeds ?? 0) + 1); };
   const dispose = () => { if (disposed) return; disposed = true; unsubscribe(); cancelAnimationFrame(raf); window.removeEventListener('resize', resize); window.removeEventListener('pagehide', dispose); modal.close(); modal.remove(); if (active?.dispose === dispose) active = undefined; if (previousFocus?.isConnected) previousFocus.focus(); };
   const update = (value: LaunchState) => { if (disposed || value.instanceId !== instanceId || value.time < newest) return; newest = value.time; eventRevision++;
-    if ((!cancelIntent && value.phase === 'running' && value.windowReady === true && !!value.pid && value.pid > 0) || ['failed', 'cancelled', 'exited'].includes(value.phase)) dispose();
+    if ((!cancelIntent && value.phase === 'running' && (value.windowReady === true || value.gameReady === true) && !!value.pid && value.pid > 0) || ['failed', 'cancelled', 'exited'].includes(value.phase)) dispose();
     else if (value.phase === 'stopping') { cancelling = true; cancel.disabled = true; hint.textContent = '正在取消启动，请稍候…'; }
   };
   const unsubscribe = window.launcher.onLaunch(update);

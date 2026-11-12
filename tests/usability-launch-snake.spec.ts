@@ -44,11 +44,11 @@ test('launch snake owns the viewport until truthful completion and releases ever
   await page.locator('.launch-controls button').first().evaluate((n:HTMLButtonElement)=>n.click());
   expect(await app.evaluate(()=>(globalThis as any).snakeFixture.calls)).toBe(1);
   await app.evaluate(()=>{(globalThis as any).snakeFixture.emit('cancelled');});await expect(modal).toHaveCount(0);
-  for(const outcome of ['failed','reject','running','exited']) {
+  for(const outcome of ['failed','reject','running','graphics','exited']) {
    await start(); await expect(modal).toBeVisible();
-   await app.evaluate((_e,outcome)=>{const f=(globalThis as any).snakeFixture;if(outcome==='reject')f.reject(new Error('fixture reject'));else {f.emit(outcome,{pid:outcome==='running'?123:undefined,windowReady:outcome==='running'?true:undefined});f.resolve({pid:123});}},outcome);
+   await app.evaluate((_e,outcome)=>{const f=(globalThis as any).snakeFixture;if(outcome==='reject')f.reject(new Error('fixture reject'));else {f.emit(outcome==='graphics'?'running':outcome,{pid:['running','graphics'].includes(outcome)?123:undefined,windowReady:outcome==='running'?true:undefined,gameReady:outcome==='graphics'?true:undefined,readinessSource:outcome==='graphics'?'graphics-log':undefined});f.resolve({pid:123});}},outcome);
    await expect(modal).toHaveCount(0);
-   if(outcome==='running') await app.evaluate(()=>{(globalThis as any).snakeFixture.emit('exited');});
+   if(['running','graphics'].includes(outcome)) await app.evaluate(()=>{(globalThis as any).snakeFixture.emit('exited');});
   }
   await start(); await expect(modal).toBeVisible();
   await app.evaluate(()=>{const f=(globalThis as any).snakeFixture;f.stopNoop=true;f.stopIdle=true;}); await page.keyboard.press('Escape'); await expect(modal.getByRole('button')).toBeEnabled();

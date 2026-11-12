@@ -44,3 +44,10 @@ it.runIf(process.platform==='win32')('detects a real delayed visible owned Windo
 
  } finally {controller.abort();child.kill();for(const helper of helpers)helper.kill();}
 },15000);
+it('accepts only final owned graphics logs as PCL readiness and never claims a window', async () => {
+ const root=await fixture(); await writeFile(join(root,'versions/base/base.jar'),'not executed'); const instances=new InstanceService(); const [item]=await instances.importDirectory(root);await instances.patchLaunch(item.id,{launcherAction:'hide'});
+ const java=new JavaService(); vi.spyOn(java,'detect').mockResolvedValue([{path:process.execPath,major:17,version:'17',arch:'amd64'}]);
+ let child!:ReturnType<typeof spawn>; const service=new LaunchService(instances,java,async()=>({name:'n',uuid:'u',accessToken:'s'}),async()=>child=spawn(process.execPath,['-e',"setInterval(()=>{},1000)"])); service.windowDetector=async()=>false;const actions:string[]=[];service.windowAction=a=>actions.push(a);
+ try {await service.launch(item.id,'a');child.stdout!.emit('data','Setting user: n\nlwjgl version 3\nOpenAL initialized\n[CHAT] Created textures -atlas\n');expect(service.status(item.id).gameReady).not.toBe(true);expect(actions).toEqual([]);child.stdout!.emit('data','Created 256 textures/minecraft-atlas\n');expect(service.status(item.id)).toMatchObject({phase:'running',gameReady:true,readinessSource:'graphics-log'});expect(service.status(item.id).windowReady).not.toBe(true);expect(actions).toEqual(['hide']);await service.stop(item.id);child.stdout!.emit('data','Found animation info\n');expect(service.status(item.id).phase).toBe('stopping');expect(actions).toEqual(['hide']);}
+ finally{await service.stop(item.id);}
+});
