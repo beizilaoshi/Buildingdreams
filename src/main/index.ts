@@ -1,3 +1,5 @@
+import { UpdateService } from './services/updates';
+import { registerUpdateCommands } from './update-router';
 import { registerAppearanceFileCommands } from "./appearance-files";
 import { productPclBridge } from "./services/pcl-product";
 import { registerUiCommands, installWallpaperProtocol } from "./ui-router";
@@ -41,6 +43,9 @@ async function createWindow(): Promise<void> {
   );
   const startupSettings = await store.read();
   const router = new CommandRouter();
+  const updates = new UpdateService(app.getVersion(), async () => (await store.read()).updateChannel);
+  registerUpdateCommands(router, updates, url => shell.openExternal(url));
+  if (startupSettings.checkUpdatesOnStartup) void updates.check().catch(() => undefined);
   const accounts = new AccountService(
     join(app.getPath("userData"), "accounts.vault"),
     safeStorage,

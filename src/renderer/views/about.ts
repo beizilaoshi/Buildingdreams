@@ -1,3 +1,4 @@
+import { updateCard } from '../components/updates';
 import { api, e, button, heading, panel } from "../ui";
 import { dialog } from "../components/dialog";
 export function about() {
@@ -16,6 +17,7 @@ export function about() {
     ),
   );
   node.append(
+    updateCard(),
     card,
     button(
       "查看第三方软件许可",

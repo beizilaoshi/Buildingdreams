@@ -68,7 +68,11 @@ for (const [id, icon, label] of labels) {
   item.append(e("span", "nav-icon", icon), e("span", "nav-label", label));
   nav.append(item);
 }
-nav.append(e("span", "nav-footer", "筑梦 / 0.1"));
+const versionFooter = e('span', 'nav-footer', '筑梦');
+nav.append(versionFooter);
+const updateFooter = () => api('updates.status', undefined).then(s => { versionFooter.textContent = `筑梦 / ${s.currentVersion}${s.state === 'available' ? ' · 有更新' : ''}`; }).catch(() => {});
+void updateFooter();
+setInterval(() => void updateFooter(), 5000);
 const indicator = e("div", "nav-indicator");
 nav.append(indicator);
 const main = e("main", "content");

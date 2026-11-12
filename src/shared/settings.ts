@@ -2,6 +2,7 @@ import { DEFAULT_LAUNCH, effectiveLaunchSettings, validateLaunchSettings } from 
 import { validateAppearanceProfiles } from './appearance';
 import type { Settings } from './types';
 export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({
+  checkUpdatesOnStartup: true, updateChannel: 'preview',
   backgroundAnimation: 'interactive', backgroundMotionIntensity: 0.4, backgroundMotionSpeed: 0.7,
   backgroundEffect: 'auto', backgroundQuality: 'balanced',
   backgroundStyle: 'image', backgroundColor: '#11182e', gradientColor: '#43558a', backgroundOverlay: 0.28,
@@ -27,6 +28,7 @@ const ranges: Partial<Record<keyof Settings, [number, number]>> = {
   cornerRadius: [0, 48], openingSpeed: [0.25, 4], animationSpeed: [0.25, 4], memoryMb: [512, 131072],
 };
 const choices: Partial<Record<keyof Settings, string[]>> = {
+  updateChannel: ['preview','stable'],
   backgroundAnimation: ['off','ambient','interactive'], backgroundEffect: ['auto','petals','stars','none'], backgroundQuality: ['low','balanced','high'],
   backgroundStyle: ['image','gradient','solid'], glassStyle: ['frosted','clear','solid'], fontFamily: ['system','yahei','segoe'], homeTextAlign: ['left','center'], pageTransition: ['slide','fade','none'], notificationPosition: ['top-right','bottom-right'], startupPage: ['home','library','download'],
   theme: ['light', 'dark', 'system'], wallpaperFit: ['cover', 'contain', 'stretch'], density: ['compact', 'comfortable'],

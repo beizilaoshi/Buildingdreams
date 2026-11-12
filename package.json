@@ -1,6 +1,6 @@
 {
   "name": "zhumeng-launcher",
-  "version": "0.1.0",
+  "version": "0.0.1-preview.1",
   "private": true,
   "description": "筑梦启动器",
   "author": "杯艺宣",
@@ -43,5 +43,13 @@
     "@xmcl/file-transfer": {
       "undici": "$undici"
     }
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/beizilaoshi/Buildingdreams.git"
+  },
+  "homepage": "https://github.com/beizilaoshi/Buildingdreams",
+  "bugs": {
+    "url": "https://github.com/beizilaoshi/Buildingdreams/issues"
   }
 }

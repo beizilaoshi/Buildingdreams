@@ -33,8 +33,8 @@ win:
     - portable
     - nsis
 nsis:
-  artifactName: '${productName}-${version}-${arch}-nsis.${ext}'
+  artifactName: 'Buildingdreams-${version}-${arch}-nsis.${ext}'
   oneClick: false
   allowToChangeInstallationDirectory: true
 portable:
-  artifactName: '${productName}-${version}-${arch}-portable.${ext}'
+  artifactName: 'Buildingdreams-${version}-${arch}-portable.${ext}'

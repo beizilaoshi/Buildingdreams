@@ -8,7 +8,11 @@ import type {
   ModUpdate,
   ModBatchAction, ModBatchItem, ModBatchResult, ModUpdateCheck,
 } from "./content";
+export type UpdateChannel = 'preview' | 'stable';
+export interface UpdateStatus { currentVersion:string; channel:UpdateChannel; state:'idle'|'checking'|'current'|'available'|'error'; latest?:{version:string;releaseUrl:string;downloadUrl?:string}; checkedAt?:number; error?:string; }
 export interface Settings {
+  checkUpdatesOnStartup: boolean;
+  updateChannel: UpdateChannel;
   backgroundAnimation: "off" | "ambient" | "interactive";
   backgroundMotionIntensity: number;
   backgroundMotionSpeed: number;
@@ -173,6 +177,9 @@ export interface CommandMap {
   };
   "app.openInstance": { payload: string; result: void };
   "app.openVerification": { payload: string; result: void };
+  "updates.status": { payload: undefined; result: UpdateStatus };
+  "updates.check": { payload: undefined; result: UpdateStatus };
+  "updates.open": { payload: "release" | "download"; result: void };
   "app.licenses": { payload: undefined; result: string };
   "accounts.choosePcl": { payload: undefined; result: boolean };
   "accounts.list": { payload: undefined; result: AccountSummary[] };

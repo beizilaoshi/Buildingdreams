@@ -7,7 +7,7 @@ function requirePredicates(predicates) {
   return predicates;
 }
 function expectedArtifacts(pkg) {
-  return [`筑梦启动器-${pkg.version}-x64-portable.exe`, `筑梦启动器-${pkg.version}-x64-nsis.exe`];
+  return [`Buildingdreams-${pkg.version}-x64-portable.exe`, `Buildingdreams-${pkg.version}-x64-nsis.exe`];
 }
 function assertArtifacts(names, pkg) {
   const wanted = expectedArtifacts(pkg).sort();

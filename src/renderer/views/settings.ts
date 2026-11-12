@@ -1,3 +1,4 @@
+import { updateCard } from '../components/updates';
 import { launchSettingsCard } from "../components/launch-settings";
 import { choice } from "../components/choice";
 import {
@@ -23,6 +24,7 @@ import { accountManager } from "../components/account-manager";
 export function settings() {
   const workbench = settingsWorkbench();
   const node = workbench.node;
+  workbench.add('updates', '更新', updateCard());
   workbench.add("general", "常用", generalSettingsCard());
   const appearance = panel("个性化", "背景、材质、排版与首页文案，可保存为自己的外观方案。");
   appearance.append(button("打开个性化", () => go("personalize"), "primary"));

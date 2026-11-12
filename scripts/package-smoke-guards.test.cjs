@@ -12,9 +12,9 @@ test('false GPU usability or Node isolation fails the acceptance gate', () => {
   assert.deepEqual(requirePredicates({ rendererUsable: true, nodeIsolated: true }), { rendererUsable: true, nodeIsolated: true });
 });
 test('stale/duplicate/wrong-architecture artifact pairs are rejected', () => {
-  assert.throws(() => assertArtifacts(['筑梦启动器-0.0.1-x64-portable.exe', '筑梦启动器-0.0.2-x64-portable.exe'], { version: '0.1.0' }));
-  assert.throws(() => assertArtifacts(['筑梦启动器-0.1.0-arm64-portable.exe', '筑梦启动器-0.1.0-x64-nsis.exe'], { version: '0.1.0' }));
-  assert.equal(assertArtifacts(['筑梦启动器-0.1.0-x64-portable.exe', '筑梦启动器-0.1.0-x64-nsis.exe'], { version: '0.1.0' }).length, 2);
+  assert.throws(() => assertArtifacts(['Buildingdreams-0.0.1-x64-portable.exe', 'Buildingdreams-0.0.2-x64-portable.exe'], { version: '0.1.0' }));
+  assert.throws(() => assertArtifacts(['Buildingdreams-0.1.0-arm64-portable.exe', 'Buildingdreams-0.1.0-x64-nsis.exe'], { version: '0.1.0' }));
+  assert.equal(assertArtifacts(['Buildingdreams-0.1.0-x64-portable.exe', 'Buildingdreams-0.1.0-x64-nsis.exe'], { version: '0.1.0' }).length, 2);
 });
 test('early child exit fails before any endpoint access', async () => {
   let accessed = false;
