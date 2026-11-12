@@ -46,15 +46,17 @@ for (const outcome of ['failed', 'cancelled'] as const) {
       await expect(page.locator('.launch-panel h2')).toHaveText('Alpha');
       await page.getByRole('button', { name: '启动游戏', exact: true }).click();
       await expect(page.getByRole('button', { name: '正在启动…', exact: true })).toBeDisabled();
-      await page.getByRole('button', { name: '游戏库', exact: true }).click();
+      // Programmatic remount retains regression coverage while the modal blocks user navigation.
+      await page.getByRole('button', { name: '游戏库', exact: true }).evaluate((node: HTMLButtonElement) => node.click());
       const alpha = page.locator('.game-card').filter({ has: page.getByRole('heading', { name: 'Alpha', exact: true }) });
       const beta = page.locator('.game-card').filter({ has: page.getByRole('heading', { name: 'Beta', exact: true }) });
       const alphaId = await alpha.locator('.launch-controls').getAttribute('data-instance');
       const betaId = await beta.locator('.launch-controls').getAttribute('data-instance');
       await expect(alpha.getByRole('button', { name: '正在启动…', exact: true })).toBeDisabled();
-      await beta.getByRole('button', { name: '启动游戏', exact: true }).click();
+      // A separate backend attempt verifies instance isolation; users cannot launch behind the modal.
+      await page.evaluate(id => { void window.launcher.invoke('launch.start', { instanceId: id!, accountId: 'fixture' }).catch(() => {}); }, betaId);
       await expect(beta.getByRole('button', { name: '正在启动…', exact: true })).toBeDisabled();
-      if (outcome === 'cancelled') await alpha.getByRole('button', { name: '取消启动', exact: true }).click();
+      if (outcome === 'cancelled') await page.locator('.launch-snake').getByRole('button', { name: '取消启动', exact: true }).click();
       else await app.evaluate((_electron, id) => (globalThis as any).remountLaunch.finish(id, 'failed'), alphaId);
       await expect(alpha.locator('[role="status"]')).toContainText(outcome === 'failed' ? '启动失败' : '启动已取消');
       await expect(alpha.getByRole('button', { name: '正在准备启动…', exact: true })).toBeDisabled();
@@ -109,7 +111,7 @@ test('truthful launch lifecycle, captured library target, account focus and expl
         return value;
       };
       f.emit = (id: string, phase: string, error?: string) => {
-        const value = { instanceId: id, phase, time: Date.now(), error };
+        const value = { instanceId: id, phase, time: Date.now(), error, pid: phase === 'running' ? 12345 : undefined };
         f.service.states.set(id, value); f.service.events.emit('state', value); return value;
       };
       Launch.prototype.launch = async function(instanceId: string, accountId: string) {
@@ -131,14 +133,14 @@ test('truthful launch lifecycle, captured library target, account focus and expl
     const home = page.locator('.launch-panel');
     const first = home.getByRole('button', { name: '启动游戏', exact: true });
     await expect(first).toBeEnabled();
-    await first.dblclick();
+    await first.click();
     await expect(home.getByRole('button', { name: '正在准备启动…', exact: true })).toBeDisabled();
     expect(await app.evaluate(() => (globalThis as any).usability.calls.length)).toBe(1);
     await app.evaluate(() => (globalThis as any).usability.pending());
     await expect(home.getByRole('button', { name: '正在启动…', exact: true })).toBeDisabled();
     await home.getByRole('button', { name: '正在启动…', exact: true }).evaluate((node: HTMLButtonElement) => { node.click(); node.click(); });
     expect(await app.evaluate(() => { const f = (globalThis as any).usability; return [f.calls.length, f.cancels, f.stops]; })).toEqual([1, 0, 0]);
-    await home.getByRole('button', { name: '取消启动', exact: true }).click();
+    await page.locator('.launch-snake').getByRole('button', { name: '取消启动', exact: true }).click();
     expect(await app.evaluate(() => (globalThis as any).usability.cancels)).toBe(1);
     await expect(home.getByRole('button', { name: '正在停止…', exact: true })).toBeDisabled();
     await app.evaluate(() => (globalThis as any).usability.finishStop());

@@ -2,6 +2,7 @@ import { api, account, state, e, button, notify, openAccounts } from '../ui';
 import type { LaunchState } from '../../shared/types';
 import { dialog } from './dialog';
 import './launch-controls.css';
+import { beginLaunchSnake, launchSnakeBusy } from './launch-snake';
 const labels: Record<LaunchState['phase'], string> = { idle: '未由当前启动器启动', preparing: '正在准备启动', running: '游戏运行中', stopping: '正在停止', exited: '游戏已退出', failed: '启动失败', cancelled: '启动已取消' };
 // Shared across mounted home/cards so rerenders cannot issue a second request.
 const pending = new Set<string>();
@@ -36,15 +37,17 @@ export function launchControls(instanceId: string, primaryClass = 'primary', onS
         paint();
     };
     const action = button('正在读取状态…', async () => {
-        if (action.disabled) return;
+        if (action.disabled || launchSnakeBusy()) return;
         state.instanceId = instanceId; localStorage.setItem('instance', instanceId); onSelect?.();
         const identity = account();
         if (!identity) { notify('请先添加或登录账号'); onMissingAccount(); return; }
         const accountId = identity.id;
         setPending(instanceId, true); revision++; paint();
+        const transition = beginLaunchSnake(instanceId);
         try {
             await api('launch.start', { instanceId, accountId });
         } catch (error) {
+            transition.reject();
             // Cancellation is reported by the lifecycle stream, not as a failed launch toast.
             if (phase !== 'cancelled' && phase !== 'stopping') notify(error);
         } finally {
