@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createServer, type Server } from "node:http";
+import { createServer, type Server, type ServerResponse } from "node:http";
 import { mkdtemp, readdir, readFile, rm, mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -25,13 +25,14 @@ afterEach(async () => {
     roots.splice(0).map((p) => rm(p, { recursive: true, force: true })),
   );
 });
-async function fixture(corrupt = false, corruptLogging = false) {
+async function fixture(corrupt = false, corruptLogging = false, hold?: (path: string, response: ServerResponse, bytes: Buffer) => boolean) {
   const root = await mkdtemp(join(tmpdir(), "zhumeng-install-"));
   roots.push(root);
   const bytes = Buffer.from("fixture jar");
   const hash = createHash("sha1").update(bytes).digest("hex");
   let base = "";
   const server = createServer((req, res) => {
+    if (hold?.(req.url ?? "", res, bytes)) return;
     if (req.url === "/slow") {
       res.writeHead(200);
       res.write("first");
@@ -431,4 +432,32 @@ it("identifies an unregistered marked final for explicit import and preserves un
   await fs.writeFile(join(folder, ".zhumeng-install-cache.json"), JSON.stringify({schema:1,fingerprint}));
   expect((await f.install.previewForUi("recover")).recoverableDirectory).toBe(folder);
   expect(JSON.parse(await fs.readFile(join(folder, ".zhumeng-install-cache.json"), "utf8")).fingerprint).toBe(fingerprint);
+});
+
+
+it("advances dependency progress after the asset index completes", async () => {
+  const pending = new Map<string, { response: ServerResponse; bytes: Buffer }>();
+  let bothStarted!: () => void;
+  const started = new Promise<void>(resolve => { bothStarted = resolve; });
+  const f = await fixture(false, false, (path, response, bytes) => {
+    if (path !== "/library" && path !== "/asset") return false;
+    pending.set(path, {response, bytes});
+    if (pending.size === 2) bothStarted();
+    return true;
+  });
+  const progress: number[] = [];
+  f.tasks.onSnapshot(snapshot => progress.push(snapshot.progress));
+  const task = f.install.installVanilla("phase-progress", "1.fixture");
+  try {
+    await started;
+    const afterIndex = progress.at(-1)!;
+    expect(afterIndex).toBeLessThan(0.8);
+    const library = pending.get("/library")!;
+    library.response.end(library.bytes);
+    await vi.waitFor(() => expect(progress.at(-1)!).toBeGreaterThan(afterIndex));
+    expect(progress.at(-1)!).toBeLessThan(0.8);
+  } finally {
+    for (const {response, bytes} of pending.values()) if (!response.writableEnded) response.end(bytes);
+    await f.tasks.wait(task);
+  }
 });

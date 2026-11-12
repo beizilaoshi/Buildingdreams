@@ -319,6 +319,8 @@ export class InstallService {
         path,
       });
     }
+    // Keep most of this phase for the library and asset worker pool.
+    const indexShare = version.assetIndex ? 0.1 : 0;
     if (version.assetIndex) {
       versionSegment(version.assets);
       const path = `assets/indexes/${version.assets}.json`;
@@ -326,7 +328,7 @@ export class InstallService {
       await this.network.download(
         root,
         { ...version.assetIndex, path },
-        context,
+        { ...context, report: (progress, rate) => context.report(indexShare * progress, rate) },
       );
       const index = JSON.parse(
         await readFile(contained(root, path), "utf8"),
@@ -362,10 +364,10 @@ export class InstallService {
             await this.network.download(root, spec, {
               signal: context.signal,
               report: (_p, rate) =>
-                context.report(completed / specs.length, rate),
+                context.report(indexShare + (1 - indexShare) * completed / specs.length, rate),
             });
             completed++;
-            context.report(completed / specs.length);
+            context.report(indexShare + (1 - indexShare) * completed / specs.length);
           } catch (error) {
             failed ??= error;
           }
