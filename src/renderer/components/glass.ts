@@ -1,5 +1,6 @@
 import type { Settings } from "../../shared/types";
 import "../customization.css";
+import { applyLiveBackground } from "./live-background";
 const wallpapers: Record<string, string> = {
   "builtin:sakura-night": "wallpapers/sakura-night",
   "builtin:cloud-dawn": "wallpapers/cloud-dawn",
@@ -68,6 +69,7 @@ export function applySettings(s: Settings) {
     "--home-text-align": s.homeTextAlign,
   };
   for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, v);
+  applyLiveBackground(s, new URL(url, location.href).href);
   document
     .querySelector("#glass-displacement feDisplacementMap")
     ?.setAttribute("scale", String(56 * s.glassRefraction));

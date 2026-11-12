@@ -2,6 +2,8 @@ import { DEFAULT_LAUNCH, effectiveLaunchSettings, validateLaunchSettings } from 
 import { validateAppearanceProfiles } from './appearance';
 import type { Settings } from './types';
 export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({
+  backgroundAnimation: 'interactive', backgroundMotionIntensity: 0.4, backgroundMotionSpeed: 0.7,
+  backgroundEffect: 'auto', backgroundQuality: 'balanced',
   backgroundStyle: 'image', backgroundColor: '#11182e', gradientColor: '#43558a', backgroundOverlay: 0.28,
   backgroundVignette: 0.35, wallpaperSaturation: 0.9, wallpaperPositionX: 50, wallpaperPositionY: 50, wallpaperScale: 1,
   glassStyle: 'frosted', glassBorderOpacity: 0.2, glassShadow: 0.25,
@@ -18,12 +20,14 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({
   javaPath: '', autoDownloadJava: true, memoryMb: 4096, javaArgs: [], gameDirectory: '', microsoftClientId: '',
 });
 const ranges: Partial<Record<keyof Settings, [number, number]>> = {
+  backgroundMotionIntensity: [0, 1], backgroundMotionSpeed: [0.25, 2],
   backgroundOverlay: [0, 0.85], backgroundVignette: [0, 1], wallpaperSaturation: [0, 2], wallpaperPositionX: [0, 100], wallpaperPositionY: [0, 100], wallpaperScale: [1, 1.5],
   glassBorderOpacity: [0, 1], glassShadow: [0, 1], fontScale: [0.85, 1.2], navWidth: [72, 128], contentWidth: [960, 1800], cardSpacing: [12, 32], homeTitleSize: [32, 76],
   wallpaperBrightness: [0, 1], wallpaperBlur: [0, 100], glassOpacity: [0, 1], glassBlur: [0, 100], glassRefraction: [0, 1],
   cornerRadius: [0, 48], openingSpeed: [0.25, 4], animationSpeed: [0.25, 4], memoryMb: [512, 131072],
 };
 const choices: Partial<Record<keyof Settings, string[]>> = {
+  backgroundAnimation: ['off','ambient','interactive'], backgroundEffect: ['auto','petals','stars','none'], backgroundQuality: ['low','balanced','high'],
   backgroundStyle: ['image','gradient','solid'], glassStyle: ['frosted','clear','solid'], fontFamily: ['system','yahei','segoe'], homeTextAlign: ['left','center'], pageTransition: ['slide','fade','none'], notificationPosition: ['top-right','bottom-right'], startupPage: ['home','library','download'],
   theme: ['light', 'dark', 'system'], wallpaperFit: ['cover', 'contain', 'stretch'], density: ['compact', 'comfortable'],
   libraryView: ['cards', 'list'], openingTheme: ['dream', 'aurora', 'minimal'],

@@ -69,3 +69,6 @@ html[data-customization="ready"] .customization-toolbar input,
 html[data-customization="ready"] .customization-anchors button { background:rgba(var(--surface),.92); }
 html[data-customization="ready"] .customization-status { color:#eef1ff; text-shadow:0 1px 8px #070c24; }
 html[data-customization="ready"] :is(.window-brand,.window-control) { color:#eef1ff; }
+/* Same element/filter/transform as the static wallpaper, below every UI layer. */
+#wallpaper > .live-background { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+#wallpaper > .live-background[hidden] { display:none; }

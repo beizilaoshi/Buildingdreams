@@ -97,6 +97,12 @@ export function personalize() {
   const background=section("background","02 · 背景与风景","background"), bg=grid(background);
   choices(bg,"backgroundStyle","背景模式",[["image","图片"],["gradient","渐变"],["solid","纯色"]]);
   choices(bg,"wallpaperFit","图片填充",[["cover","填满"],["contain","完整"],["stretch","拉伸"]]);
+  choices(bg,"backgroundAnimation","动态背景",[["off","静态"],["ambient","环境动态"],["interactive","交互动态"]]);
+  choices(bg,"backgroundEffect","氛围点缀",[["auto","随风景"],["petals","飘落花瓣"],["stars","微光星点"],["none","无点缀"]]);
+  range(bg,"backgroundMotionIntensity","动态强度",0,1,.01);
+  range(bg,"backgroundMotionSpeed","动态速度",.25,2,.05);
+  choices(bg,"backgroundQuality","动态画质",[["low","节能 · 24 帧"],["balanced","均衡 · 30 帧"],["high","细腻 · 45 帧"]]);
+  background.append(e("p","muted","让天空、湖面与前景轻轻流动；交互动态会跟随鼠标。减少动态效果、窗口隐藏或纯色/渐变背景时自动静止。设备不支持时保留静态风景。"));
   const gallery=e("div","wallpaper-gallery");
   for(const [id,title,file] of [["moon-lake","月映湖","moonlake"],["sakura-night","樱庭星夜","wallpapers/sakura-night"],["cloud-dawn","云海晨光","wallpapers/cloud-dawn"],["voxel-twilight","方块黄昏","wallpapers/voxel-twilight"],["voxel-dawn","方块晨曦","wallpapers/voxel-dawn"],["aurora","极光","aurora"],["garden","花园","garden"],["dunes","沙丘","dunes"],["bloom-light","晨光","bloom-light"],["bloom-dark","暮色","bloom-dark"]]) {
     const b=button(title,()=>save({wallpaper:`builtin:${id}`,backgroundStyle:"image"}),"wallpaper-choice"); b.dataset.wallpaper=`builtin:${id}`; b.style.backgroundImage=`linear-gradient(transparent,#101628cc),url("./assets/${file}.png")`; updates.push(()=>b.setAttribute("aria-pressed",String(state.settings.wallpaper===`builtin:${id}`))); gallery.append(b);

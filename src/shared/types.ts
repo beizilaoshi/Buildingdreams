@@ -9,6 +9,11 @@ import type {
   ModBatchAction, ModBatchItem, ModBatchResult, ModUpdateCheck,
 } from "./content";
 export interface Settings {
+  backgroundAnimation: "off" | "ambient" | "interactive";
+  backgroundMotionIntensity: number;
+  backgroundMotionSpeed: number;
+  backgroundEffect: "auto" | "petals" | "stars" | "none";
+  backgroundQuality: "low" | "balanced" | "high";
   backgroundStyle: "image" | "gradient" | "solid";
   backgroundColor: string;
   gradientColor: string;
