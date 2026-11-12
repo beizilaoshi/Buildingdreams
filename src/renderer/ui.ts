@@ -1,4 +1,5 @@
 import { choice } from "./components/choice";
+import { applySettings } from "./components/glass";
 import { notify } from "./components/toast";
 export { notify } from "./components/toast";
 import type {
@@ -8,10 +9,30 @@ import type {
   TaskSnapshot,
   CommandMap,
 } from "../shared/types";
-export const api = <K extends keyof CommandMap>(
+/** Retained appearance intent overlays every full settings response, across pages. */
+export const pendingAppearanceSettings = new Map<keyof Settings, { value: unknown; version: number }>();
+function acceptSettings(snapshot: Settings): Settings {
+  state.settings = { ...snapshot, ...Object.fromEntries([...pendingAppearanceSettings].map(([key, entry]) => [key, entry.value])) };
+  applySettings(state.settings);
+  return state.settings;
+}
+let settingsRequest = 0;
+let lastSettingsResponse = 0;
+export const api = async <K extends keyof CommandMap>(
   command: K,
   payload: CommandMap[K]["payload"],
-) => window.launcher.invoke(command, payload);
+) => {
+  const isSettings = command === "settings.read" || command === "settings.patch" || command === "settings.reset";
+  const request = isSettings ? ++settingsRequest : 0;
+  const result = await window.launcher.invoke(command, payload);
+  if (isSettings) {
+    // A delayed older response must not restore values already accepted from a newer write.
+    if (request < lastSettingsResponse) return state.settings as CommandMap[K]["result"];
+    lastSettingsResponse = request;
+    return acceptSettings(result as Settings) as CommandMap[K]["result"];
+  }
+  return result;
+};
 function readFavorites(): string[] {
   try {
     const saved: unknown = JSON.parse(

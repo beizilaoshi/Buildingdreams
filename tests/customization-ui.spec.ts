@@ -97,13 +97,35 @@ test('failed saves remain visible across remount and block stale export until re
   const nav=page.locator('input[data-setting="navWidth"][type="number"]');await nav.fill('110');await nav.blur();
   await expect(page.locator('.customization-status')).toHaveText('保存失败，尚未保存');await expect(page.locator('.navigation')).toHaveCSS('width','110px');
   expect((await page.evaluate(()=>window.launcher.invoke('settings.read',undefined))).navWidth).toBe(96);
-  await page.getByRole('button',{name:'首页',exact:true}).click();await page.getByRole('button',{name:'个性化',exact:true}).click();
+  await page.getByRole('button',{name:'设置',exact:true}).click();
+  await page.getByRole('radiogroup',{name:'启动时打开',exact:true}).getByRole('radio',{name:'游戏库',exact:true}).click();
+  await expect.poll(()=>page.evaluate(async()=>(await window.launcher.invoke('settings.read',undefined)).startupPage)).toBe('library');
+  await page.getByRole('button',{name:'个性化',exact:true}).click();
   await expect(page.locator('.customization-status')).toHaveText('保存失败，尚未保存');await expect(page.getByRole('button',{name:'重试保存',exact:true})).toBeVisible();await expect(nav).toHaveValue('110');
   await page.getByRole('button',{name:'导出外观 JSON',exact:true}).click();expect(await app.evaluate(()=>(globalThis as any).exportDialogs)).toBe(0);
+  // Capture must use the same retained intent as controls and CSS, before retry begins.
+  await page.getByRole('textbox',{name:'新方案名称',exact:true}).fill('跨页保留');await page.getByRole('button',{name:'保存为新方案',exact:true}).click();
+  await expect(page.locator('.customization-status')).toHaveText('已自动保存');
+  expect((await page.evaluate(()=>window.launcher.invoke('settings.read',undefined))).appearanceProfiles[0].settings.navWidth).toBe(110);
   await page.locator('input[data-setting="fontScale"][type="number"]').fill('1.1');await page.locator('input[data-setting="fontScale"][type="number"]').dispatchEvent('change');
   await expect(page.locator('.customization-status')).toHaveText('已自动保存');
   const stored=await page.evaluate(()=>window.launcher.invoke('settings.read',undefined));expect(stored.navWidth).toBe(110);expect(stored.fontScale).toBe(1.1);
   await expect(nav).toHaveValue('110');await expect(page.locator('.navigation')).toHaveCSS('width','110px');
+  // Hold an older general-settings response after it writes, then complete a newer appearance write.
+  await app.evaluate((_,cwd)=>{
+   const require=(process as any).mainModule.require.bind((process as any).mainModule);
+   const {SettingsStore}=require(require('node:path').join(cwd,'dist/main/services/settings.js'));
+   const original=SettingsStore.prototype.patch;
+   SettingsStore.prototype.patch=function(patch:any){const result=original.call(this,patch);if(patch.startMaximized===true)return result.then((snapshot:any)=>new Promise(resolve=>{(globalThis as any).releaseGeneral=()=>resolve(snapshot);}));return result;};
+  },process.cwd());
+  await page.getByRole('button',{name:'设置',exact:true}).click();await page.getByRole('checkbox',{name:'启动时最大化窗口',exact:true}).check();
+  await expect.poll(()=>app.evaluate(()=>typeof(globalThis as any).releaseGeneral)).toBe('function');
+  await page.getByRole('button',{name:'个性化',exact:true}).click();await nav.fill('120');await nav.blur();
+  await expect(page.locator('.customization-status')).toHaveText('已自动保存');
+  await app.evaluate(()=>(globalThis as any).releaseGeneral());
+  await page.getByRole('button',{name:'设置',exact:true}).click();await page.getByRole('button',{name:'个性化',exact:true}).click();
+  await expect(nav).toHaveValue('120');await expect(page.locator('.navigation')).toHaveCSS('width','120px');
+  const interleaved=await page.evaluate(()=>window.launcher.invoke('settings.read',undefined));expect(interleaved.navWidth).toBe(120);expect(interleaved.startMaximized).toBe(true);
   await page.getByRole('button',{name:'导出外观 JSON',exact:true}).click();await expect.poll(()=>app.evaluate(()=>(globalThis as any).exportDialogs)).toBe(1);
   await page.getByRole('radio',{name:'浅色',exact:true}).click();await page.locator('#customization-background').getByRole('button',{name:'重置本组',exact:true}).click();await expect(page.locator('html')).toHaveAttribute('data-theme','light');
   await page.locator('#customization-material').getByRole('button',{name:'重置本组',exact:true}).click();

@@ -1,5 +1,5 @@
 import { choice } from "../components/choice";
-import { api, state, e, button, heading, panel, field, input, notify } from "../ui";
+import { api, state, e, button, heading, panel, field, input, notify, pendingAppearanceSettings as dirty } from "../ui";
 import { applySettings } from "../components/glass";
 import { playOpening } from "../components/opening";
 import type { Settings } from "../../shared/types";
@@ -10,7 +10,6 @@ let writes = Promise.resolve();
 let revision = 0;
 let pending = 0;
 let saveFailed = false;
-const dirty = new Map<keyof Settings, { value: unknown; version: number }>();
 let updateSaveState = () => {};
 function saveAppearance(patch: Partial<Settings>) {
   const version = ++revision;
