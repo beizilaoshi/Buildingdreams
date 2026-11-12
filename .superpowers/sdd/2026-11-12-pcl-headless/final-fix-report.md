@@ -17,3 +17,12 @@ Before editing dirty files, byte copies of `src/main/services/launch.ts` and `sr
 ## Limits
 
 No real Microsoft authentication, real PCL refresh, native device, browser consent, packaging, or native test was run. The new renderer and launch cancellation tests were not independently observed failing before implementation. Authentication remains patient, with no added deadline. The final staged tree should receive the requested independent review.
+
+## Residual provider/freshness boundary fix
+
+After f66115f, scoped review found that a PCL snapshot could cross the 60-second threshold between two freshness checks and enter legacy refresh, expiring the account. Provider dispatch is now unconditional: a fresh PCL account returns its identity after serialized cancellation and snapshot checks; a PCL account needing refresh uses the existing cancellable remote refresh and guarded commit. It cannot reach the legacy path.
+
+- RED: `npx vitest run tests/pcl-accounts.test.ts -t "PCL identity stays on its provider"` exited 1 with the erroneous expired-account error using clock reads 0 then 2 and expiry 60001.
+- GREEN: `npx vitest run tests/pcl-accounts.test.ts tests/accounts.test.ts` exited 0 (30 tests). The regression checks the returned original access token, no legacy request, no PCL refresh when fresh at dispatch, and an unchanged vault.
+- `npm run typecheck` and `npm run build` exited 0. These checks run against the combined working tree, including preserved WIP.
+- Only `src/main/services/accounts.ts`, `tests/pcl-accounts.test.ts`, and this report changed in this residual fix; no native, UI, launch, or unrelated WIP files were edited.

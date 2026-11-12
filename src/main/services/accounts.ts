@@ -486,8 +486,15 @@ export class AccountService {
   }
   private async getIdentity(id: string, signal?: AbortSignal): Promise<{ name: string; uuid: string; accessToken: string }> {
     const snapshot = await this.serialized(async () => { await this.load(); return this.accounts.find(a => a.summary.id === id); });
-    if (snapshot?.provider === "pcl" && (snapshot.summary.status !== "ready" || (snapshot.expiresAt ?? 0) <= this.now() + 60000)) {
+    if (snapshot?.provider === "pcl") {
       if (signal?.aborted) throw new Error("启动已取消");
+      if (snapshot.summary.status === "ready" && (snapshot.expiresAt ?? 0) > this.now() + 60000) {
+        return this.serialized(async () => {
+          if (signal?.aborted) throw new Error("启动已取消");
+          if (!this.accounts.includes(snapshot)) throw new Error("账户已更改");
+          return { name: snapshot.summary.name, uuid: snapshot.summary.uuid, accessToken: required(snapshot.accessToken) };
+        });
+      }
       if (!this.bridge) throw new Error("账户已过期，请重新登录");
       const attempt = this.bridge.begin(required(snapshot.refreshToken));
       let cancel: Promise<void> | undefined;

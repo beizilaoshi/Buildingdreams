@@ -78,3 +78,9 @@ test("concurrent begins serialize each prior worker cleanup",async()=>{
  try {const f=provider();const releases:(()=>void)[]=[];const begin=f.bridge.begin.bind(f.bridge);f.bridge.begin=(token)=>{const a=begin(token);a.cancel=()=>new Promise<void>(r=>releases.push(r));return a;};const service=new AccountService(join(dir,"vault"),protect,async()=>"",fetch,()=>0,f.bridge);await service.beginMicrosoftLogin();const second=service.beginMicrosoftLogin(),third=service.beginMicrosoftLogin();await new Promise(r=>setImmediate(r));expect(f.attempts).toHaveLength(1);releases.shift()!();await second;await new Promise(r=>setImmediate(r));expect(f.attempts).toHaveLength(2);releases.shift()!();await third;expect(f.attempts).toHaveLength(3);
  } finally {await rm(dir,{recursive:true,force:true});}
 });
+
+test("PCL identity stays on its provider when the clock crosses the refresh boundary",async()=>{
+ const dir=await mkdtemp(join(tmpdir(),"pcl-clock-"));
+ try {const f=provider();let boundary=false,reads=0,requests=0;const file=join(dir,"vault");const service=new AccountService(file,protect,async()=>"",async()=>{requests++;throw new Error("legacy request");},()=>boundary ? (reads++ === 0 ? 0 : 2) : 0,f.bridge);const login=await service.beginMicrosoftLogin();f.attempts[0].resolve({...credential,expiresAt:60001});await Promise.resolve();await service.pollMicrosoftLogin(login.loginId);const before=await readFile(file);boundary=true;const identity=await service.getLaunchIdentity("microsoft:"+credential.uuid);expect(identity.accessToken).toBe(credential.accessToken);expect(requests).toBe(0);expect(f.attempts).toHaveLength(1);expect(await readFile(file)).toEqual(before);
+ } finally {await rm(dir,{recursive:true,force:true});}
+});
