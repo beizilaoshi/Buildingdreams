@@ -1,6 +1,6 @@
 
 ## Minecraft version browser (Task 2)
-Selectively adapted from the user-supplied, read-only `D:\下载\PCL-2.12.7.3.zip`, archive root `PCL-2.12.7.3/Plain Craft Launcher 2/`:
+Selectively adapted from the user-supplied, read-only `PCL-2.12.7.3.zip`, archive root `PCL-2.12.7.3/Plain Craft Launcher 2/`:
 - `Pages/PageDownload/PageDownloadInstall.xaml.vb`, `LoadMinecraft`: release/snapshot/ancient/April-Fools categories, snapshot correction, explicit April-Fools IDs and UTC+2 April 1 rule, source release-date ordering, latest and expandable group presentation.
 - `Modules/Minecraft/ModMinecraft.vb`, `GetMcFoolName`: identification reference (descriptive prose not copied).
 - `Pages/PageDownload/ModDownloadLib.vb`, `McDownloadListItem`: four category icon mapping and version/date row.
@@ -31,7 +31,7 @@ Implementation is independent TypeScript using existing TaskService/NetworkServi
 
 ## Resource packs, shaders and datapacks (Task4A)
 
-Consulted the same read-only archive under `Plain Craft Launcher 2/` (only the following text sources extracted to ignored scratch):
+Consulted the same read-only archive under `Plain Craft Launcher 2/` (only the following text sources were consulted):
 - `Pages/PageDownload/Resource/PageDownloadResourcePack.xaml(.vb)`, `PageDownloadShader.xaml(.vb)`, `PageDownloadDataPack.xaml(.vb)`: distinct logical resource pages using shared `PageResource`, per-type names/tags, resourcepack style/core-shader tags, shader style/features and datapack world/game-mechanics categories.
 - `Modules/Resource/ResourceSearcher.vb`, `SearchRequest.GetModrinthAddress` (lines 94–109): `project_type:<logical resource type>` search facet, separate Minecraft `versions` facet, loader/category facets only when applicable; 40-result shared search context. Only resource type and relevant Minecraft filters are enabled in this task; additional tag/Chinese search remains subsequent work.
 
@@ -41,7 +41,7 @@ The independently implemented resource installer resolves real game/world paths 
 
 ## PCL Chinese aliases and category search (Task4D)
 
-Original source: the same user-supplied, read-only `D:\下载\PCL-2.12.7.3.zip`, root `PCL-2.12.7.3/Plain Craft Launcher 2/`. Consulted `Modules/Resource/WikiEntry.vb` (source-line MC百科 IDs, rank, CF/MR slug mapping, optional Chinese aliases and `*` suffix), `ResourceSearcher.vb` (`ChineseSearch`, alternate search terms and compatibility facets), `ResourceProject.vb` (`TranslatedName`, `WikiEntry`, Modrinth category badge mapping), and `Pages/PageDownload/Resource/PageDownload{Mod,Pack,DataPack,Shader,ResourcePack}.xaml` (exact category labels and `Tag="CFID/MRslug"` mappings).
+Original source: the same user-supplied, read-only `PCL-2.12.7.3.zip`, root `PCL-2.12.7.3/Plain Craft Launcher 2/`. Consulted `Modules/Resource/WikiEntry.vb` (source-line MC百科 IDs, rank, CF/MR slug mapping, optional Chinese aliases and `*` suffix), `ResourceSearcher.vb` (`ChineseSearch`, alternate search terms and compatibility facets), `ResourceProject.vb` (`TranslatedName`, `WikiEntry`, Modrinth category badge mapping), and `Pages/PageDownload/Resource/PageDownload{Mod,Pack,DataPack,Shader,ResourcePack}.xaml` (exact category labels and `Tag="CFID/MRslug"` mappings).
 
 Copied the **unmodified** `Resources/moddata.zip` to `public/data/pcl-moddata.zip` (394453 bytes; SHA-256 `12cd763062f0cc361f38db5f370e2725257a2a8d59f301a1fd1c5b59b63fb644`). Its only member, `moddata.txt`, is 791112 UTF-8 bytes: 25410 original source lines, 22109 entries, 11634 MR mappings and 8225 nonempty Chinese names. Empty source lines continue to count toward MC百科 IDs; multiple `¨` entries share that line ID. CF-only and MR-only mappings remain distinct. Raw aliases separated by `/`, English suffixes and source-derived `*` expansions are retained. Historical slug punctuation remains metadata; only candidates satisfying existing provider request-ID rules are sent to the API.
 
@@ -51,13 +51,13 @@ Chinese Mod/datapack queries rank exact aliases before partial/mixed matches, se
 
 Category IDs are canonical internal `mr-<slug>` / `cf-<ID>` values validated for the selected resource kind. Mod 科技 `412/technology` and pack 科技 `4472/technology` are distinct source mappings. Pack 空岛 `4736/` is visibly unavailable on Modrinth and rejected in main; pack 性能优化 `/optimization` remains MR-only. A selected tag adds a separate AND facet without replacing the query. Common/selected cards and a searchable, bounded “更多标签” dialog avoid an expanded tag wall. Badge translations follow `ResourceProject.vb`; unknown categories remain literal.
 
-PCL / MC百科 attribution is preserved in `notices/pcl-content-data.txt`; the archive root `LICENCE` is copied byte-for-byte to `notices/PCL-LICENCE` (SHA-256 `0031dc3e32f22d926748ba4d65a856af5bb6508842d7dbbe0c2e2d7068317cf0`). This is the original author's custom rights guidance, not an inferred MIT/data license. The source database archive contains no separate notice. Both notices are included in generated app licenses and supplemental package notices. User-stated original-author selective-reuse permission is the session authorization; developer credit remains 杯艺宣.
+PCL / MC百科 attribution is preserved in `notices/pcl-content-data.txt`; the archive root `LICENCE` is copied byte-for-byte to `notices/PCL-LICENCE` (SHA-256 `0031dc3e32f22d926748ba4d65a856af5bb6508842d7dbbe0c2e2d7068317cf0`). This is the original author's custom rights guidance, not an inferred MIT/data license. The source database archive contains no separate notice. Both notices are included in generated app licenses and supplemental package notices. User-stated original-author selective-reuse permission is the selective-reuse authorization for this project; developer credit remains 杯艺宣.
 
-Actual production-service public Modrinth query on 2026-11-04: `钠`, Mod + Minecraft `1.21.1` + Fabric + 性能优化 returned real Sodium `AANobbMI` / slug `sodium`, with Chinese display `钠 (Sodium)` and original title `Sodium`. The unmodified snapshot has 22109 entries; live metadata is separate and time-varying. Raw response and direct production project lookup: `scratch/pcl-chinese-live.json`. No account credentials or installation/download completion are claimed by this metadata smoke.
+Actual production-service public Modrinth query on 2026-11-04: `钠`, Mod + Minecraft `1.21.1` + Fabric + 性能优化 returned real Sodium `AANobbMI` / slug `sodium`, with Chinese display `钠 (Sodium)` and original title `Sodium`. The unmodified snapshot has 22109 entries; live metadata is separate and time-varying. No account credentials or installation/download completion are claimed by this metadata smoke.
 
 ## Java 自动选择与便携运行环境（Task6A）
 
-继续参考用户授权、只读 `D:\下载\PCL-2.12.7.3.zip` 中 `Plain Craft Launcher 2/Modules/Minecraft/ModLaunch.vb` 的 `McLaunchJava`（1149–1276 行），及同目录 `ModJava.vb` 的 `JavaSelect`、`GetJavaDownloadLoader` / `JavaFileList`：最低/最高版本交集、Forge 8u320 更新限制、NeoForge beta 顺序、OptiFine/LiteLoader 限制、64 位优先与用户手动选择、失败/取消时清理未完成环境。只选择性读取两个文本文件到忽略的 scratch，没有修改原始归档。
+继续参考用户授权、只读 `PCL-2.12.7.3.zip` 中 `Plain Craft Launcher 2/Modules/Minecraft/ModLaunch.vb` 的 `McLaunchJava`（1149–1276 行），及同目录 `ModJava.vb` 的 `JavaSelect`、`GetJavaDownloadLoader` / `JavaFileList`：最低/最高版本交集、Forge 8u320 更新限制、NeoForge beta 顺序、OptiFine/LiteLoader 限制、64 位优先与用户手动选择、失败/取消时清理未完成环境。只选择性读取两个文本文件，没有修改原始归档。
 
 实现为独立 TypeScript 规则与公共解析器；不复制原 PCL 的下载服务、系统设置修改、品牌或凭据。相较源代码，显式手动选择不兼容时直接给出修正提示，不静默重置；空路径自动模式按实际版本重新选择，不把已选路径冻结到全局。26+ 与未知快照以实际 Mojang `javaVersion.majorVersion` 元数据为准，未知自定义版本明示未知而非虚构版本。Java 下载不代表余下 Task6 崩溃分析/生命周期功能完成。
 
@@ -67,7 +67,7 @@ Actual production-service public Modrinth query on 2026-11-04: `钠`, Mod + Mine
 - 仅允许 `api.adoptium.net`、`github.com/adoptium/temurin<major>-binaries/releases/download/` 及 GitHub 官方 release CDN 重定向。请求 major/OS/arch/vendor/HotSpot/image/filename/size/hash 均校验；SHA-256 + size 通过后才安全解压，之后实际版本/架构/build/映像验证与原子发布。库存记录每个文件 SHA-256，复用前再检查，旧或未通过校验的目录不覆盖。
 - 下载在应用 userData/java 内；不用 MSI、脚本或系统范围 Java 安装，不修改 PATH/JAVA_HOME/注册表。Java7 与 Forge 要求的旧 8u320 自动源不提供时明确要求手动兼容环境，不把当前8误报兼容。
 
-独立实机证据（非 fixture）：`scratch/pcl-java-live.json` / `.log` 记录官方17.0.21+9、43860024 bytes、SHA-256 `fe4656bd78fb09812dc38c49da777f79cc33e7ee435a254be82f9e7f40d9d117` 下载→安全解压→实际执行检查→原子发布→重启库存/生产解析器复用；`javaw.exe` 输入使用同安装目录 `java.exe` 并返回实际路径。`scratch/pcl-java-game-launch.json` / `.log` 是独立注册表、独立 gameDir、已有1.21.1实际资源的自动Java21选择和游戏初始化标记检查，只停止这次 LaunchService 返回的PID；不代表完整游戏游玩。UI fixture 测试对 fixture bytes 使用明确的测试 inspector，绝不执行 fixture 字节，与这些实机证据分开。
+开发期间的独立实机检查（非 fixture，原始运行记录不随公开源码分发）覆盖官方17.0.21+9、43860024 bytes、SHA-256 `fe4656bd78fb09812dc38c49da777f79cc33e7ee435a254be82f9e7f40d9d117` 下载→安全解压→实际执行检查→原子发布→重启库存/生产解析器复用；`javaw.exe` 输入使用同安装目录 `java.exe` 并返回实际路径。另一次开发期间检查使用独立注册表、独立 gameDir、已有1.21.1实际资源的自动Java21选择和游戏初始化标记检查，只停止这次 LaunchService 返回的PID；不代表完整游戏游玩。UI fixture 测试对 fixture bytes 使用明确的测试 inspector，绝不执行 fixture 字节，与这些实机证据分开。
 
 ## Local Mod batch management (Task4C, 2026-11-05)
 

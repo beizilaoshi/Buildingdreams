@@ -10,4 +10,4 @@ Selected asset: `lib/net48/0Harmony.dll`; no package dependencies for net48. NuG
 
 MIT license copied verbatim from this package into `Lib.Harmony.LICENSE`.
 
-Official prefix execution reference: https://harmony.pardeike.net/v2/articles/execution.html . The bridge uses explicit per-method prefixes and checks their owner; it never calls PatchAll. Scope authorization and pinned-binary presentation seam rationale are in the Task 2 binding brief and report.
+Official prefix execution reference: https://harmony.pardeike.net/v2/articles/execution.html . The bridge uses explicit per-method prefixes and checks their owner; it never calls PatchAll. The isolated worker verifies the supported PCL executable hash, redirects only its own registry scope and suppresses presentation/logging calls. Authentication, token validation and entitlement predicates are not patched. See the public worker README for the protocol and isolation contract.
