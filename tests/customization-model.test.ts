@@ -20,5 +20,13 @@ test('profiles are bounded and never contain recursive/runtime settings',()=>{
 test('local photos are omitted with explicit reselection note',()=>{
  const text=serializeAppearance({...DEFAULT_SETTINGS,wallpaper:'file:///C:/private/photo.png'});
  expect(text).not.toContain('private'); expect(text).toContain('重新选择');
- expect(parseAppearance(text).wallpaper).toBe('builtin:voxel-twilight');
+ expect(parseAppearance(text).wallpaper).toBe('builtin:moon-lake');
+});
+
+test('night lake default and painterly presets preserve the original visual direction',()=>{
+ expect(DEFAULT_SETTINGS.wallpaper).toBe('builtin:moon-lake');
+ expect(APPEARANCE_PRESETS.slice(0,2)).toMatchObject([
+  {id:'moonlake-night',name:'月湖星语',settings:{theme:'dark',wallpaper:'builtin:moon-lake'}},
+  {id:'cloud-dawn',name:'云海晨光',settings:{theme:'light',wallpaper:'builtin:cloud-dawn'}},
+ ]);
 });

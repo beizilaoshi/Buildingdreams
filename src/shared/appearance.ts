@@ -26,8 +26,8 @@ export function resetAppearanceGroup(group: keyof typeof APPEARANCE_GROUPS | 'al
   return Object.fromEntries(keys.map(key=>[key,DEFAULT_SETTINGS[key]]));
 }
 export const APPEARANCE_PRESETS: readonly {id:string;name:string;description:string;settings:Partial<Settings>}[] = [
-  {id:'voxel-twilight',name:'方块黄昏',description:'暮色方块世界与柔和磨砂玻璃',settings:{theme:'dark',wallpaper:'builtin:voxel-twilight',backgroundStyle:'image',backgroundOverlay:0.28,glassStyle:'frosted',accentColor:'#93a8ff'}},
-  {id:'voxel-dawn',name:'方块晨曦',description:'温暖晨光与轻盈卡片',settings:{theme:'light',wallpaper:'builtin:voxel-dawn',backgroundStyle:'image',backgroundOverlay:0.12,glassStyle:'frosted',accentColor:'#7363ca'}},
+  {id:'moonlake-night',name:'月湖星语',description:'日式绘本月湖夜色与柔和磨砂玻璃',settings:{theme:'dark',wallpaper:'builtin:moon-lake',backgroundStyle:'image',backgroundOverlay:0.28,glassStyle:'frosted',accentColor:'#93a8ff'}},
+  {id:'cloud-dawn',name:'云海晨光',description:'手绘云海晨光与轻盈卡片',settings:{theme:'light',wallpaper:'builtin:cloud-dawn',backgroundStyle:'image',backgroundOverlay:0.12,glassStyle:'frosted',accentColor:'#7363ca'}},
   {id:'minimal-dark',name:'极简深色',description:'沉静纯色与克制动效',settings:{theme:'dark',backgroundStyle:'solid',backgroundColor:'#11182e',glassStyle:'solid',particles:false,parallax:false,accentColor:'#93a8ff'}},
   {id:'clear-light',name:'清透浅色',description:'浅色渐变与清透材质',settings:{theme:'light',backgroundStyle:'gradient',backgroundColor:'#dce8ff',gradientColor:'#f3e7fb',glassStyle:'clear',backgroundOverlay:0,accentColor:'#6656ba'}},
 ];
@@ -46,7 +46,7 @@ export function validateAppearanceProfiles(value: unknown): AppearanceProfile[] 
 export function serializeAppearance(settings: Partial<Settings>): string {
   const patch=appearancePatch(settings);
   const local=typeof patch.wallpaper==='string'&&!patch.wallpaper.startsWith('builtin:');
-  if(local) patch.wallpaper='builtin:voxel-twilight';
+  if(local) patch.wallpaper='builtin:moon-lake';
   const text=JSON.stringify({version:1,settings:patch,...(local?{note:'本地背景照片未打包，请重新选择本地背景。'}:{})},null,2);
   if(new TextEncoder().encode(text).length>APPEARANCE_MAX_BYTES)throw Error('外观文件过大');
   return text;

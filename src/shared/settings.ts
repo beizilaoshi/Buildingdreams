@@ -11,7 +11,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({
   pageTransition: 'slide', notificationPosition: 'top-right', startupPage: 'home', startMaximized: false,
   notifyTaskCompletion: true, notifyTaskFailure: true, appearanceProfiles: [],
   launch: structuredClone(DEFAULT_LAUNCH),
-  theme: 'system', wallpaper: 'builtin:voxel-twilight', wallpaperFit: 'cover', wallpaperBrightness: 0.8, wallpaperBlur: 0,
+  theme: 'system', wallpaper: 'builtin:moon-lake', wallpaperFit: 'cover', wallpaperBrightness: 0.8, wallpaperBlur: 0,
   glassOpacity: 0.65, glassBlur: 24, glassRefraction: 0.35, accentColor: '#93a8ff', cornerRadius: 20,
   density: 'comfortable', navigationLabels: true, libraryView: 'cards', openingTheme: 'dream', openingSpeed: 1,
   openingEnabled: true, particles: true, parallax: true, animationSpeed: 1, reducedMotion: false,
