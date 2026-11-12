@@ -4,9 +4,9 @@ import { SnakeField } from './launch-snake-engine';
 import './launch-snake.css';
 let active: { dispose: () => void } | undefined;
 export const launchSnakeBusy = () => !!active;
-export function beginLaunchSnake(instanceId: string): { reject: () => void } {
+export function beginLaunchSnake(instanceId: string): { reject: () => Promise<void> } {
   if (active) throw new Error('已有游戏正在启动');
-  let newest = Date.now(), disposed = false, cancelling = false, cancelIntent = false;
+  let newest = Date.now(), disposed = false, cancelling = false, cancelIntent = false, startRejected = false, eventRevision = 0;
   const previousFocus = document.activeElement as HTMLElement | null;
   const modal = document.createElement('dialog'); modal.className = 'launch-snake'; modal.setAttribute('aria-label', '正在启动游戏');
   const canvas = document.createElement('canvas'); canvas.setAttribute('aria-label', '点击投放像素食物');
@@ -36,16 +36,31 @@ export function beginLaunchSnake(instanceId: string): { reject: () => void } {
   };
   const feed = (event: MouseEvent) => { if ((event.target as HTMLElement).closest('button')) return; field.feed(event.clientX / width * field.cols, event.clientY / height * field.rows); field.step(); draw(); canvas.dataset.feeds = String(Number(canvas.dataset.feeds ?? 0) + 1); };
   const dispose = () => { if (disposed) return; disposed = true; unsubscribe(); cancelAnimationFrame(raf); window.removeEventListener('resize', resize); window.removeEventListener('pagehide', dispose); modal.close(); modal.remove(); if (active?.dispose === dispose) active = undefined; if (previousFocus?.isConnected) previousFocus.focus(); };
-  const update = (value: LaunchState) => { if (disposed || value.instanceId !== instanceId || value.time < newest) return; newest = value.time;
+  const update = (value: LaunchState) => { if (disposed || value.instanceId !== instanceId || value.time < newest) return; newest = value.time; eventRevision++;
     if ((!cancelIntent && value.phase === 'running' && !!value.pid && value.pid > 0) || ['failed', 'cancelled', 'exited'].includes(value.phase)) dispose();
     else if (value.phase === 'stopping') { cancelling = true; cancel.disabled = true; hint.textContent = '正在取消启动，请稍候…'; }
   };
   const unsubscribe = window.launcher.onLaunch(update);
+  const retryCancel = () => { cancelling = false; cancel.disabled = false; hint.textContent = '尚未完成取消，请重试'; };
+  const verifyRejectedStart = async () => {
+    const version = eventRevision;
+    try {
+      const value = await api('launch.status', instanceId);
+      if (disposed || version !== eventRevision) return;
+      // Rejected start plus authoritative idle means no owned attempt remains.
+      if (value.phase === 'idle') { dispose(); return; }
+      update(value);
+      if (!disposed && value.phase !== 'stopping') retryCancel();
+    } catch (error) { if (!disposed) { retryCancel(); notify(error); } }
+  };
   const requestCancel = async () => { if (cancelling || disposed) return; cancelIntent = true; cancelling = true; cancel.disabled = true; hint.textContent = '正在取消启动，请稍候…';
     try {
       // stop also aborts preparation, and covers the child-created/pre-running window.
       const value = await api('launch.stop', instanceId); update(value);
-      if (!disposed && value.phase !== 'stopping') { cancelling = false; cancel.disabled = false; hint.textContent = '尚未完成取消，请重试'; }
+      if (!disposed && value.phase !== 'stopping') {
+        retryCancel();
+        if (startRejected) await verifyRejectedStart();
+      }
     } catch (error) { if (!disposed) { cancelling = false; cancel.disabled = false; hint.textContent = '暂时无法取消，请重试'; notify(error); } }
   };
   cancel.addEventListener('click', () => void requestCancel());
@@ -55,5 +70,10 @@ export function beginLaunchSnake(instanceId: string): { reject: () => void } {
   modal.addEventListener('click', feed);
   active = { dispose }; document.body.append(modal); modal.showModal(); cancel.focus();
   window.addEventListener('resize', resize); window.addEventListener('pagehide', dispose); resize(); raf = requestAnimationFrame(frame);
-  return { reject: dispose };
+  return { reject: async () => {
+    if (disposed) return;
+    startRejected = true;
+    if (!cancelIntent) dispose();
+    else await verifyRejectedStart();
+  } };
 }

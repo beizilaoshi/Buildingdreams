@@ -47,7 +47,7 @@ export function launchControls(instanceId: string, primaryClass = 'primary', onS
         try {
             await api('launch.start', { instanceId, accountId });
         } catch (error) {
-            transition.reject();
+            await transition.reject();
             // Cancellation is reported by the lifecycle stream, not as a failed launch toast.
             if (phase !== 'cancelled' && phase !== 'stopping') notify(error);
         } finally {
