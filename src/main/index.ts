@@ -1,3 +1,4 @@
+import { registerAppearanceFileCommands } from "./appearance-files";
 import { productPclBridge } from "./services/pcl-product";
 import { registerUiCommands, installWallpaperProtocol } from "./ui-router";
 import { AccountService } from "./services/accounts";
@@ -38,7 +39,7 @@ async function createWindow(): Promise<void> {
   const store = new SettingsStore(
     join(app.getPath("userData"), "settings.json"),
   );
-  await store.read();
+  const startupSettings = await store.read();
   const router = new CommandRouter();
   const accounts = new AccountService(
     join(app.getPath("userData"), "accounts.vault"),
@@ -48,6 +49,7 @@ async function createWindow(): Promise<void> {
     undefined,
     productPclBridge(),
   );
+  registerAppearanceFileCommands(router, store, () => window);
   registerAccountCommands(router, accounts);
   const game = registerGameCommands(
     router,
@@ -120,7 +122,10 @@ async function createWindow(): Promise<void> {
     if (url !== applicationUrl) event.preventDefault();
   });
   contents.on("will-attach-webview", (event) => event.preventDefault());
-  window.once("ready-to-show", () => window?.show());
+  window.once("ready-to-show", () => {
+    if (startupSettings.startMaximized) window?.maximize();
+    window?.show();
+  });
   window.on("closed", () => {
     window = null;
   });

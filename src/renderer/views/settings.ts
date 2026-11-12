@@ -6,21 +6,27 @@ import {
   selected,
   e,
   button,
-  heading,
   panel,
   field,
   input,
   instancePicker,
   notify,
   refresh,
+  go,
 } from "../ui";
 import { dialog } from "../components/dialog";
 import { taskCards } from "./download";
+import "./settings-workbench.css";
+import { settingsWorkbench, generalSettingsCard } from "../components/settings-workbench";
 import type { JavaContext } from "../../shared/types";
 import { accountManager } from "../components/account-manager";
 export function settings() {
-  const node = e("div");
-  node.append(heading("设置", "管理运行环境与身份，让每次启动都从容。"));
+  const workbench = settingsWorkbench();
+  const node = workbench.node;
+  workbench.add("general", "常用", generalSettingsCard());
+  const appearance = panel("个性化", "背景、材质、排版与首页文案，可保存为自己的外观方案。");
+  appearance.append(button("打开个性化", () => go("personalize"), "primary"));
+  workbench.add("appearance", "外观", appearance);
   const runtime = panel(
     "Java 与内存",
     "当前实例的配置独立保存；全局默认应用到新安装的游戏。",
@@ -252,7 +258,7 @@ export function settings() {
     downloads,
     taskCards(),
   );
-  node.append(runtime);
+  workbench.add("runtime", "运行环境", runtime);
   const source = panel(
     "内容来源",
     "CurseForge 使用你申请的 API 密钥；仅发送给官方 API。",
@@ -310,13 +316,13 @@ export function settings() {
       "quiet",
     ),
   );
-  node.append(source);
+  workbench.add("content", "内容与安装", source);
   const client = input(state.settings.microsoftClientId);
-  node.append(accountManager((id) => {
+  workbench.add("accounts", "账号", accountManager((id) => {
     client.value = id;
   }));
   const advanced = panel(
-    "高级配置",
+    "Microsoft 登录配置",
     "Microsoft 公共客户端 ID 需要允许个人账号设备授权并具有 Minecraft 服务权限。",
   );
   advanced.append(
@@ -332,8 +338,10 @@ export function settings() {
       "quiet",
     ),
   );
+  workbench.add("accounts", "账号", advanced);
   const directory = input(state.settings.gameDirectory);
-  advanced.append(
+  const installation = panel("游戏安装目录", "用于新安装的游戏；已有游戏保留原位置。");
+  installation.append(
     field("新游戏安装目录（留空使用应用数据目录）", directory),
     button(
       "选择安装目录",
@@ -358,7 +366,8 @@ export function settings() {
       "quiet",
     ),
   );
-  node.append(advanced);
-  node.append(launchSettingsCard());
+  workbench.add("content", "内容与安装", installation);
+  workbench.add("launch", "游戏启动", launchSettingsCard());
+  workbench.finish();
   return node;
 }

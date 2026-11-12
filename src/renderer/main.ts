@@ -117,6 +117,8 @@ async function init() {
       const terminal = transitions.accept(task);
       if (terminal) {
         javaRefreshPending = true;
+        if ((task.status !== "completed" || state.settings.notifyTaskCompletion) &&
+            (task.status !== "failed" || state.settings.notifyTaskFailure))
         notify(task.status === "failed" ? `${displayMessage(task.label)}：${displayMessage(task.error ?? "任务未完成，请重试。")}` : task.label, terminal);
       }
       if (!progressTimer) progressTimer = setTimeout(() => {
@@ -140,7 +142,7 @@ async function init() {
     for (const task of buffered) if (!historicalTerminal.has(task.id)) handleTask(task);
     buffered.length = 0;
     feedbackUi.update();
-    render("home");
+    render(state.settings.startupPage);
     installGlass();
     void playOpening(state.settings);
     document.documentElement.classList.remove("booting");
