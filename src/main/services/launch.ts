@@ -28,7 +28,7 @@ export interface LaunchAccount {
     uuid: string;
     accessToken: string;
 }
-export type AccountProvider = (id: string) => Promise<LaunchAccount>;
+export type AccountProvider = (id: string, signal?: AbortSignal) => Promise<LaunchAccount>;
 export class LaunchService {
     readonly events = new EventEmitter();
     private history: LaunchEvent[] = [];
@@ -155,7 +155,7 @@ export class LaunchService {
         await mkdir(item.gameDir, { recursive: true });
         await preCommand(entry.preferences, item.gameDir, signal, own, message => this.emit({ instanceId, type: "log", text: message, time: Date.now() }));
         signal.throwIfAborted();
-        const account = await this.accounts(accountId);
+        const account = await this.accounts(accountId, entry.controller.signal);
         signal.throwIfAborted();
         if (!account.accessToken || !account.name || !account.uuid)
             throw new Error("账号不可用");

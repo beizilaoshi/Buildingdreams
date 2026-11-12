@@ -292,7 +292,7 @@ export function microsoftLogin(
       if (current(generation)) {
         status.textContent = "无法开始登录：" + message(err);
         retry.hidden = false;
-        if (!state.settings.microsoftClientId || String(err).includes("客户端"))
+        if (String(err).includes("请配置有效微软客户端 ID"))
           configure();
       }
     } finally {

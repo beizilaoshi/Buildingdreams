@@ -25,6 +25,7 @@ interface StoredAccount {
 }
 interface Pending {
   bridge?: PclAttempt;
+  cancellation?: Promise<void>;
   credential?: PclCredential;
   bridgeFailed?: boolean;
   public: DeviceLogin;
@@ -54,6 +55,8 @@ export class AccountService {
   private loaded = false;
   private pending = new Map<string, Pending>();
   private queue: Promise<unknown> = Promise.resolve();
+  private transition: Promise<unknown> = Promise.resolve();
+  private interactive?: Pending;
   constructor(
     private file: string,
     private protector: TokenProtector,
@@ -259,16 +262,28 @@ export class AccountService {
     return state;
   }
   async beginMicrosoftLogin(): Promise<DeviceLogin> {
+    if (this.bridge) {
+      const next = this.transition.then(async () => {
+        if (this.interactive) {
+          if (this.interactive.committing) await this.serialized(async () => {});
+          await this.cancelOwned(this.interactive);
+        }
+        this.pruneSessions();
+        if (this.pending.size >= 128) throw new Error("登录会话过多，请稍后重试");
+        this.encryption();
+        const attempt = this.bridge!.begin();
+        const pending: Pending = { public: attempt.login, code: "", clientId: "", nextPoll: 0, bridge: attempt };
+        this.interactive = pending;
+        this.pending.set(attempt.login.loginId, pending);
+        void attempt.result.then(credential => { if (!pending.state) pending.credential = credential; }, () => { pending.bridgeFailed = true; });
+        return { ...attempt.login };
+      });
+      this.transition = next.catch(() => {});
+      return next;
+    }
     this.pruneSessions();
     if (this.pending.size >= 128) throw new Error("登录会话过多，请稍后重试");
     this.encryption();
-    if (this.bridge) {
-      const attempt = this.bridge.begin();
-      const pending: Pending = { public: attempt.login, code: "", clientId: "", nextPoll: 0, bridge: attempt };
-      this.pending.set(attempt.login.loginId, pending);
-      void attempt.result.then(credential => { if (!pending.state) pending.credential = credential; }, () => { pending.bridgeFailed = true; });
-      return { ...attempt.login };
-    }
     const id = await this.clientId();
     if (!clientIdPattern.test(id)) throw new Error("请配置有效微软客户端 ID");
     const data = await this.request(
@@ -291,18 +306,16 @@ export class AccountService {
     });
     return { ...login };
   }
+  private cancelOwned(p: Pending): Promise<void> {
+    if (p.committing) return Promise.reject(new Error("登录正在保存，无法取消"));
+    if (!p.state) this.finish(p, { status: "cancelled" });
+    return p.cancellation ??= p.bridge?.cancel() ?? Promise.resolve();
+  }
   async cancelMicrosoftLogin(id: string): Promise<void> {
     this.pruneSessions();
     const p = this.pending.get(id);
     if (!p) throw new Error("登录不存在");
-    if (p.committing) throw new Error("登录正在保存，无法取消");
-    if (p.state) {
-      if (p.bridge) await p.bridge.cancel();
-      return;
-    }
-    this.finish(p, { status: "cancelled" });
-    p.credential = undefined;
-    if (p.bridge) await p.bridge.cancel();
+    await this.cancelOwned(p);
   }
   async pollMicrosoftLogin(id: string): Promise<DevicePoll> {
     this.pruneSessions();
@@ -467,11 +480,43 @@ export class AccountService {
   }
   getLaunchIdentity(
     id: string,
+    signal?: AbortSignal,
   ): Promise<{ name: string; uuid: string; accessToken: string }> {
+    return this.getIdentity(id, signal);
+  }
+  private async getIdentity(id: string, signal?: AbortSignal): Promise<{ name: string; uuid: string; accessToken: string }> {
+    const snapshot = await this.serialized(async () => { await this.load(); return this.accounts.find(a => a.summary.id === id); });
+    if (snapshot?.provider === "pcl" && (snapshot.summary.status !== "ready" || (snapshot.expiresAt ?? 0) <= this.now() + 60000)) {
+      if (signal?.aborted) throw new Error("启动已取消");
+      if (!this.bridge) throw new Error("账户已过期，请重新登录");
+      const attempt = this.bridge.begin(required(snapshot.refreshToken));
+      let cancel: Promise<void> | undefined;
+      let rejectAbort!: (error: Error) => void;
+      const aborted = new Promise<never>((_, reject) => { rejectAbort = reject; });
+      const abort = () => {
+        cancel ??= attempt.cancel();
+        void cancel.then(() => rejectAbort(new Error("启动已取消")), rejectAbort);
+      };
+      signal?.addEventListener("abort", abort, { once: true });
+      if (signal?.aborted) abort();
+      try {
+        const credential = await Promise.race([attempt.result, aborted]);
+        if (signal?.aborted) throw new Error("启动已取消");
+        const refreshed = this.pclAccount(credential);
+        if (refreshed.summary.id !== id) throw new Error("身份不匹配");
+        return await this.serialized(async () => {
+          if (signal?.aborted) throw new Error("启动已取消");
+          if (!this.accounts.includes(snapshot)) throw new Error("账户已更改");
+          await this.save(this.accounts.map(a => a === snapshot ? refreshed : a));
+          return { name: refreshed.summary.name, uuid: refreshed.summary.uuid, accessToken: required(refreshed.accessToken) };
+        });
+      } finally { signal?.removeEventListener("abort", abort); }
+    }
     return this.serialized(async () => {
       await this.load();
       let account = this.accounts.find((a) => a.summary.id === id);
       if (!account) throw new Error("账户不存在");
+      if (account !== snapshot) throw new Error("账户已更改");
       if (account.summary.kind === "local")
         return {
           name: account.summary.name,
@@ -483,13 +528,6 @@ export class AccountService {
         (account.expiresAt ?? 0) <= this.now() + 60000
       ) {
         try {
-          if (account.provider === "pcl") {
-            if (!this.bridge) throw new Error();
-            const refreshed = this.pclAccount(await this.bridge.begin(required(account.refreshToken)).result);
-            if (refreshed.summary.id !== id) throw new Error();
-            await this.save(this.accounts.map(a => a === account ? refreshed : a));
-            account = refreshed;
-          } else {
           const token = await this.request(
             authority + "token",
             new URLSearchParams({
@@ -509,7 +547,6 @@ export class AccountService {
             this.accounts.map((a) => (a === account ? refreshed : a)),
           );
           account = refreshed;
-          }
         } catch {
           account.summary.status = "expired";
           delete account.accessToken;

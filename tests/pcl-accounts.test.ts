@@ -51,3 +51,30 @@ test("retry cancellation still stops a bridge that reported terminal before exit
     await service.cancelMicrosoftLogin(login.loginId);expect(cancelled).toBe(true);
   } finally {await rm(dir,{recursive:true,force:true});}
 });
+
+test("replacement waits for owned cancellation before starting another worker",async()=>{
+ const dir=await mkdtemp(join(tmpdir(),"barrier-"));
+ try { let release!:()=>void; const f=provider(); const begin=f.bridge.begin.bind(f.bridge); f.bridge.begin=(token)=>{const a=begin(token); if(!token) a.cancel=()=>new Promise<void>(r=>{release=r;}); return a;};
+ const service=new AccountService(join(dir,"vault"),protect,async()=>"",fetch,()=>0,f.bridge);
+ const first=await service.beginMicrosoftLogin(); const cancelling=service.cancelMicrosoftLogin(first.loginId); const next=service.beginMicrosoftLogin(); await new Promise(r=>setImmediate(r)); expect(f.attempts).toHaveLength(1); release(); await cancelling; await next; expect(f.attempts).toHaveLength(2);
+ } finally {await rm(dir,{recursive:true,force:true});}
+});
+
+test("pending PCL refresh leaves vault available and abort prevents late save",async()=>{
+ const dir=await mkdtemp(join(tmpdir(),"refresh-"));
+ try {const f=provider();let now=0; const service=new AccountService(join(dir,"vault"),protect,async()=>"",fetch,()=>now,f.bridge); const login=await service.beginMicrosoftLogin(); f.attempts[0].resolve(credential); await Promise.resolve(); await service.pollMicrosoftLogin(login.loginId); const local=await service.addLocal("Steve"); now=500001;
+ const controller=new AbortController(); const identity=service.getLaunchIdentity("microsoft:"+credential.uuid,controller.signal); await new Promise(r=>setImmediate(r)); const list=service.list(); const offline=service.getLaunchIdentity(local.id); expect(await Promise.race([Promise.all([list,offline]).then(()=>true),new Promise(r=>setTimeout(()=>r(false),50))])).toBe(true); controller.abort(); f.attempts[1].resolve({...credential,accessToken:"LATE",expiresAt:900000}); await expect(identity).rejects.toThrow(); expect((await service.list()).find(a=>a.kind==="microsoft")?.status).toBe("expired"); expect(f.attempts[1].cancelled).toBe(true);
+ } finally {await rm(dir,{recursive:true,force:true});}
+});
+
+test("removed account cannot be recreated by an in-flight refresh",async()=>{
+ const dir=await mkdtemp(join(tmpdir(),"refresh-remove-"));
+ try {const f=provider();let now=0;const service=new AccountService(join(dir,"vault"),protect,async()=>"",fetch,()=>now,f.bridge);const login=await service.beginMicrosoftLogin();f.attempts[0].resolve(credential);await Promise.resolve();await service.pollMicrosoftLogin(login.loginId);now=500001;const id="microsoft:"+credential.uuid;const result=service.getLaunchIdentity(id);await new Promise(r=>setImmediate(r));await service.remove(id);f.attempts[1].resolve({...credential,expiresAt:900000});await expect(result).rejects.toThrow("账户已更改");expect(await service.list()).toEqual([]);
+ } finally {await rm(dir,{recursive:true,force:true});}
+});
+
+test("concurrent begins serialize each prior worker cleanup",async()=>{
+ const dir=await mkdtemp(join(tmpdir(),"barrier-many-"));
+ try {const f=provider();const releases:(()=>void)[]=[];const begin=f.bridge.begin.bind(f.bridge);f.bridge.begin=(token)=>{const a=begin(token);a.cancel=()=>new Promise<void>(r=>releases.push(r));return a;};const service=new AccountService(join(dir,"vault"),protect,async()=>"",fetch,()=>0,f.bridge);await service.beginMicrosoftLogin();const second=service.beginMicrosoftLogin(),third=service.beginMicrosoftLogin();await new Promise(r=>setImmediate(r));expect(f.attempts).toHaveLength(1);releases.shift()!();await second;await new Promise(r=>setImmediate(r));expect(f.attempts).toHaveLength(2);releases.shift()!();await third;expect(f.attempts).toHaveLength(3);
+ } finally {await rm(dir,{recursive:true,force:true});}
+});

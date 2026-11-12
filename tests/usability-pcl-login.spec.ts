@@ -75,3 +75,15 @@ test("PCL terminal reasons remain actionable and only dependency failures offer 
     }
   } finally {await app.close();await rm(data,{recursive:true,force:true});}
 });
+
+test("PCL begin rejection with empty client ID shows its actual error",async()=>{
+  const data=await mkdtemp(join(tmpdir(),"pcl-begin-error-"));
+  const app=await electron.launch({args:["."],env:{...process.env,ZHUMENG_DATA_DIR:data}});
+  try {
+    const page=await app.firstWindow(); await page.waitForSelector(".home-intro"); await page.keyboard.press("Escape");
+    await page.evaluate(()=>window.launcher.invoke("settings.patch",{openingEnabled:false,reducedMotion:true,microsoftClientId:""})); await page.reload(); await install(app);
+    await app.evaluate((_e,cwd)=>{const req=(process as any).mainModule.require.bind((process as any).mainModule); const Router=req(req("node:path").join(cwd,"dist/main/ipc.js")).CommandRouter; const original=Router.prototype.invoke; Router.prototype.invoke=function(command:string,payload:unknown){if(command==="accounts.beginMicrosoftLogin")return Promise.reject(new Error("系统凭据加密不可用")); return original.call(this,command,payload);};},process.cwd());
+    await page.getByRole("radio",{name:"微软正版",exact:true}).click(); await page.getByRole("button",{name:"登录 Microsoft",exact:true}).click();
+    const modal=page.getByRole("dialog",{name:"登录 Microsoft",exact:true}); await expect(modal).toContainText("系统凭据加密不可用"); await expect(modal.getByLabel("Microsoft 客户端 ID")).toHaveCount(0); await expect(modal.getByRole("button",{name:"重试登录"})).toBeVisible();
+  } finally {await app.close();await rm(data,{recursive:true,force:true});}
+});

@@ -52,7 +52,7 @@ async function createWindow(): Promise<void> {
   const game = registerGameCommands(
     router,
     join(app.getPath("userData"), "instances.json"),
-    (id) => accounts.getLaunchIdentity(id),
+    (id, signal) => accounts.getLaunchIdentity(id, signal),
     () => store.read(),
   );
   game.install.root = (await store.read()).gameDirectory || game.install.root;
