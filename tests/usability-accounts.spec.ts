@@ -95,6 +95,7 @@ async function fixture() {
     Router.prototype.invoke = async function (command: string, payload: any) {
       f.calls.push({ command, payload });
       if (command === "accounts.beginMicrosoftLogin") {
+        if (f.missingClient) throw Error("请配置有效微软客户端 ID");
         if (f.hold) await new Promise((r) => (f.release = r));
         return {
           loginId: "fixture-session",
@@ -189,7 +190,9 @@ test("Microsoft immediate pending, automatic copy/open, failures, retry and pers
     "MicrosoftFixture",
   );
 });
-test("missing client is configured in flow and late closed begin never opens browser or selects", async () => {
+test("legacy client fixture and late closed begin never opens browser or selects", async () => {
+  await fixture();
+  await app.evaluate(() => ((globalThis as any).accountsFixture.missingClient = true));
   await page
     .getByRole("button", { name: "登录 / 添加账号 →", exact: true })
     .click();
@@ -414,6 +417,8 @@ test("offline pending submit guard, duplicate reuse, select and remove preserve 
 });
 
 test('inline client configuration synchronizes advanced save without losing directory draft', async () => {
+  await fixture();
+  await app.evaluate(() => ((globalThis as any).accountsFixture.missingClient = true));
   const clientId = '12345678-1234-1234-1234-123456789abc';
   await page.getByRole('button', { name: '登录 / 添加账号 →', exact: true }).click();
   const advanced = page.locator('section').filter({ has: page.getByRole('heading', { name: '高级配置', exact: true }) });

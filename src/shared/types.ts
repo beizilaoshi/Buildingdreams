@@ -104,6 +104,7 @@ export type AccountAppearance =
       reason: "local" | "missing" | "unavailable";
     };
 export interface DeviceLogin {
+  provider?: "pcl";
   loginId: string;
   userCode: string;
   verificationUri: string;
@@ -111,7 +112,8 @@ export interface DeviceLogin {
   interval: number;
 }
 export type DevicePoll =
-  | { status: "pending"; interval: number }
+  | { status: "pending"; interval: number; stage?: "preparing" | "authenticating" | "waiting" | "reconnecting"; device?: DeviceLogin }
+  | { status: "failed"; code: string }
   | { status: "completed"; account: AccountSummary }
   | { status: "expired" | "cancelled" | "declined" | "unlicensed" };
 export interface TaskSnapshot {
@@ -133,6 +135,7 @@ export interface CommandMap {
   "app.openInstance": { payload: string; result: void };
   "app.openVerification": { payload: string; result: void };
   "app.licenses": { payload: undefined; result: string };
+  "accounts.choosePcl": { payload: undefined; result: boolean };
   "accounts.list": { payload: undefined; result: AccountSummary[] };
   "accounts.appearance": { payload: string; result: AccountAppearance };
   "accounts.addLocal": { payload: string; result: AccountSummary };

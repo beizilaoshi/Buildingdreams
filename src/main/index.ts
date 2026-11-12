@@ -1,3 +1,4 @@
+import { productPclBridge } from "./services/pcl-product";
 import { registerUiCommands, installWallpaperProtocol } from "./ui-router";
 import { AccountService } from "./services/accounts";
 import { registerAccountCommands } from "./account-router";
@@ -43,6 +44,9 @@ async function createWindow(): Promise<void> {
     join(app.getPath("userData"), "accounts.vault"),
     safeStorage,
     async () => (await store.read()).microsoftClientId,
+    undefined,
+    undefined,
+    productPclBridge(),
   );
   registerAccountCommands(router, accounts);
   const game = registerGameCommands(

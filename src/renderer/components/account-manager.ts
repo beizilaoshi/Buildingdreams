@@ -107,7 +107,7 @@ export function microsoftLogin(
   const status = e("p", "muted", "正在准备 Microsoft 登录…");
   status.setAttribute("role", "status");
   const content = e("div");
-  body.append(status, content);
+  body.append(status, e("p", "muted", "PCL 提供正版认证 · 授权仅在 Microsoft 官方页面完成"), content);
   const modal = (activeLogin = dialog("登录 Microsoft", body));
   let live = true,
     epoch = 0,
@@ -148,6 +148,50 @@ export function microsoftLogin(
     cancelled: "登录已取消。",
     unlicensed: "此 Microsoft 账号没有 Minecraft Java 版授权，请换账号后重试。",
   };
+  let shownCode = "";
+  const showDevice = (session: DeviceLogin, generation: number) => {
+    if (!session.userCode || !session.verificationUri || shownCode === session.userCode) return;
+    shownCode = session.userCode;
+      const copied = e("p", "muted", "正在复制代码…"),
+        opened = e("p", "muted", "正在打开验证页面…");
+      const copy = async () => {
+        try {
+          await api("accounts.copyUserCode", session.userCode);
+          if (current(generation))
+            copied.textContent = "代码已复制，可粘贴到验证页面。";
+        } catch {
+          if (current(generation))
+            copied.textContent = "复制失败，请手动复制上方代码或重试。";
+        }
+      };
+      const open = async () => {
+        try {
+          await api("app.openVerification", session.verificationUri);
+          if (current(generation))
+            opened.textContent = "已打开 Microsoft 验证页面。";
+        } catch {
+          if (current(generation))
+            opened.textContent = "打开失败，请重新打开验证页面。";
+        }
+      };
+      status.textContent =
+        "在 Microsoft 页面粘贴代码并授权，正在等待登录完成。";
+      content.replaceChildren(
+        e("div", "device-code", session.userCode),
+        copied,
+        opened,
+        button("复制代码", copy, "quiet"),
+        button("重新打开验证页面", open, "quiet"),
+      );
+      void copy();
+      void open();
+  };
+  const choose = button("选择 PCL 文件", async () => {
+    try { if (await api("accounts.choosePcl", undefined)) await begin(); }
+    catch { status.textContent = "无法选择 PCL 文件，请重试。"; }
+  }, "quiet");
+  choose.hidden = true;
+  body.append(choose);
   const poll = async (generation: number) => {
     if (!current(generation) || !login) return;
     const session = login;
@@ -155,6 +199,10 @@ export function microsoftLogin(
       const result = await api("accounts.pollMicrosoftLogin", session.loginId);
       if (!current(generation)) return;
       if (result.status === "pending") {
+        if (result.device) showDevice(result.device, generation);
+        if (result.stage === "waiting") status.textContent = "加载可能需要时间，请耐心等待";
+        else if (result.stage === "reconnecting") status.textContent = "正在确认认证服务状态，请耐心等待…";
+        else if (result.stage === "authenticating" && !shownCode) status.textContent = "PCL 正在验证正版身份…";
         timer = setTimeout(() => void poll(generation), result.interval * 1000);
         return;
       }
@@ -167,7 +215,8 @@ export function microsoftLogin(
         done();
         return;
       }
-      status.textContent = terminal[result.status] ?? "登录未完成，请重试。";
+      status.textContent = terminal[result.status] ?? "PCL 认证未完成，请重试；如缺少或不支持 PCL，请选择受支持的文件。";
+      choose.hidden = login?.provider !== "pcl";
       retry.hidden = false;
     } catch (err) {
       if (current(generation)) {
@@ -217,6 +266,8 @@ export function microsoftLogin(
     clearTimeout(timer);
     if (login) cancel(login.loginId);
     login = undefined;
+    shownCode = "";
+    choose.hidden = true;
     content.replaceChildren();
     retry.hidden = true;
     status.textContent = "正在准备 Microsoft 登录…";
@@ -227,46 +278,9 @@ export function microsoftLogin(
         return;
       }
       login = session;
-      const copied = e("p", "muted", "正在复制代码…"),
-        opened = e("p", "muted", "正在打开验证页面…");
-      const copy = async () => {
-        try {
-          await api("accounts.copyUserCode", session.userCode);
-          if (current(generation))
-            copied.textContent = "代码已复制，可粘贴到验证页面。";
-        } catch {
-          if (current(generation))
-            copied.textContent = "复制失败，请手动复制上方代码或重试。";
-        }
-      };
-      const open = async () => {
-        try {
-          await api("app.openVerification", session.verificationUri);
-          if (current(generation))
-            opened.textContent = "已打开 Microsoft 验证页面。";
-        } catch {
-          if (current(generation))
-            opened.textContent = "打开失败，请重新打开验证页面。";
-        }
-      };
-      status.textContent =
-        "在 Microsoft 页面粘贴代码并授权，正在等待登录完成。";
-      content.replaceChildren(
-        e("div", "device-code", session.userCode),
-        copied,
-        opened,
-        button("复制代码", copy, "quiet"),
-        button("重新打开验证页面", open, "quiet"),
-      );
-      // The deliberate login click authorizes these conveniences once per session.
-      if (current(generation)) {
-        void copy();
-        void open();
-        timer = setTimeout(
-          () => void poll(generation),
-          session.interval * 1000,
-        );
-      }
+      showDevice(session, generation);
+      if (session.provider === "pcl" && !session.userCode) status.textContent = "正在准备 PCL 正版认证…";
+      timer = setTimeout(() => void poll(generation), session.interval * 1000);
     } catch (err) {
       if (current(generation)) {
         status.textContent = "无法开始登录：" + message(err);

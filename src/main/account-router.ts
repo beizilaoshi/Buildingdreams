@@ -18,6 +18,7 @@ export function registerAccountCommands(
     await clipboard.writeText(code);
   },
 ): void {
+  router.register("accounts.choosePcl", noPayload, () => accounts.choosePcl());
   router.register("accounts.list", noPayload, () => accounts.list());
   router.register("accounts.appearance", text, (id) => accounts.appearance(id));
   router.register("accounts.addLocal", text, (name) => accounts.addLocal(name));

@@ -1,3 +1,5 @@
+import type { PclProvider, PclAttempt } from "./pcl-bridge";
+import type { PclCredential } from "./pcl-protocol";
 import { createHash, randomUUID } from "node:crypto";
 import { readFile, writeFile, rename, mkdir } from "node:fs/promises";
 import { dirname } from "node:path";
@@ -14,6 +16,7 @@ export interface TokenProtector {
 }
 interface StoredAccount {
   summary: AccountSummary;
+  provider?: "pcl";
   accessToken?: string;
   refreshToken?: string;
   expiresAt?: number;
@@ -21,6 +24,9 @@ interface StoredAccount {
   texture?: string | null;
 }
 interface Pending {
+  bridge?: PclAttempt;
+  credential?: PclCredential;
+  bridgeFailed?: boolean;
   public: DeviceLogin;
   code: string;
   clientId: string;
@@ -54,6 +60,7 @@ export class AccountService {
     private clientId: () => Promise<string>,
     private fetcher: typeof fetch = fetch,
     private now = Date.now,
+    private bridge?: PclProvider,
   ) {}
   private serialized<T>(work: () => Promise<T>): Promise<T> {
     const next = this.queue.then(work);
@@ -241,11 +248,12 @@ export class AccountService {
   private pruneSessions(): void {
     for (const [id, p] of this.pending) {
       const end = p.terminalAt ?? p.public.expiresAt;
-      if (!p.busy && this.now() - end > 300000) this.pending.delete(id);
+      if (!p.busy && (!p.bridge || p.state) && this.now() - end > 300000) this.pending.delete(id);
     }
   }
   private finish(p: Pending, state: DevicePoll): DevicePoll {
     p.code = "";
+    p.credential = undefined;
     p.state = state;
     p.terminalAt = this.now();
     return state;
@@ -254,6 +262,13 @@ export class AccountService {
     this.pruneSessions();
     if (this.pending.size >= 128) throw new Error("登录会话过多，请稍后重试");
     this.encryption();
+    if (this.bridge) {
+      const attempt = this.bridge.begin();
+      const pending: Pending = { public: attempt.login, code: "", clientId: "", nextPoll: 0, bridge: attempt };
+      this.pending.set(attempt.login.loginId, pending);
+      void attempt.result.then(credential => { if (!pending.state) pending.credential = credential; }, () => { pending.bridgeFailed = true; });
+      return { ...attempt.login };
+    }
     const id = await this.clientId();
     if (!clientIdPattern.test(id)) throw new Error("请配置有效微软客户端 ID");
     const data = await this.request(
@@ -281,14 +296,39 @@ export class AccountService {
     const p = this.pending.get(id);
     if (!p) throw new Error("登录不存在");
     if (p.committing) throw new Error("登录正在保存，无法取消");
-    if (p.state) return;
+    if (p.state) {
+      if (p.bridge) await p.bridge.cancel();
+      return;
+    }
     this.finish(p, { status: "cancelled" });
+    p.credential = undefined;
+    if (p.bridge) await p.bridge.cancel();
   }
   async pollMicrosoftLogin(id: string): Promise<DevicePoll> {
     this.pruneSessions();
     const p = this.pending.get(id);
     if (!p) throw new Error("登录不存在");
     if (p.state) return p.state;
+    if (p.bridge) {
+      if (!p.credential) {
+        const state = p.bridge.poll();
+        if (p.bridgeFailed || state.status !== "pending") return this.finish(p, state.status === "pending" ? { status: "failed", code: "worker_error" } : state);
+        return state;
+      }
+      const credential = p.credential;
+      return this.serialized(async () => {
+        if (p.state) return p.state;
+        await this.load();
+        if (p.state) return p.state;
+        const account = this.pclAccount(credential);
+        p.committing = true;
+        try {
+          await this.save([...this.accounts.filter(a => a.summary.id !== account.summary.id), account]);
+          p.credential = undefined;
+          return this.finish(p, { status: "completed", account: this.summary(account) });
+        } finally { p.committing = false; }
+      });
+    }
     if (this.now() >= p.public.expiresAt) {
       p.code = "";
       return this.finish(p, { status: "expired" });
@@ -348,6 +388,14 @@ export class AccountService {
     } finally {
       p.busy = false;
     }
+  }
+  choosePcl(): Promise<boolean> { return this.bridge?.choose?.() ?? Promise.resolve(false); }
+  async dispose(): Promise<void> {
+    for (const p of this.pending.values()) if (p.bridge && !p.state && !p.committing) this.finish(p, { status: "cancelled" });
+    await this.bridge?.dispose?.();
+  }
+  private pclAccount(c: PclCredential): StoredAccount {
+    return { provider: "pcl", summary: { id: "microsoft:" + c.uuid, uuid: c.uuid, name: c.name, kind: "microsoft", status: "ready" }, accessToken: c.accessToken, refreshToken: c.refreshToken, expiresAt: c.expiresAt, texture: activeTexture(c.profile) };
   }
   private async authenticate(
     token: any,
@@ -435,6 +483,13 @@ export class AccountService {
         (account.expiresAt ?? 0) <= this.now() + 60000
       ) {
         try {
+          if (account.provider === "pcl") {
+            if (!this.bridge) throw new Error();
+            const refreshed = this.pclAccount(await this.bridge.begin(required(account.refreshToken)).result);
+            if (refreshed.summary.id !== id) throw new Error();
+            await this.save(this.accounts.map(a => a === account ? refreshed : a));
+            account = refreshed;
+          } else {
           const token = await this.request(
             authority + "token",
             new URLSearchParams({
@@ -454,6 +509,7 @@ export class AccountService {
             this.accounts.map((a) => (a === account ? refreshed : a)),
           );
           account = refreshed;
+          }
         } catch {
           account.summary.status = "expired";
           delete account.accessToken;
