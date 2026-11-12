@@ -1,9 +1,10 @@
-import { spawn, execFile, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { randomUUID, createHash } from "node:crypto";
 import { mkdtemp, mkdir, copyFile, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import type { DeviceLogin, DevicePoll } from "../../shared/types";
 import { parsePclEvent, type PclCredential } from "./pcl-protocol";
+import { removeOwnedPclRegistry } from "./pcl-registry";
 
 export interface PclAttempt { login: DeviceLogin; poll(): DevicePoll; result: Promise<PclCredential>; cancel(): Promise<void> }
 export interface PclProvider { begin(refreshToken?: string): PclAttempt; choose?(): Promise<boolean>; dispose?(): Promise<void> }
@@ -12,6 +13,7 @@ export interface PclRuntime {
   spawn(executable: string, directory: string): ChildProcessWithoutNullStreams;
   cleanup(session: string, directory: string | undefined, owned: boolean): Promise<void>;
 }
+class PclDependencyError extends Error {}
 export class PclBridge implements PclProvider {
   private attempts = new Set<PclAttempt>();
   constructor(private runtime: PclRuntime, private now = Date.now, public choose?: () => Promise<boolean>) {}
@@ -80,7 +82,10 @@ export class PclBridge implements PclProvider {
         if(Buffer.byteLength(request)>65536) { fail(); } else child.stdin.write(request+"\n");
         code=await closed;
         if(buffer.length) failed=true;
-      } catch { failed=true; }
+      } catch (error) {
+        failed=true;
+        if(error instanceof PclDependencyError) state={status:"failed",code:"dependency_error"};
+      }
       finally {
         clearTimeout(killTimer);
         try { await this.runtime.cleanup(session,directory,owned); } catch { failed=true; }
@@ -97,16 +102,15 @@ export class PclBridge implements PclProvider {
   async dispose(): Promise<void> { await Promise.all([...this.attempts].map(a=>a.cancel())); }
 }
 
-function registry(session: string, action: "delete" | "query"): Promise<number> {
-  const key="HKCU\\Software\\ZhumengPclBridge\\auth-"+session.replaceAll("-","");
-  return new Promise(resolve => execFile("reg.exe",[action,key,...(action==="delete"?["/f"]:[])],{windowsHide:true},error=>resolve(error ? Number((error as NodeJS.ErrnoException).code) || 1 : 0)));
-}
 export function privatePclRuntime(root: string, worker: string, dependency: () => Promise<string>): PclRuntime {
   const ownedDirectories=new Set<string>();
   return {
     async prepare(session) {
       const source=await dependency();
-      if(createHash("sha256").update(await readFile(source)).digest("hex") !== "0db34e19d9eeb6d496d20fabe786ec16bbd36ba6b0ccdc8d29cb7e909c114397") throw new Error("不支持的 PCL 文件");
+      let hash: string;
+      try { hash=createHash("sha256").update(await readFile(source)).digest("hex"); }
+      catch { throw new PclDependencyError("无法读取 PCL 文件"); }
+      if(hash !== "0db34e19d9eeb6d496d20fabe786ec16bbd36ba6b0ccdc8d29cb7e909c114397") throw new PclDependencyError("不支持的 PCL 文件");
       await mkdir(root,{recursive:true});
       const directory=await mkdtemp(join(root,"auth-"+session+"-")); ownedDirectories.add(directory);
       try {
@@ -118,7 +122,7 @@ export function privatePclRuntime(root: string, worker: string, dependency: () =
     spawn(executable,directory) { return spawn(executable,["--auth"],{cwd:directory,windowsHide:true,stdio:"pipe",env:{...process.env,TEMP:join(directory,"TEMP"),TMP:join(directory,"TEMP"),APPDATA:join(directory,"APPDATA"),LOCALAPPDATA:join(directory,"LOCALAPPDATA"),USERPROFILE:join(directory,"USERPROFILE")}}); },
     async cleanup(session,directory,owned) {
       let failure=!owned;
-      if(owned && (await registry(session,"delete") !== 0 || await registry(session,"query") === 0)) failure=true;
+      if(owned) { try { await removeOwnedPclRegistry(session); } catch { failure=true; } }
       if(directory) { if(!ownedDirectories.has(directory)) throw new Error("清理失败"); await rm(directory,{recursive:true,force:true}); ownedDirectories.delete(directory); }
       if(failure) throw new Error("认证清理归属无法确认");
     },

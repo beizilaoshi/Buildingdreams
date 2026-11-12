@@ -1,13 +1,21 @@
-import { test, expect } from "vitest";
+import { test, expect, vi, afterEach } from "vitest";
+import { execFile } from "node:child_process";
+import { mkdtemp, rm, access } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { AccountService } from "../src/main/services/accounts";
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
-import { PclBridge, type PclRuntime } from "../src/main/services/pcl-bridge";
+import { PclBridge, privatePclRuntime, type PclRuntime } from "../src/main/services/pcl-bridge";
 import { parsePclEvent } from "../src/main/services/pcl-protocol";
-function fixture() {
+import { removeOwnedPclRegistry } from "../src/main/services/pcl-registry";
+vi.mock("node:child_process", async importOriginal => ({ ...await importOriginal<typeof import("node:child_process")>(), execFile: vi.fn() }));
+afterEach(()=>vi.mocked(execFile).mockReset());
+function fixture(registryCleanup?: PclRuntime["cleanup"]) {
   let now=0, session="", cleanup=0, closed=false, cleanedOwned=false;
   const child=Object.assign(new EventEmitter(),{stdin:new PassThrough(),stdout:new PassThrough(),stderr:new PassThrough(),kill:()=>{close(1);return true;}});
   const close=(code=0)=>{closed=true; child.emit("close",code);};
-  const runtime: PclRuntime={prepare:async id=>{session=id;return {directory:"private",executable:"worker"};},spawn:()=>child as any,cleanup:async(_s,_d,owned)=>{expect(closed).toBe(true);cleanup++;cleanedOwned=owned;}};
+  const runtime: PclRuntime={prepare:async id=>{session=id;return {directory:"private",executable:"worker"};},spawn:()=>child as any,cleanup:async(s,_d,owned)=>{expect(closed).toBe(true);cleanup++;cleanedOwned=owned;await registryCleanup?.(s,undefined,owned);}};
   const bridge=new PclBridge(runtime,()=>now), attempt=bridge.begin();
   const emit=(kind:string, extra:object={})=>child.stdout.write(JSON.stringify({version:2,sessionId:session,kind,stage:"initializing",time:"2026-11-12T00:00:00Z",...extra})+"\n");
   const ready=()=>new Promise(resolve=>setImmediate(resolve));
@@ -39,4 +47,32 @@ test("protocol rejects duplicate top-level fields, nesting and arbitrary URLs",(
   expect(()=>parsePclEvent(JSON.stringify(base).replace('{','{"version":2,'),"session")).toThrow();
   expect(()=>parsePclEvent(JSON.stringify({...base,kind:"device",userCode:"ABCD",verificationUri:"https://evil.invalid",expiresAt:base.time,interval:5}),"session")).toThrow();
   expect(()=>parsePclEvent(JSON.stringify({...base,kind:"completed",...credential}),"session")).not.toThrow();
+});
+test.each(["execution", "access"])("successful delete followed by %s verification failure rejects credentials and never saves",async mode=>{
+  vi.mocked(execFile).mockImplementation(((file:string,args:string[],_options:unknown,callback:Function)=>{
+    if(file === "reg.exe") callback(args[0] === "delete" ? null : Object.assign(new Error(),{code:1}),"","");
+    else if(mode === "execution") callback(Object.assign(new Error(),{code:"ENOENT"}),"","");
+    else callback(null,JSON.stringify({deleteCode:0,queryCode:5}),"");
+    return {stdin:{end:()=>{},on:()=>{}}};
+  }) as any);
+  const dir=await mkdtemp(join(tmpdir(),"pcl-cleanup-reject-")),vault=join(dir,"accounts.vault");
+  try {
+    const native=privatePclRuntime("unused","unused",async()=>"unused");
+    const f=fixture(native.cleanup);await f.ready();
+    const protector={isEncryptionAvailable:()=>true,encryptString:(v:string)=>Buffer.from(v),decryptString:(v:Buffer)=>v.toString()};
+    const accounts=new AccountService(vault,protector,async()=>"",fetch,()=>0,{begin:()=>f.attempt});
+    const login=await accounts.beginMicrosoftLogin();f.owned();f.emit("completed",credential);f.emit("cleanup",{code:"parent_required"});f.close();
+    await expect(f.attempt.result.then(()=>true,()=>false)).resolves.toBe(false);
+    expect((await accounts.pollMicrosoftLogin(login.loginId)).status).toBe("failed");
+    expect(await accounts.list()).toEqual([]);await expect(access(vault)).rejects.toMatchObject({code:"ENOENT"});
+  } finally {await rm(dir,{recursive:true,force:true});}
+});
+test("registry cleanup accepts only successful delete and positive Win32 missing-key status",async()=>{
+  const session="12345678-1234-4234-8234-123456789abc";
+  for(const [deleteCode,queryCode,accepted] of [[0,2,true],[0,0,false],[0,5,false],[5,2,false],[2,2,false]] as const) {
+    vi.mocked(execFile).mockImplementation(((_file:unknown,_args:unknown,_options:unknown,callback:Function)=>{
+      callback(null,JSON.stringify({deleteCode,queryCode}),"");return {stdin:{end:()=>{},on:()=>{}}};
+    }) as any);
+    expect(await removeOwnedPclRegistry(session).then(()=>true,()=>false)).toBe(accepted);
+  }
 });

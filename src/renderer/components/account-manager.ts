@@ -147,6 +147,12 @@ export function microsoftLogin(
     declined: "授权已拒绝，请重试登录。",
     cancelled: "登录已取消。",
     unlicensed: "此 Microsoft 账号没有 Minecraft Java 版授权，请换账号后重试。",
+    account_action_required: "此账号需要在 Microsoft 官方页面完成额外验证，请处理后重试。",
+    profile_required: "此账号尚未建立 Minecraft Java 版角色资料，请在官方账户页面完成后重试。",
+    network_error: "认证网络请求失败，请检查网络后重试。",
+    unsupported: "不支持当前 PCL 文件，请选择受支持的版本后重试。",
+    dependency_error: "无法读取受支持的 PCL 文件，请选择文件后重试。",
+    worker_error: "认证服务异常，请重试登录。",
   };
   let shownCode = "";
   const showDevice = (session: DeviceLogin, generation: number) => {
@@ -215,8 +221,9 @@ export function microsoftLogin(
         done();
         return;
       }
-      status.textContent = terminal[result.status] ?? "PCL 认证未完成，请重试；如缺少或不支持 PCL，请选择受支持的文件。";
-      choose.hidden = login?.provider !== "pcl";
+      const reason = result.status === "failed" ? result.code : result.status;
+      status.textContent = terminal[reason] ?? "登录未完成，请重试。";
+      choose.hidden = login?.provider !== "pcl" || !["unsupported", "dependency_error"].includes(reason);
       retry.hidden = false;
     } catch (err) {
       if (current(generation)) {
