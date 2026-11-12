@@ -1,5 +1,10 @@
 import type { Settings } from "../../shared/types";
+import "../customization.css";
 const wallpapers: Record<string, string> = {
+  "builtin:sakura-night": "wallpapers/sakura-night",
+  "builtin:cloud-dawn": "wallpapers/cloud-dawn",
+  "builtin:voxel-twilight": "wallpapers/voxel-twilight",
+  "builtin:voxel-dawn": "wallpapers/voxel-dawn",
   "builtin:moon-lake": "moonlake",
   "builtin:aurora": "aurora",
   "builtin:garden": "garden",
@@ -20,6 +25,13 @@ export function applySettings(s: Settings) {
   root.dataset.density = s.density;
   root.dataset.motion = reduced ? "reduced" : "full";
   root.dataset.labels = String(s.navigationLabels);
+  root.dataset.customization = "ready";
+  root.dataset.background = s.backgroundStyle;
+  root.dataset.glass = s.glassStyle;
+  root.dataset.transition = reduced ? "none" : s.pageTransition;
+  root.dataset.notificationPosition = s.notificationPosition;
+  root.dataset.homeIntro = String(s.showHomeIntro);
+  root.dataset.libraryView = s.libraryView;
   const url = wallpapers[s.wallpaper]
     ? `./assets/${wallpapers[s.wallpaper]}.png`
     : /^zhumeng-wallpaper:\/\/local\/[a-f0-9-]+\.(png|jpe?g|webp)$/i.test(
@@ -38,6 +50,22 @@ export function applySettings(s: Settings) {
     "--accent": s.accentColor,
     "--radius": `${s.cornerRadius}px`,
     "--duration": `${reduced ? 0 : 260 / s.animationSpeed}ms`,
+    "--background-color": s.backgroundColor,
+    "--gradient-color": s.gradientColor,
+    "--background-overlay": String(s.backgroundOverlay),
+    "--background-vignette": String(s.backgroundVignette),
+    "--wall-saturation": String(s.wallpaperSaturation),
+    "--wall-position": `${s.wallpaperPositionX}% ${s.wallpaperPositionY}%`,
+    "--wall-scale": String(s.wallpaperScale),
+    "--glass-border": String(s.glassBorderOpacity),
+    "--glass-shadow": String(s.glassShadow),
+    "--font-scale": String(s.fontScale),
+    "--custom-font": s.fontFamily === "yahei" ? '"Microsoft YaHei UI", sans-serif' : s.fontFamily === "segoe" ? '"Segoe UI", "Microsoft YaHei", sans-serif' : 'system-ui, "Microsoft YaHei", sans-serif',
+    "--nav-width": `${s.navWidth}px`,
+    "--content-width": `${s.contentWidth}px`,
+    "--card-spacing": `${s.cardSpacing}px`,
+    "--home-title-size": `${s.homeTitleSize}px`,
+    "--home-text-align": s.homeTextAlign,
   };
   for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, v);
   document
@@ -45,6 +73,10 @@ export function applySettings(s: Settings) {
     ?.setAttribute("scale", String(56 * s.glassRefraction));
   document.body.classList.toggle("no-parallax", !s.parallax || reduced);
   document.body.classList.toggle("no-particles", !s.particles);
+  const title = document.querySelector(".home-intro h1");
+  const subtitle = document.querySelector(".home-caption");
+  if (title) title.textContent = s.homeTitle;
+  if (subtitle) subtitle.textContent = s.homeSubtitle;
 }
 export function installGlass() {
   const ns = "http://www.w3.org/2000/svg";

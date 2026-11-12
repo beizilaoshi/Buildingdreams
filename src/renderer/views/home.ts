@@ -20,7 +20,7 @@ function chooseGame() {
 export function home() {
   const node = e("div", "home-page");
   const intro = e("header", "home-intro");
-  intro.append(e("p", "eyebrow", "ZHUMENG LAUNCHER / 筑梦"), e("h1", "", "让每一个世界，\n从梦开始。"), e("p", "home-caption", "月光已至，你的下一段冒险正在等待。"));
+  intro.append(e("p", "eyebrow", "ZHUMENG LAUNCHER / 筑梦"), e("h1", "", state.settings.homeTitle), e("p", "home-caption", state.settings.homeSubtitle));
   node.append(intro);
   const workspace = e("div", "home-lower");
   const launch = e("section", "glass launch-panel");

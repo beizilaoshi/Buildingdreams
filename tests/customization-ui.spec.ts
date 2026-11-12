@@ -1,0 +1,81 @@
+import { test, expect, _electron as electron } from '@playwright/test';
+import { mkdtemp, rm, readFile, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+test('appearance workbench previews, serializes, restores and persists safe customization', async () => {
+ const data=await mkdtemp(join(tmpdir(),'zhumeng-custom-ui-'));
+ const app=await electron.launch({args:['.'],env:{...process.env,ZHUMENG_DATA_DIR:data}});
+ try {
+  const page=await app.firstWindow(); await page.waitForSelector('.home-intro'); await page.keyboard.press('Escape');
+  const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));
+  await page.evaluate(()=>window.launcher.invoke('settings.patch',{openingEnabled:false,javaPath:'appearance-preserve-java',javaArgs:['-Dappearance=preserve']}));
+  await page.reload(); await page.waitForSelector('.home-intro');
+  await page.getByRole('button',{name:'个性化',exact:true}).click();
+  await expect(page.locator('.customization-workbench')).toBeVisible();
+  await expect(page.locator('.customization-workbench details')).toHaveCount(0);
+  const search=page.getByRole('searchbox',{name:'搜索个性化设置'}); await search.fill('标题字号');
+  await expect(page.locator('#customization-home')).toBeVisible();await expect(page.locator('#customization-background')).toBeHidden();await search.fill('');
+  await page.getByRole('radio',{name:'纯色',exact:true}).click();
+  await expect(page.locator('html')).toHaveAttribute('data-background','solid');
+  await expect(page.locator('#wallpaper')).toHaveCSS('background-image','none');
+  await page.getByRole('radio',{name:'渐变',exact:true}).click();await expect(page.locator('#wallpaper')).toHaveCSS('background-image',/linear-gradient/);
+  await page.getByRole('button',{name:'方块晨曦',exact:true}).click();await expect(page.locator('#wallpaper')).toHaveCSS('background-image',/voxel-dawn/);
+  await page.getByRole('radio',{name:'实色',exact:true}).click();await expect(page.locator('#customization-material')).toHaveCSS('backdrop-filter','none');
+  const nav=page.locator('input[data-setting="navWidth"][type="number"]');await nav.fill('120');await nav.dispatchEvent('change');await expect(page.locator('.navigation')).toHaveCSS('width','120px');
+  const font=page.locator('input[data-setting="fontScale"][type="number"]');await font.fill('1.2');await font.dispatchEvent('change');await expect(page.locator('.customization-toolbar input')).toHaveCSS('font-size','15.6px');
+  const brightness=page.locator('input[data-setting="wallpaperBrightness"][type="range"]');
+  await brightness.evaluate((el:HTMLInputElement)=>{for(const v of ['0.2','0.7','0.45']){el.value=v;el.dispatchEvent(new Event('input',{bubbles:true}));}});
+  await expect.poll(()=>page.evaluate(async()=>(await window.launcher.invoke('settings.read',undefined)).wallpaperBrightness)).toBe(.45);
+  await page.locator('textarea[data-setting="homeTitle"]').fill('<img src=x onerror=alert(1)> 我的世界');
+  await page.locator('textarea[data-setting="homeSubtitle"]').fill('属于我的冒险');
+  await page.getByRole('textbox',{name:'新方案名称',exact:true}).fill('我的晨曦');await page.getByRole('button',{name:'保存为新方案',exact:true}).click();
+  await expect(page.locator('.customization-profile')).toHaveCount(1);
+  await page.getByRole('button',{name:'恢复全部默认外观',exact:true}).click();
+  await expect(page.locator('.navigation')).toHaveCSS('width','96px');
+  const settings=await page.evaluate(()=>window.launcher.invoke('settings.read',undefined));expect(settings.javaPath).toBe('appearance-preserve-java');expect(settings.javaArgs).toEqual(['-Dappearance=preserve']);
+  await page.locator('.customization-profile').getByRole('button',{name:'应用',exact:true}).click();
+  await page.getByRole('button',{name:'首页',exact:true}).click();await expect(page.locator('.home-intro h1')).toHaveText('<img src=x onerror=alert(1)> 我的世界');await expect(page.locator('.home-intro h1 img')).toHaveCount(0);
+  await page.reload();await page.waitForSelector('.home-intro');await expect(page.locator('.home-intro h1')).toContainText('我的世界');
+  await page.getByRole('button',{name:'个性化',exact:true}).click();await expect(page.locator('.customization-profile')).toHaveCount(1);await expect(page.locator('input[data-setting="navWidth"][type="number"]')).toHaveValue('120');
+  const rename=page.getByRole('textbox',{name:'重命名方案 我的晨曦'});await rename.fill('保留的晨曦');await rename.dispatchEvent('change');
+  await expect(page.getByRole('textbox',{name:'重命名方案 保留的晨曦'})).toBeVisible();
+  await page.locator('#customization-layout').getByRole('button',{name:'重置本组',exact:true}).click();
+  await expect(nav).toHaveValue('96');await expect(page.locator('textarea[data-setting="homeTitle"]')).toHaveValue('<img src=x onerror=alert(1)> 我的世界');
+  const exportPath=join(data,'appearance.json');
+  await app.evaluate(({dialog},path)=>{dialog.showSaveDialog=async()=>({canceled:false,filePath:path});},exportPath);
+  await page.getByRole('button',{name:'导出外观 JSON',exact:true}).click();
+  await expect.poll(async()=>{try{return JSON.parse(await readFile(exportPath,'utf8')).version;}catch{return null;}}).toBe(1);
+  const exported=JSON.parse(await readFile(exportPath,'utf8'));expect(exported.settings.javaPath).toBeUndefined();expect(exported.settings.appearanceProfiles).toBeUndefined();
+  exported.settings.homeTitle='从文件导入的标题';await writeFile(exportPath,JSON.stringify(exported));
+  await app.evaluate(({dialog},path)=>{dialog.showOpenDialog=async()=>({canceled:false,filePaths:[path]});},exportPath);
+  await page.getByRole('button',{name:'导入外观 JSON',exact:true}).click();await expect(page.getByRole('button',{name:'应用导入方案',exact:true})).toBeVisible();
+  await expect(page.locator('textarea[data-setting="homeTitle"]')).not.toHaveValue('从文件导入的标题');
+  await page.getByRole('button',{name:'应用导入方案',exact:true}).click();await expect(page.locator('textarea[data-setting="homeTitle"]')).toHaveValue('从文件导入的标题');
+  await app.evaluate(({dialog})=>{dialog.showOpenDialog=async()=>({canceled:true,filePaths:[]});dialog.showSaveDialog=async()=>({canceled:true,filePath:""});});
+  await page.getByRole('button',{name:'导入外观 JSON',exact:true}).click();await expect(page.locator('.customization-import-preview')).toBeHidden();
+  await page.getByRole('radio',{name:'淡入',exact:true}).click();await expect(page.locator('html')).toHaveAttribute('data-transition','fade');
+  await page.getByRole('radio',{name:'右下角',exact:true}).click();await expect(page.locator('#toasts')).toHaveCSS('bottom','22px');
+  await page.getByRole('radio',{name:'居中',exact:true}).click();
+  await page.getByRole('button',{name:'首页',exact:true}).click();await expect(page.locator('.home-intro')).toHaveCSS('text-align','center');
+  await page.getByRole('button',{name:'个性化',exact:true}).click();
+  // Restore the default hero, then inspect both palettes and supported sizes.
+  await page.getByRole('button',{name:'恢复全部默认外观',exact:true}).click();
+  for(const close of await page.locator('#toasts button[aria-label]').all()) await close.click();
+  for(const theme of ['dark','light']) {
+    await page.getByRole('radio',{name:theme==='dark'?'深色':'浅色',exact:true}).click();
+    for(const [w,h] of [[1280,820],[960,640]]) {
+      await app.evaluate(({BrowserWindow},[w,h])=>BrowserWindow.getAllWindows()[0].setSize(w,h),[w,h]);
+      await page.locator('.content').evaluate(el=>el.scrollTop=0);
+      await page.waitForFunction(()=>getComputedStyle(document.querySelector('.customization-workbench')!).opacity==='1');
+      await page.evaluate(async()=>{await Promise.all(document.getAnimations().filter(a=>a.effect?.getTiming().iterations!==Infinity).map(a=>a.finished.catch(()=>{})));});
+      expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+      await page.screenshot({path:`validation/customization-${theme}-${w}x${h}.png`});
+      await page.getByRole('button',{name:'首页',exact:true}).click();await expect(page.locator('.launch-panel')).toBeInViewport({ratio:1});await expect(page.locator('.home-aside')).toBeInViewport({ratio:1});
+      await page.waitForFunction(()=>getComputedStyle(document.querySelector('.home-page')!).opacity==='1');
+      await page.screenshot({path:`validation/customization-home-${theme}-${w}x${h}.png`});
+      await page.getByRole('button',{name:'个性化',exact:true}).click();
+    }
+  }
+  expect(errors).toEqual([]);
+ } finally {await app.close();await rm(data,{recursive:true,force:true});}
+});
