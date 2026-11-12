@@ -1,0 +1,17 @@
+# PCL Headless Authentication Implementation Plan
+> For agentic workers: REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development.
+Goal: original PCL auth behind筑梦-only UI with truthful grace/heartbeat; offline independent.
+Architecture: pinned .NETFramework4.8 private worker, isolated appbase/filesystem/HKCU before targetload, typed parent IPC, main encrypted vault, existing筑梦launch.
+Spec: docs/superpowers/specs/2026-11-12-pcl-headless-design.md
+Constraints: originaldesktopPCL/read-only and no existing account/cache/registrycredentialreads; no visiblePCLwindow; failclosed; no packaging; preserve oldWIP. Read binary-audit.md.
+## Task 1: Native isolation and headless feasibility gate
+New tools/pcl-bridge project/source/build script and focused smoke tests only; no existing source edits. User binary is supplied at runtime, no sourceconstant ID. Build WinExe net48 using availableVSMSBuild. NativeHKCU override before any PCLtypes, copiedpinnedassembly in controlledbase. Probe typed metadata/queue/helpers safely without auth/network or visiblewindows. Test own-sentinel registry isolation, unknownbinaryfailclosed, ownchildcancel/probeheartbeat/stderrredaction, originalhashunchanged. Report exactruntimeresults/remaininggaps .superpowers/sdd/2026-11-12-pcl-headless/task-1-report.md; separateindependentreview before task2. If staticinitializer or helpers cannot be safely initialized without ownUI, report BLOCKED with evidence instead of fakinggate.
+## Task 2: PCL auth/main/UI integration
+Finalize precisebrief only afterTask1approved. Extend worker authqueue/bridge + mainadapter with pinnedpathchooser/privateprocess IPC/credentials+refresh, narrowAccountService typedintegration, home PCLmode+existingloginmodalwaiting. Runtimegrace10sec/heartbeat5sec/longwait120sec; delay neverauthproof. Tests actualinitialdevicecodesmoke ifbackendusable/noaccountsecret; controlledOAuth/PCLerror/cancel/latecompletion/workerheartbeatloss/runninggameindependent. Existingaffectedhome/account/launch tests scopedonce, typecheck/build, visiblescreens960/1280. Reviewtask+singlewholeplan beforeclaims. No product source code before gate1.
+## Execution refinement
+Task1 complete7383c8b afternativecleanupfix; independentPASS. Split formerTask2 into independentlytestable Task2 nativeauthworker (binding .superpowers/sdd/2026-11-12-pcl-headless/task-2-brief.md) and Task3 main/UIintegration. This boundssecurityreview; samefeaturegoal, noextra scope. Task3exactbriefafterTask2gate.
+## Task 3: Product bridge, account provider and patient login UI
+Native gate passed through4ee64cb. Binding extracted/refined brief: .superpowers/sdd/2026-11-12-pcl-headless/task-3-brief.md. Fresh implementation agent then independent review. Strict parent protocol/ownership acknowledgement/exit-before-cleanup, main-only encrypted credentials, provider-aware refresh, initial cancellable session, device code arrives later, truthful5sheartbeats/10sgrace/120spatientmessage; preserve offline/cardhome. No packaging. NativeStep1actualdevicecode tested, real consent/ownershipsuccess remain external verification.
+
+## Execution status
+NativeTask1/2 andproductTask3 independentgatespassed; finalwholeplanfindingsfixedf66115f andproviderboundaryregressionfixed74c8161, finalscopedgateAPPROVED. No packaging. Actualdevice/cancelproven; fullrealconsent/refresh/game remains externalverification. ExistingdirtyWIPpreserved.
