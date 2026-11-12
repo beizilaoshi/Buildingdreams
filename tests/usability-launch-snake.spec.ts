@@ -30,7 +30,7 @@ test('launch snake owns the viewport until truthful completion and releases ever
   await expect(modal).toBeVisible();
   await page.locator('.launch-controls button').first().evaluate((n:HTMLButtonElement)=>n.click());
   expect(await app.evaluate(()=>(globalThis as any).snakeFixture.calls)).toBe(1);
-  await app.evaluate(()=>{const f=(globalThis as any).snakeFixture; f.emit('running',{instanceId:'other',pid:123}); f.emit('failed',{time:1});f.emit('running');}); await expect(modal).toBeVisible();
+  await app.evaluate(()=>{const f=(globalThis as any).snakeFixture; f.emit('running',{instanceId:'other',pid:123,windowReady:true}); f.emit('failed',{time:1});f.emit('running',{pid:123});}); await expect(modal).toBeVisible();
   for(const width of [1280,960]) { await app.evaluate(({BrowserWindow},w)=>BrowserWindow.getAllWindows()[0].setSize(w,w===960?640:820),width); await page.screenshot({path:`validation/launch-snake-${width}.png`}); }
   await app.evaluate(()=>{const f=(globalThis as any).snakeFixture; f.cancelFail=true;}); await page.keyboard.press('Escape'); await expect(modal.getByRole('button')).toBeEnabled();
   await app.evaluate(()=>{const f=(globalThis as any).snakeFixture; f.cancelFail=false; f.stopNoop=true;}); await page.keyboard.press('Escape'); await expect(modal.getByRole('button')).toBeEnabled(); await expect(modal).toBeVisible();
@@ -46,7 +46,7 @@ test('launch snake owns the viewport until truthful completion and releases ever
   await app.evaluate(()=>{(globalThis as any).snakeFixture.emit('cancelled');});await expect(modal).toHaveCount(0);
   for(const outcome of ['failed','reject','running','exited']) {
    await start(); await expect(modal).toBeVisible();
-   await app.evaluate((_e,outcome)=>{const f=(globalThis as any).snakeFixture;if(outcome==='reject')f.reject(new Error('fixture reject'));else {f.emit(outcome,{pid:outcome==='running'?123:undefined});f.resolve({pid:123});}},outcome);
+   await app.evaluate((_e,outcome)=>{const f=(globalThis as any).snakeFixture;if(outcome==='reject')f.reject(new Error('fixture reject'));else {f.emit(outcome,{pid:outcome==='running'?123:undefined,windowReady:outcome==='running'?true:undefined});f.resolve({pid:123});}},outcome);
    await expect(modal).toHaveCount(0);
    if(outcome==='running') await app.evaluate(()=>{(globalThis as any).snakeFixture.emit('exited');});
   }

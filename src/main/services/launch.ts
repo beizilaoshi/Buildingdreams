@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { generateArguments } from "@xmcl/core";
 import { buildLaunchOptions, powershellScript } from "./launch-options";
 import { effectiveLaunchSettings, type LaunchSettings } from "../../shared/launch-settings";
+import { waitForGameWindow, type WindowDetector } from "./launch-window";
 import { preCommand, applyCosmetics } from "./launch-helpers";
 import type { LaunchState } from "../../shared/types";
 interface Owned {
@@ -87,6 +88,7 @@ export class LaunchService {
         }
         this.windowAction = () => { };
     }
+    windowDetector: WindowDetector = waitForGameWindow;
     constructor(private instances: InstanceService, private java: JavaService, private accounts: AccountProvider, private runner: typeof xmclLaunch = xmclLaunch, private memory = totalmem, private defaultJava: () => Promise<string> = async () => "", private autoDownload: () => Promise<boolean> = async () => true, private preferences: () => Promise<Partial<LaunchSettings>> = async () => ({})) { }
     logs(instanceId: string): LaunchEvent[] {
         return this.history
@@ -281,8 +283,14 @@ export class LaunchService {
         signal.throwIfAborted();
         if (this.owned.get(instanceId) === entry) {
             this.state(instanceId, entry, { phase: 'running', pid: child.pid });
-            if (entry.preferences.launcherAction !== 'keep')
-                this.windowAction(entry.preferences.launcherAction);
+            const held = () => this.owned.get(instanceId) === entry && entry.child === child && child.exitCode === null && child.signalCode === null;
+            const windowSignal = AbortSignal.any([signal, entry.helperController.signal]);
+            void this.windowDetector(child, windowSignal, own, held).then(ready => {
+                if (!ready || !held() || windowSignal.aborted) return;
+                this.state(instanceId, entry, { windowReady: true });
+                if (entry.preferences!.launcherAction !== 'keep')
+                    this.windowAction(entry.preferences!.launcherAction);
+            }).catch(() => { /* Detection failure must never claim the game window exists. */ });
             void applyCosmetics(child, entry.preferences, AbortSignal.any([signal, entry.helperController.signal]), own, () => this.owned.get(instanceId) === entry && entry.child === child && child.exitCode === null && child.signalCode === null).catch(() => {
                 if (this.owned.get(instanceId) === entry && !signal.aborted)
                     this.emit({ instanceId, type: 'log', text: '窗口标题或优先级未应用：窗口尚未就绪、权限不足或当前平台不支持。游戏仍在运行。', time: Date.now() });

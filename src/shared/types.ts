@@ -72,6 +72,7 @@ export interface LaunchEvent {
 }
 export interface LaunchState {
   instanceId: string; phase: "idle" | "preparing" | "running" | "stopping" | "exited" | "failed" | "cancelled";
+  windowReady?: boolean;
   pid?: number; code?: number | null; signal?: string | null; error?: string; time: number;
 }
 export interface Instance {
