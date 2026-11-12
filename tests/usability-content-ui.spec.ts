@@ -57,6 +57,7 @@ test.beforeEach(async () => {
         if (f.loaderFailures > 0) { f.loaderFailures--; throw new Error('fixture loader unavailable'); }
         return [{ version: p.kind === 'forge' ? '47.0.1' : '0.16.10', stable: true }];
       }
+      if (command === 'install.preview') return { installRoot: 'C:\\Fixture', resourceDir: 'C:\\Fixture\\instance', gameDir: 'C:\\Fixture\\instance\\game' };
       if (command === 'install.vanilla') return 'fixture-install-task';
       return original.call(this, command, payload);
     };
@@ -251,5 +252,5 @@ test('loader failure retries the same selection once, and a stale retry cannot o
   await expect(page.getByRole('radio', { name: '0.16.10 · 稳定', exact: true })).toBeEnabled();
   await expect(page.getByRole('radio', { name: '47.0.1 · 稳定', exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: '开始安装', exact: true }).click();
-  expect((await calls('install.vanilla')).at(-1)).toEqual({ name: 'Keep this name', version: '1.20.1', loader: { kind: 'fabric', version: '0.16.10' } });
+  expect((await calls('install.vanilla')).at(-1)).toEqual({ name: 'Keep this name', root: 'C:\\Fixture', version: '1.20.1', loader: { kind: 'fabric', version: '0.16.10' } });
 });

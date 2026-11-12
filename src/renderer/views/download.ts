@@ -1,3 +1,4 @@
+import { installTarget } from "../components/install-target";
 import { versionBrowser } from "../components/version-browser";
 import { choice } from "../components/choice";
 import {
@@ -14,13 +15,22 @@ import {
 import type { LoaderKind } from "../../shared/types";
 export { taskCards } from "../components/task-list";
 import { taskCards } from "../components/task-list";
+let draft: {version: string; name: string; custom: boolean; loader: string; loaderVersion: string} | undefined;
 export function download() {
+  const restored = draft;
   const node = e("div");
   node.append(heading("下载与安装", "选择游戏与加载器版本，查看安装任务。"));
   const form = panel("安装 Minecraft", "所有文件经过校验后才会加入游戏库。");
   form.classList.add("version-install-detail");
-  const name = input("我的世界", "游戏名称");
-  const version = { value: "" };
+  const name = input("", "游戏名称");
+  let customName = draft?.custom ?? false;
+  name.value = draft?.name ?? "";
+  const target = installTarget(name, () => updateInstallState());
+  const autoName = () => {
+    if (!customName) { name.value = `Minecraft ${version.value}${loader.value ? ` ${loader.value} ${loaderVersion.value}` : ""}`.trim(); target.schedule(); }
+  };
+  name.oninput = () => { customName = true; target.schedule(); };
+  const version = { value: draft?.version ?? "" };
   const detailTitle = form.querySelector("h2")!;
   const loader = choice([
     ["", "原版"],
@@ -38,11 +48,13 @@ export function download() {
   let loaderFailed = false;
   let loaderGeneration = 0;
   const updateInstallState = () => {
+    draft = {version: version.value, name: name.value, custom: customName, loader: loader.value, loaderVersion: loaderVersion.value};
     installButton.disabled =
-      loading ||
+      loading || target.blocked() ||
       !version.value ||
       loadersPending ||
       Boolean(loader.value && !loaderVersion.value);
+    installButton.textContent = target.busy() ? "安装任务进行中…" : "开始安装";
     loaderRetry.hidden = !loaderFailed;
     loaderRetry.disabled = loadersPending;
   };
@@ -59,6 +71,8 @@ export function download() {
     loaderStatus.textContent = loadersPending
       ? "正在获取加载器版本…"
       : "原版安装无需加载器。";
+    autoName();
+    target.schedule();
     if (!loadersPending) return;
     const current = () =>
       generation === loaderGeneration &&
@@ -76,8 +90,10 @@ export function download() {
           value: x.version,
           label: `${x.version}${x.stable ? " · 稳定" : ""}`,
         })),
+        restored?.loader === requestedKind ? restored.loaderVersion : undefined,
       );
       loaderVersion.disabled = !versions.length;
+      autoName();
       loaderStatus.textContent = versions.length
         ? "请选择需要安装的加载器版本。"
         : "此 Minecraft 版本暂无可用加载器。";
@@ -100,8 +116,9 @@ export function download() {
   }, "quiet");
   loaderRetry.hidden = true;
 
+  if (draft?.loader) loader.value = draft.loader;
   loader.onchange = () => void reloadLoaders().catch(notify);
-  loaderVersion.onchange = updateInstallState;
+  loaderVersion.onchange = () => { autoName(); updateInstallState(); };
   const grid = e("div", "form-grid");
   grid.append(
     field("游戏名称", name),
@@ -119,7 +136,7 @@ export function download() {
       loading = true;
       updateInstallState();
       try {
-        await api("install.vanilla", {
+        await target.submit({
           name: name.value,
           version: version.value,
           ...(loader.value
@@ -131,7 +148,6 @@ export function download() {
               }
             : {}),
         });
-        notify("已加入下载任务");
       } finally {
         loading = false;
         updateInstallState();
@@ -139,10 +155,11 @@ export function download() {
     },
     "primary",
   );
-  form.append(grid, loaderStatus, loaderRetry, e("p","muted","Java 按实际游戏与加载器要求自动选择；缺少时会在下载任务中配置并校验官方运行环境。可在设置中关闭自动下载或手动指定。"), installButton);
+  form.append(grid, button("恢复自动名称", () => { customName = false; autoName(); }, "quiet"), target.node, loaderStatus, loaderRetry, e("p","muted","Java 按实际游戏与加载器要求自动选择；缺少时会在下载任务中配置并校验官方运行环境。可在设置中关闭自动下载或手动指定。"), installButton);
   updateInstallState();
   const browser = versionBrowser((item) => {
     version.value = item.id;
+    if (draft?.version !== item.id) customName = false;
     detailTitle.textContent = `安装 ${item.id}`;
     browser.node.hidden = true;
     form.hidden = false;
@@ -162,7 +179,8 @@ export function download() {
       "quiet",
     ),
   );
-  form.hidden = true;
+  form.hidden = !version.value;
+  if (version.value) { browser.node.hidden = true; detailTitle.textContent = `安装 ${version.value}`; void reloadLoaders(); }
   const tasks = panel("下载任务");
   tasks.append(taskCards());
   node.append(browser.node, form, tasks);
