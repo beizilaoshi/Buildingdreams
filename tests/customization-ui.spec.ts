@@ -79,3 +79,41 @@ test('appearance workbench previews, serializes, restores and persists safe cust
   expect(errors).toEqual([]);
  } finally {await app.close();await rm(data,{recursive:true,force:true});}
 });
+
+test('failed saves remain visible across remount and block stale export until recovery', async()=>{
+ const data=await mkdtemp(join(tmpdir(),'zhumeng-custom-failure-'));
+ const app=await electron.launch({args:['.'],env:{...process.env,ZHUMENG_DATA_DIR:data}});
+ try {
+  const page=await app.firstWindow();await page.waitForSelector('.home-intro');await page.keyboard.press('Escape');
+  await page.evaluate(()=>window.launcher.invoke('settings.patch',{openingEnabled:false}));
+  await page.getByRole('button',{name:'个性化',exact:true}).click();
+  await app.evaluate(({dialog},cwd)=>{
+   const require=(process as any).mainModule.require.bind((process as any).mainModule);
+   const {SettingsStore}=require(require('node:path').join(cwd,'dist/main/services/settings.js'));
+   const original=SettingsStore.prototype.patch;let once=true;
+   SettingsStore.prototype.patch=function(patch:any){if(once){once=false;return Promise.reject(Error('fixture save rejected'));}return original.call(this,patch);};
+   (globalThis as any).exportDialogs=0;dialog.showSaveDialog=async()=>{(globalThis as any).exportDialogs++;return {canceled:true,filePath:''};};
+  },process.cwd());
+  const nav=page.locator('input[data-setting="navWidth"][type="number"]');await nav.fill('110');await nav.blur();
+  await expect(page.locator('.customization-status')).toHaveText('保存失败，尚未保存');await expect(page.locator('.navigation')).toHaveCSS('width','110px');
+  expect((await page.evaluate(()=>window.launcher.invoke('settings.read',undefined))).navWidth).toBe(96);
+  await page.getByRole('button',{name:'首页',exact:true}).click();await page.getByRole('button',{name:'个性化',exact:true}).click();
+  await expect(page.locator('.customization-status')).toHaveText('保存失败，尚未保存');await expect(page.getByRole('button',{name:'重试保存',exact:true})).toBeVisible();await expect(nav).toHaveValue('110');
+  await page.getByRole('button',{name:'导出外观 JSON',exact:true}).click();expect(await app.evaluate(()=>(globalThis as any).exportDialogs)).toBe(0);
+  await page.locator('input[data-setting="fontScale"][type="number"]').fill('1.1');await page.locator('input[data-setting="fontScale"][type="number"]').dispatchEvent('change');
+  await expect(page.locator('.customization-status')).toHaveText('已自动保存');
+  const stored=await page.evaluate(()=>window.launcher.invoke('settings.read',undefined));expect(stored.navWidth).toBe(110);expect(stored.fontScale).toBe(1.1);
+  await expect(nav).toHaveValue('110');await expect(page.locator('.navigation')).toHaveCSS('width','110px');
+  await page.getByRole('button',{name:'导出外观 JSON',exact:true}).click();await expect.poll(()=>app.evaluate(()=>(globalThis as any).exportDialogs)).toBe(1);
+  await page.getByRole('radio',{name:'浅色',exact:true}).click();await page.locator('#customization-background').getByRole('button',{name:'重置本组',exact:true}).click();await expect(page.locator('html')).toHaveAttribute('data-theme','light');
+  await page.locator('#customization-material').getByRole('button',{name:'重置本组',exact:true}).click();
+  await expect(page.getByRole('radio',{name:'跟随系统',exact:true})).toHaveAttribute('aria-checked','true');
+  for(const close of await page.locator('#toasts button[aria-label]').all()) await close.click();
+  for(const [name,file] of [['樱庭星夜','sakura-night'],['云海晨光','cloud-dawn']]) {
+   await page.getByRole('button',{name,exact:true}).click();
+   await expect.poll(()=>page.evaluate(async file=>{const image=new Image();image.src=new URL(`./assets/wallpapers/${file}.png`,location.href).href;await image.decode();return image.naturalWidth;},file)).toBeGreaterThan(1000);
+   await page.getByRole('button',{name:'首页',exact:true}).click();await page.waitForFunction(()=>getComputedStyle(document.querySelector('.home-page')!).opacity==='1');
+   await page.evaluate(async()=>{await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));await Promise.all(document.getAnimations().filter(a=>a.effect?.getTiming().iterations!==Infinity).map(a=>a.finished.catch(()=>{})));});await page.screenshot({path:`validation/customization-home-${file}.png`});await page.getByRole('button',{name:'个性化',exact:true}).click();
+  }
+ } finally {await app.close();await rm(data,{recursive:true,force:true});}
+});

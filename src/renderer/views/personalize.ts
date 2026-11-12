@@ -8,13 +8,31 @@ import { APPEARANCE_GROUPS, APPEARANCE_PRESETS, appearancePatch, resetAppearance
 // Keep writes ordered even when navigation replaces the workbench mid-save.
 let writes = Promise.resolve();
 let revision = 0;
+let pending = 0;
+let saveFailed = false;
+const dirty = new Map<keyof Settings, { value: unknown; version: number }>();
+let updateSaveState = () => {};
 function saveAppearance(patch: Partial<Settings>) {
   const version = ++revision;
+  for (const key of Object.keys(patch) as (keyof Settings)[]) dirty.set(key, { value: patch[key], version });
+  pending++;
   state.settings = { ...state.settings, ...patch };
   applySettings(state.settings);
   const result = writes.then(async () => {
-    const saved = await api("settings.patch", patch);
-    if (version === revision) state.settings = saved;
+    const snapshot = new Map(dirty);
+    try {
+      const saved = await api("settings.patch", Object.fromEntries([...snapshot].map(([key, entry]) => [key, entry.value])));
+      for (const [key, entry] of snapshot) if (dirty.get(key)?.version === entry.version) dirty.delete(key);
+      state.settings = { ...saved, ...Object.fromEntries([...dirty].map(([key, entry]) => [key, entry.value])) };
+      saveFailed = false;
+      applySettings(state.settings);
+    } catch (error) {
+      saveFailed = true;
+      throw error;
+    } finally {
+      pending--;
+      updateSaveState();
+    }
   });
   writes = result.catch(() => {});
   return result;
@@ -24,17 +42,17 @@ export function personalize() {
   node.append(heading("个性化", "从一片梦中风景开始，打造属于你的筑梦。修改即时预览并自动保存。"));
   const toolbar = e("div", "customization-toolbar");
   const search = input("", "搜索背景、玻璃、排版或动效…"); search.type = "search"; search.setAttribute("aria-label", "搜索个性化设置");
-  const status = e("span", "muted customization-status", "已自动保存"); status.setAttribute("role", "status");
-  toolbar.append(search, status); node.append(toolbar);
+  const status = e("span", "muted customization-status"); status.setAttribute("role", "status");
+  const retry = button("重试保存", () => save({}), "quiet");
+  toolbar.append(search, status, retry); node.append(toolbar);
   const anchors = e("nav", "customization-anchors"); anchors.setAttribute("aria-label", "个性化分类"); node.append(anchors);
   const sections: HTMLElement[] = [];
   const updates: (() => void)[] = [];
   const sync = () => updates.forEach(fn => fn());
   const save = async (patch: Partial<Settings>) => {
-    status.textContent = "正在保存…";
-    const promise = saveAppearance(patch), version = revision; sync();
-    try { await promise; if (node.isConnected && version === revision) { status.textContent = "已自动保存"; sync(); } }
-    catch (error) { status.textContent = "保存失败，请重试"; notify(error); }
+    const promise = saveAppearance(patch); updateSaveState(); sync();
+    try { await promise; }
+    catch (error) { notify(error); }
   };
   const section = (id: string, title: string, group?: keyof typeof APPEARANCE_GROUPS) => {
     const card = panel(""); card.firstElementChild?.remove(); card.id = `customization-${id}`;
@@ -114,8 +132,8 @@ export function personalize() {
   let profilesSnapshot=""; updates.push(()=>{const next=JSON.stringify(state.settings.appearanceProfiles);if(next!==profilesSnapshot){profilesSnapshot=next;renderProfiles();}});
   profileTools.append(name,button("保存为新方案",async()=>{const title=name.value.trim();if(!title){name.focus();return;}if(state.settings.appearanceProfiles.length>=24){notify("最多保存 24 个方案，请先删除一个。");return;}await save({appearanceProfiles:[...state.settings.appearanceProfiles,{id:crypto.randomUUID(),name:title,settings:appearancePatch(state.settings)}]});name.value="";},"primary"));
   const preview=e("div","customization-import-preview");preview.hidden=true;
-  profileTools.append(button("导出外观 JSON",async()=>{await writes;const path=await api("appearance.export",undefined);if(path)notify("外观方案已导出");},"quiet"),button("导入外观 JSON",async()=>{const patch=await api("appearance.import",undefined);if(!patch)return;preview.replaceChildren(e("p","",`已校验 ${Object.keys(patch).length} 项外观设置，应用后会自动保存。`),button("应用导入方案",async()=>{await save(patch);preview.hidden=true;},"primary"),button("取消",()=>{preview.hidden=true;},"quiet"));preview.hidden=false;},"quiet"),button("恢复全部默认外观",()=>save(resetAppearanceGroup("all")),"quiet"));
+  profileTools.append(button("导出外观 JSON",async()=>{await writes;if(dirty.size || saveFailed)throw Error("外观尚未保存，请先重试保存后再导出。");const path=await api("appearance.export",undefined);if(path)notify("外观方案已导出");},"quiet"),button("导入外观 JSON",async()=>{const patch=await api("appearance.import",undefined);if(!patch)return;preview.replaceChildren(e("p","",`已校验 ${Object.keys(patch).length} 项外观设置，应用后会自动保存。`),button("应用导入方案",async()=>{await save(patch);preview.hidden=true;},"primary"),button("取消",()=>{preview.hidden=true;},"quiet"));preview.hidden=false;},"quiet"),button("恢复全部默认外观",()=>save(resetAppearanceGroup("all")),"quiet"));
   profiles.append(profileTools,preview,list);
-  const empty=e("p","muted","没有匹配的设置，试试其他关键词。"); empty.hidden=true;node.append(empty);sync();
+  const empty=e("p","muted","没有匹配的设置，试试其他关键词。"); empty.hidden=true;node.append(empty);updateSaveState=()=>{status.textContent=pending?"正在保存…":saveFailed||dirty.size?"保存失败，尚未保存":"已自动保存";retry.hidden=!saveFailed;sync();};updateSaveState();
   return node;
 }

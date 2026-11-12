@@ -30,3 +30,8 @@ test('night lake default and painterly presets preserve the original visual dire
   {id:'cloud-dawn',name:'云海晨光',settings:{theme:'light',wallpaper:'builtin:cloud-dawn'}},
  ]);
 });
+
+test('group reset follows the visible theme section',()=>{
+ expect(resetAppearanceGroup('background')).not.toHaveProperty('theme');
+ expect(resetAppearanceGroup('material')).toHaveProperty('theme',DEFAULT_SETTINGS.theme);
+});

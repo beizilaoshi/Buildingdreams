@@ -1,8 +1,8 @@
 import { DEFAULT_SETTINGS, validateSettingsPatch } from './settings';
 import type { AppearanceProfile, Settings } from './types';
 export const APPEARANCE_GROUPS = {
-  background: ['theme','wallpaper','wallpaperFit','wallpaperBrightness','wallpaperBlur','backgroundStyle','backgroundColor','gradientColor','backgroundOverlay','backgroundVignette','wallpaperSaturation','wallpaperPositionX','wallpaperPositionY','wallpaperScale'],
-  material: ['glassOpacity','glassBlur','glassRefraction','glassStyle','glassBorderOpacity','glassShadow','accentColor','cornerRadius'],
+  background: ['wallpaper','wallpaperFit','wallpaperBrightness','wallpaperBlur','backgroundStyle','backgroundColor','gradientColor','backgroundOverlay','backgroundVignette','wallpaperSaturation','wallpaperPositionX','wallpaperPositionY','wallpaperScale'],
+  material: ['theme','glassOpacity','glassBlur','glassRefraction','glassStyle','glassBorderOpacity','glassShadow','accentColor','cornerRadius'],
   layout: ['density','navigationLabels','libraryView','fontFamily','fontScale','navWidth','contentWidth','cardSpacing'],
   home: ['homeTitle','homeSubtitle','homeTitleSize','homeTextAlign','showHomeIntro'],
   motion: ['openingTheme','openingSpeed','openingEnabled','particles','parallax','animationSpeed','reducedMotion','pageTransition','notificationPosition'],
