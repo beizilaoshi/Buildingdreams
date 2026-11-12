@@ -1,6 +1,6 @@
 PCL / MC百科中文名称快照与分类来源
 
-Source: user-supplied read-only D:\下载\PCL-2.12.7.3.zip, PCL-2.12.7.3/Plain Craft Launcher 2/Resources/moddata.zip.
+Source: user-supplied read-only PCL-2.12.7.3.zip, PCL-2.12.7.3/Plain Craft Launcher 2/Resources/moddata.zip.
 Unmodified archive redistributed as public/data/pcl-moddata.zip (packaged dist/renderer/data/pcl-moddata.zip).
 SHA-256: 12cd763062f0cc361f38db5f370e2725257a2a8d59f301a1fd1c5b59b63fb644.
 Inner moddata.txt: 791112 bytes; original source line numbers are MC百科 entry IDs.

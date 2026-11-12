@@ -1,6 +1,6 @@
 PCL version browser source references and Minecraft artwork
 
-Source archive supplied and reuse authorized by the user: D:\下载\PCL-2.12.7.3.zip
+Source archive supplied and reuse authorized by the user: PCL-2.12.7.3.zip
 Archive root: PCL-2.12.7.3/Plain Craft Launcher 2/
 PCL (Plain Craft Launcher) original authors retain rights to their source and distribution.
 Selective TypeScript adaptation: Pages/PageDownload/PageDownloadInstall.xaml.vb (LoadMinecraft category rules and layout); Modules/Minecraft/ModMinecraft.vb (GetMcFoolName identification); Pages/PageDownload/ModDownloadLib.vb (McDownloadListItem icon mapping).
