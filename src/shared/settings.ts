@@ -1,18 +1,30 @@
 import { DEFAULT_LAUNCH, effectiveLaunchSettings, validateLaunchSettings } from "./launch-settings";
+import { validateAppearanceProfiles } from './appearance';
 import type { Settings } from './types';
 export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({
+  backgroundStyle: 'image', backgroundColor: '#11182e', gradientColor: '#43558a', backgroundOverlay: 0.28,
+  backgroundVignette: 0.35, wallpaperSaturation: 0.9, wallpaperPositionX: 50, wallpaperPositionY: 50, wallpaperScale: 1,
+  glassStyle: 'frosted', glassBorderOpacity: 0.2, glassShadow: 0.25,
+  fontFamily: 'system', fontScale: 1, navWidth: 96, contentWidth: 1440, cardSpacing: 20,
+  homeTitle: '让每一个世界，\n从梦开始。', homeSubtitle: '月光已至，你的下一段冒险正在等待。',
+  homeTitleSize: 60, homeTextAlign: 'left', showHomeIntro: true,
+  pageTransition: 'slide', notificationPosition: 'top-right', startupPage: 'home', startMaximized: false,
+  notifyTaskCompletion: true, notifyTaskFailure: true, appearanceProfiles: [],
   launch: structuredClone(DEFAULT_LAUNCH),
-  theme: 'system', wallpaper: 'builtin:moon-lake', wallpaperFit: 'cover', wallpaperBrightness: 0.8, wallpaperBlur: 0,
+  theme: 'system', wallpaper: 'builtin:voxel-twilight', wallpaperFit: 'cover', wallpaperBrightness: 0.8, wallpaperBlur: 0,
   glassOpacity: 0.65, glassBlur: 24, glassRefraction: 0.35, accentColor: '#93a8ff', cornerRadius: 20,
   density: 'comfortable', navigationLabels: true, libraryView: 'cards', openingTheme: 'dream', openingSpeed: 1,
   openingEnabled: true, particles: true, parallax: true, animationSpeed: 1, reducedMotion: false,
   javaPath: '', autoDownloadJava: true, memoryMb: 4096, javaArgs: [], gameDirectory: '', microsoftClientId: '',
 });
 const ranges: Partial<Record<keyof Settings, [number, number]>> = {
+  backgroundOverlay: [0, 0.85], backgroundVignette: [0, 1], wallpaperSaturation: [0, 2], wallpaperPositionX: [0, 100], wallpaperPositionY: [0, 100], wallpaperScale: [1, 1.5],
+  glassBorderOpacity: [0, 1], glassShadow: [0, 1], fontScale: [0.85, 1.2], navWidth: [72, 128], contentWidth: [960, 1800], cardSpacing: [12, 32], homeTitleSize: [32, 76],
   wallpaperBrightness: [0, 1], wallpaperBlur: [0, 100], glassOpacity: [0, 1], glassBlur: [0, 100], glassRefraction: [0, 1],
   cornerRadius: [0, 48], openingSpeed: [0.25, 4], animationSpeed: [0.25, 4], memoryMb: [512, 131072],
 };
 const choices: Partial<Record<keyof Settings, string[]>> = {
+  backgroundStyle: ['image','gradient','solid'], glassStyle: ['frosted','clear','solid'], fontFamily: ['system','yahei','segoe'], homeTextAlign: ['left','center'], pageTransition: ['slide','fade','none'], notificationPosition: ['top-right','bottom-right'], startupPage: ['home','library','download'],
   theme: ['light', 'dark', 'system'], wallpaperFit: ['cover', 'contain', 'stretch'], density: ['compact', 'comfortable'],
   libraryView: ['cards', 'list'], openingTheme: ['dream', 'aurora', 'minimal'],
 };
@@ -23,7 +35,7 @@ export function validateSettingsPatch(input: unknown, clamp = false): Partial<Se
     if (!Object.hasOwn(DEFAULT_SETTINGS, key)) throw new Error(`未知配置项: ${key}`);
     const field = key as keyof Settings;
     const range = ranges[field];
-    if (field === 'launch') { result[key] = effectiveLaunchSettings(validateLaunchSettings(value)); } else if (range) {
+    if (field === 'appearanceProfiles') { result[key] = validateAppearanceProfiles(value); } else if (field === 'launch') { result[key] = effectiveLaunchSettings(validateLaunchSettings(value)); } else if (range) {
       if (typeof value !== 'number' || !Number.isFinite(value)) throw new Error(`无效数字: ${key}`);
       if (!clamp && (value < range[0] || value > range[1])) throw new Error(`配置超出范围: ${key}`);
       result[key] = Math.max(range[0], Math.min(range[1], value));
@@ -36,7 +48,8 @@ export function validateSettingsPatch(input: unknown, clamp = false): Partial<Se
     } else {
       if (typeof value !== typeof DEFAULT_SETTINGS[field]) throw new Error(`无效类型: ${key}`);
       if (typeof value === 'string' && (value.length > 4096 || value.includes('\0'))) throw new Error(`文本过长或包含空字符: ${key}`);
-      if (field === 'accentColor' && !/^#[0-9a-f]{6}$/i.test(value as string)) throw new Error('无效强调色');
+      if ((field === 'homeTitle' || field === 'homeSubtitle') && (value as string).length > (field === 'homeTitle' ? 80 : 160)) throw new Error('首页文案过长');
+      if (['accentColor','backgroundColor','gradientColor'].includes(field) && !/^#[0-9a-f]{6}$/i.test(value as string)) throw new Error('无效强调色');
       if (field === 'microsoftClientId' && value !== '' && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value as string)) throw new Error('无效微软客户端 ID');
       result[key] = value;
     }

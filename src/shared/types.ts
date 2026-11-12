@@ -9,6 +9,35 @@ import type {
   ModBatchAction, ModBatchItem, ModBatchResult, ModUpdateCheck,
 } from "./content";
 export interface Settings {
+  backgroundStyle: "image" | "gradient" | "solid";
+  backgroundColor: string;
+  gradientColor: string;
+  backgroundOverlay: number;
+  backgroundVignette: number;
+  wallpaperSaturation: number;
+  wallpaperPositionX: number;
+  wallpaperPositionY: number;
+  wallpaperScale: number;
+  glassStyle: "frosted" | "clear" | "solid";
+  glassBorderOpacity: number;
+  glassShadow: number;
+  fontFamily: "system" | "yahei" | "segoe";
+  fontScale: number;
+  navWidth: number;
+  contentWidth: number;
+  cardSpacing: number;
+  homeTitle: string;
+  homeSubtitle: string;
+  homeTitleSize: number;
+  homeTextAlign: "left" | "center";
+  showHomeIntro: boolean;
+  pageTransition: "slide" | "fade" | "none";
+  notificationPosition: "top-right" | "bottom-right";
+  startupPage: "home" | "library" | "download";
+  startMaximized: boolean;
+  notifyTaskCompletion: boolean;
+  notifyTaskFailure: boolean;
+  appearanceProfiles: AppearanceProfile[];
   launch: LaunchSettings;
   theme: "light" | "dark" | "system";
   wallpaper: string;
@@ -37,6 +66,7 @@ export interface Settings {
   gameDirectory: string;
   microsoftClientId: string;
 }
+export interface AppearanceProfile { id: string; name: string; settings: Partial<Settings>; }
 export type LoaderKind = "fabric" | "quilt" | "forge" | "neoforge";
 export interface LoaderVersion {
   version: string;
@@ -128,6 +158,8 @@ export interface TaskSnapshot {
 }
 /** Extend this map and register a runtime validator when adding a capability. */
 export interface CommandMap {
+  "appearance.export": { payload: undefined; result: string | null };
+  "appearance.import": { payload: undefined; result: Partial<Settings> | null };
   "window.action": { payload: "minimize" | "maximize" | "close"; result: void };
   "dialog.choose": {
     payload:
