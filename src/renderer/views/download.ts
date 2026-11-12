@@ -16,7 +16,10 @@ import type { LoaderKind } from "../../shared/types";
 export { taskCards } from "../components/task-list";
 import { taskCards } from "../components/task-list";
 let draft: {version: string; name: string; custom: boolean; loader: string; loaderVersion: string} | undefined;
+let activeView: symbol;
 export function download() {
+  const owner = activeView = Symbol();
+  let constructing = true;
   const restored = draft;
   const node = e("div");
   node.append(heading("下载与安装", "选择游戏与加载器版本，查看安装任务。"));
@@ -26,7 +29,9 @@ export function download() {
   let customName = draft?.custom ?? false;
   name.value = draft?.name ?? "";
   const target = installTarget(name, () => updateInstallState());
+  const ownsDraft = () => activeView === owner && (constructing || node.isConnected);
   const autoName = () => {
+    if (!ownsDraft()) return;
     if (!customName) { name.value = `Minecraft ${version.value}${loader.value ? ` ${loader.value} ${loaderVersion.value}` : ""}`.trim(); target.schedule(); }
   };
   name.oninput = () => { customName = true; target.schedule(); };
@@ -48,6 +53,7 @@ export function download() {
   let loaderFailed = false;
   let loaderGeneration = 0;
   const updateInstallState = () => {
+    if (!ownsDraft()) return;
     draft = {version: version.value, name: name.value, custom: customName, loader: loader.value, loaderVersion: loaderVersion.value};
     installButton.disabled =
       loading || target.blocked() ||
@@ -75,7 +81,7 @@ export function download() {
     target.schedule();
     if (!loadersPending) return;
     const current = () =>
-      generation === loaderGeneration &&
+      ownsDraft() && node.isConnected && generation === loaderGeneration &&
       loader.value === requestedKind &&
       version.value === requestedMinecraft;
     try {
@@ -90,7 +96,7 @@ export function download() {
           value: x.version,
           label: `${x.version}${x.stable ? " · 稳定" : ""}`,
         })),
-        restored?.loader === requestedKind ? restored.loaderVersion : undefined,
+        restored?.version === requestedMinecraft && restored.loader === requestedKind && versions.some(x => x.version === restored.loaderVersion) ? restored.loaderVersion : undefined,
       );
       loaderVersion.disabled = !versions.length;
       autoName();
@@ -190,5 +196,6 @@ export function download() {
       browser.error();
       notify(error);
     });
+  constructing = false;
   return node;
 }

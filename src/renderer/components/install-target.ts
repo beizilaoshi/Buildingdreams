@@ -50,7 +50,7 @@ export function installTarget(name: HTMLInputElement, changed: () => void) {
     } catch (error) { if (current === generation) status.textContent = error instanceof Error ? error.message : String(error); }
     finally { if (current === generation) { pending = false; update(); } }
   };
-  const schedule = () => { ++generation; pending = true; preview = undefined; update(); if (timer) clearTimeout(timer); timer = setTimeout(() => void request(), 220); };
+  const schedule = () => { if (disposed) return; ++generation; pending = true; preview = undefined; update(); if (timer) clearTimeout(timer); timer = setTimeout(() => void request(), 220); };
   root.oninput = () => { draftRoot = root.value; schedule(); };
   actions.append(choose, save, library, recover);
   node.append(field('安装位置', root), actions, status, paths);

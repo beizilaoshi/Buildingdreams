@@ -27,8 +27,8 @@ test('installation target remains bound to actual task lifetime and recovers on 
    f.active=id;return id;
   };
   Router.prototype.invoke=async function(command:any,p:any){f.calls.push({command,p});
-   if(command==='install.catalog')return {latest:{release:'1.20.1',snapshot:'1.20.1'},versions:[{id:'1.20.1',type:'release',url:'https://fixture.invalid',time:'2026-11-01',releaseTime:'2026-11-01'}]};
-   if(command==='loaders.versions')return [{version:'0.16.10',stable:true}];
+   if(command==='install.catalog')return {latest:{release:'1.20.1',snapshot:'1.20.1'},versions:['1.20.1','1.21.1'].map(id=>({id,type:'release',url:'https://fixture.invalid',time:'2026-11-01',releaseTime:'2026-11-01'}))};
+   if(command==='loaders.versions'){if(f.holdLoader){f.holdLoader=false;await new Promise((resolve,reject)=>{f.releaseLoader=(fail:boolean)=>fail?reject(Error('old view failure')):resolve(undefined);});}return [{version:p.minecraft==='1.21.1'?'0.17.1':'0.16.10',stable:true}];}
    if(command==='instances.list')return f.instances;
    if(command==='install.preview') {const root=p.root||f.root; if(p.root?.endsWith('slow')) await new Promise(r=>setTimeout(r,650));return {installRoot:root,resourceDir:path.join(root,p.name),gameDir:path.join(root,p.name,'game'),activeTaskId:f.active, ...(p.name==='Recover'?{existingDirectory:path.join(root,p.name),recoverableDirectory:path.join(root,p.name)}:{})};}
    if(command==='instances.import'){f.imported=p;return {id:'recovered'};}
@@ -67,5 +67,29 @@ test('installation target remains bound to actual task lifetime and recovers on 
  await app.evaluate(()=>{(globalThis as any).installFixture.mode='early';});await name.fill('Early');await expect(start).toBeEnabled();await start.click();await expect(start).toBeEnabled();
  expect(await app.evaluate(()=> (globalThis as any).installFixture.instances.length)).toBe(2);
  await app.evaluate(()=>{(globalThis as any).installFixture.mode='fail';});await name.fill('Failure');await expect(start).toBeEnabled();await start.click();await expect(page.locator('.task-card[data-status=failed]').first()).toBeVisible();await expect(start).toBeEnabled();
+
+ // Remount restores only a loader actually offered for the chosen Minecraft version.
+ await page.getByRole('radio',{name:'Fabric',exact:true}).click();
+ await expect(page.getByRole('radio',{name:'0.16.10 · 稳定',exact:true})).toHaveAttribute('aria-checked','true');
+ await page.getByRole('button',{name:'首页',exact:true}).click();await page.getByRole('button',{name:'下载',exact:true}).click();
+ await page.getByRole('button',{name:'返回版本列表',exact:true}).click();await page.getByRole('searchbox',{name:'搜索 Minecraft 版本',exact:true}).fill('1.21.1');await page.getByRole('button',{name:'选择 1.21.1',exact:true}).click();
+ await expect(page.getByRole('radio',{name:'0.17.1 · 稳定',exact:true})).toHaveAttribute('aria-checked','true');await expect(name).toHaveValue('Minecraft 1.21.1 fabric 0.17.1');
+ await app.evaluate(()=>{(globalThis as any).installFixture.mode='early';});await expect(start).toBeEnabled();await start.click();
+ expect(await app.evaluate(()=> (globalThis as any).installFixture.calls.filter((c:any)=>c.command==='install.vanilla').at(-1).p.loader.version)).toBe('0.17.1');
+ // Late success and failure from removed views cannot publish an older draft or preview.
+ for(const fail of [false,true]){
+  await app.evaluate(()=>{(globalThis as any).installFixture.holdLoader=true;});
+  await page.getByRole('radio',{name:'Forge',exact:true}).click();
+  await expect.poll(()=>app.evaluate(()=>typeof (globalThis as any).installFixture.releaseLoader)).toBe('function');
+  await page.getByRole('button',{name:'首页',exact:true}).click();await page.getByRole('button',{name:'下载',exact:true}).click();
+  await page.getByRole('radio',{name:'Fabric',exact:true}).click();await name.fill('Newest '+fail);await root.fill(defaultRoot+'-draft-'+fail);
+  await expect(start).toBeEnabled();
+  const previews=await app.evaluate(()=> (globalThis as any).installFixture.calls.filter((c:any)=>c.command==='install.preview').length);
+  await app.evaluate((_e,fail)=>{(globalThis as any).installFixture.releaseLoader(fail);delete (globalThis as any).installFixture.releaseLoader;},fail);
+  await page.waitForTimeout(350);
+  expect(await app.evaluate(()=> (globalThis as any).installFixture.calls.filter((c:any)=>c.command==='install.preview').length)).toBe(previews);
+  await page.getByRole('button',{name:'首页',exact:true}).click();await page.getByRole('button',{name:'下载',exact:true}).click();
+  await expect(name).toHaveValue('Newest '+fail);await expect(root).toHaveValue(defaultRoot+'-draft-'+fail);await expect(page.getByRole('radio',{name:'Fabric',exact:true})).toHaveAttribute('aria-checked','true');
+ }
  } finally {await app.close();await rm(data,{recursive:true,force:true});}
 });
