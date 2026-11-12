@@ -41,6 +41,7 @@ for (const outcome of ['failed', 'cancelled'] as const) {
         };
         f.release = (id: string) => { const attempt = f.attempts.get(id); f.attempts.delete(id); attempt.reject(new Error(attempt.phase)); };
         Launch.prototype.cancel = async function(id: string) { return f.finish(id, 'cancelled'); };
+        Launch.prototype.stop = async function(id: string) { return f.finish(id, 'cancelled'); };
       }, process.cwd());
       await page.reload();
       await expect(page.locator('.launch-panel h2')).toHaveText('Alpha');
@@ -124,7 +125,10 @@ test('truthful launch lifecycle, captured library target, account focus and expl
         f.emit(instanceId, 'running'); return { pid: 12345 };
       };
       Launch.prototype.cancel = async function(id: string) { f.cancels++; f.mode = 'cancel'; const value = f.emit(id, 'stopping'); f.finishStop = () => f.deferred.resolve(); return value; };
-      Launch.prototype.stop = async function(id: string) { f.stops++; const value = f.emit(id, 'stopping'); f.finishStop = () => f.emit(id, 'cancelled'); return value; };
+      Launch.prototype.stop = async function(id: string) {
+        if (this.status(id).phase === 'preparing') { f.cancels++; f.mode = 'cancel'; const value = f.emit(id, 'stopping'); f.finishStop = () => f.deferred.resolve(); return value; }
+        f.stops++; const value = f.emit(id, 'stopping'); f.finishStop = () => f.emit(id, 'cancelled'); return value;
+      };
     }, process.cwd());
     await page.reload();
     await expect(page.locator('.launch-panel h2')).toHaveText('Beta');

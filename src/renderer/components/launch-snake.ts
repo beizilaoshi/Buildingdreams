@@ -6,7 +6,7 @@ let active: { dispose: () => void } | undefined;
 export const launchSnakeBusy = () => !!active;
 export function beginLaunchSnake(instanceId: string): { reject: () => void } {
   if (active) throw new Error('已有游戏正在启动');
-  let newest = Date.now(), disposed = false, cancelling = false;
+  let newest = Date.now(), disposed = false, cancelling = false, cancelIntent = false;
   const previousFocus = document.activeElement as HTMLElement | null;
   const modal = document.createElement('dialog'); modal.className = 'launch-snake'; modal.setAttribute('aria-label', '正在启动游戏');
   const canvas = document.createElement('canvas'); canvas.setAttribute('aria-label', '点击投放像素食物');
@@ -37,16 +37,21 @@ export function beginLaunchSnake(instanceId: string): { reject: () => void } {
   const feed = (event: MouseEvent) => { if ((event.target as HTMLElement).closest('button')) return; field.feed(event.clientX / width * field.cols, event.clientY / height * field.rows); field.step(); draw(); canvas.dataset.feeds = String(Number(canvas.dataset.feeds ?? 0) + 1); };
   const dispose = () => { if (disposed) return; disposed = true; unsubscribe(); cancelAnimationFrame(raf); window.removeEventListener('resize', resize); window.removeEventListener('pagehide', dispose); modal.close(); modal.remove(); if (active?.dispose === dispose) active = undefined; if (previousFocus?.isConnected) previousFocus.focus(); };
   const update = (value: LaunchState) => { if (disposed || value.instanceId !== instanceId || value.time < newest) return; newest = value.time;
-    if ((value.phase === 'running' && !!value.pid && value.pid > 0) || ['failed', 'cancelled', 'exited'].includes(value.phase)) dispose();
+    if ((!cancelIntent && value.phase === 'running' && !!value.pid && value.pid > 0) || ['failed', 'cancelled', 'exited'].includes(value.phase)) dispose();
     else if (value.phase === 'stopping') { cancelling = true; cancel.disabled = true; hint.textContent = '正在取消启动，请稍候…'; }
   };
   const unsubscribe = window.launcher.onLaunch(update);
-  const requestCancel = async () => { if (cancelling || disposed) return; cancelling = true; cancel.disabled = true; hint.textContent = '正在取消启动，请稍候…';
-    try { update(await api('launch.cancel', instanceId)); } catch (error) { if (!disposed) { cancelling = false; cancel.disabled = false; hint.textContent = '暂时无法取消，请重试'; notify(error); } }
+  const requestCancel = async () => { if (cancelling || disposed) return; cancelIntent = true; cancelling = true; cancel.disabled = true; hint.textContent = '正在取消启动，请稍候…';
+    try {
+      // stop also aborts preparation, and covers the child-created/pre-running window.
+      const value = await api('launch.stop', instanceId); update(value);
+      if (!disposed && value.phase !== 'stopping') { cancelling = false; cancel.disabled = false; hint.textContent = '尚未完成取消，请重试'; }
+    } catch (error) { if (!disposed) { cancelling = false; cancel.disabled = false; hint.textContent = '暂时无法取消，请重试'; notify(error); } }
   };
   cancel.addEventListener('click', () => void requestCancel());
   modal.addEventListener('cancel', event => { event.preventDefault(); void requestCancel(); });
-  modal.addEventListener('keydown', event => { if (event.key === 'Tab') { event.preventDefault(); cancel.focus(); } });
+  modal.addEventListener('keydown', event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); void requestCancel(); }
+    if (event.key === 'Tab') { event.preventDefault(); cancel.focus(); } });
   modal.addEventListener('click', feed);
   active = { dispose }; document.body.append(modal); modal.showModal(); cancel.focus();
   window.addEventListener('resize', resize); window.addEventListener('pagehide', dispose); resize(); raf = requestAnimationFrame(frame);

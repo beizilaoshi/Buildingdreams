@@ -15,7 +15,8 @@ test('launch snake owns the viewport until truthful completion and releases ever
    const f:any=(globalThis as any).snakeFixture={calls:0};
    f.emit=(phase:string, extra:any={}) => { const value={instanceId:f.id,phase,time:Date.now(),...extra}; f.service.states.set(value.instanceId,value); f.service.events.emit('state',value); return value; };
    Launch.prototype.launch=async function(id:string) { f.calls++; f.id=id; f.service=this; return new Promise((resolve,reject)=>{f.resolve=resolve;f.reject=reject;}); };
-   Launch.prototype.cancel=async function() { if(f.cancelFail) throw new Error('fixture cancel failure'); return f.emit('stopping'); };
+   Launch.prototype.cancel=async function() { f.cancelCalls=(f.cancelCalls||0)+1; return f.emit('preparing'); };
+   Launch.prototype.stop=async function(id:string) { f.stopIds=(f.stopIds||[]).concat(id); if(f.cancelFail) throw new Error('fixture stop failure'); if(f.stopNoop) return f.emit('preparing'); f.emit('stopping'); f.emit('running',{pid:123}); return new Promise(resolve=>{ f.finishStop=()=>resolve(f.emit('stopping')); }); };
   },process.cwd());
   await page.reload();
   const modal=page.locator('.launch-snake');
@@ -31,7 +32,11 @@ test('launch snake owns the viewport until truthful completion and releases ever
   await app.evaluate(()=>{const f=(globalThis as any).snakeFixture; f.emit('running',{instanceId:'other',pid:123}); f.emit('failed',{time:1});f.emit('running');}); await expect(modal).toBeVisible();
   for(const width of [1280,960]) { await app.evaluate(({BrowserWindow},w)=>BrowserWindow.getAllWindows()[0].setSize(w,w===960?640:820),width); await page.screenshot({path:`validation/launch-snake-${width}.png`}); }
   await app.evaluate(()=>{const f=(globalThis as any).snakeFixture; f.cancelFail=true;}); await page.keyboard.press('Escape'); await expect(modal.getByRole('button')).toBeEnabled();
-  await app.evaluate(()=>{const f=(globalThis as any).snakeFixture; f.cancelFail=false;}); await page.keyboard.press('Escape'); await expect(modal.getByRole('button')).toBeDisabled(); await expect(modal).toBeVisible();
+  await app.evaluate(()=>{const f=(globalThis as any).snakeFixture; f.cancelFail=false; f.stopNoop=true;}); await page.keyboard.press('Escape'); await expect(modal.getByRole('button')).toBeEnabled(); await expect(modal).toBeVisible();
+  await app.evaluate(()=>{const f=(globalThis as any).snakeFixture; f.stopNoop=false;}); await page.keyboard.press('Escape'); await expect(modal.getByRole('button')).toBeDisabled(); await expect(modal).toBeVisible();
+  await app.evaluate(()=>{(globalThis as any).snakeFixture.finishStop();}); await expect(modal.getByRole('button')).toBeDisabled(); await expect(modal).toBeVisible();
+  expect(await app.evaluate(()=>{const f=(globalThis as any).snakeFixture; return { cancels:f.cancelCalls||0, ids:f.stopIds, id:f.id };})).toMatchObject({cancels:0});
+  expect(await app.evaluate(()=>{const f=(globalThis as any).snakeFixture; return f.stopIds.every((id:string)=>id===f.id);})).toBe(true);
   await app.evaluate(()=>{const f=(globalThis as any).snakeFixture;f.emit('cancelled');f.reject(new Error('cancelled'));});await expect(modal).toHaveCount(0);
   for(const outcome of ['failed','reject','running','exited']) {
    await start(); await expect(modal).toBeVisible();

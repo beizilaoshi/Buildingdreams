@@ -6,7 +6,15 @@ export class SnakeField {
   }
   private scatter() { while (this.food.length < Math.min(64, Math.max(45, Math.floor(this.cols * this.rows / 70)))) this.food.push({ x: Math.floor(this.random() * this.cols), y: Math.floor(this.random() * this.rows) }); }
   feed(x: number, y: number) { this.priority = { x: Math.max(0, Math.min(this.cols - 1, Math.floor(x))), y: Math.max(0, Math.min(this.rows - 1, Math.floor(y))) }; this.food.unshift(this.priority); this.food.length = Math.min(80, this.food.length); }
-  resize(cols: number, rows: number) { this.cols = Math.max(1, cols); this.rows = Math.max(1, rows); for (const p of [...this.body, ...this.food]) { p.x = Math.min(this.cols - 1, p.x); p.y = Math.min(this.rows - 1, p.y); } }
+  resize(cols: number, rows: number) {
+    const oldCols = this.cols, oldRows = this.rows;
+    this.cols = Math.max(1, cols); this.rows = Math.max(1, rows);
+    // Priority food shares its object with food; transform each coordinate only once.
+    for (const p of new Set([...this.body, ...this.food, ...(this.priority ? [this.priority] : [])])) {
+      p.x = Math.min(this.cols - 1, Math.floor(p.x / oldCols * this.cols));
+      p.y = Math.min(this.rows - 1, Math.floor(p.y / oldRows * this.rows));
+    }
+  }
   step() {
     const head = this.body[0];
     const target = this.priority ?? this.food.reduce((a, b) => Math.abs(a.x - head.x) + Math.abs(a.y - head.y) <= Math.abs(b.x - head.x) + Math.abs(b.y - head.y) ? a : b);
