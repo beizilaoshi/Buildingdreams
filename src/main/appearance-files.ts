@@ -1,5 +1,6 @@
 import { dialog, type BrowserWindow } from 'electron';
-import { open, writeFile } from 'node:fs/promises';
+import { open, rename, rm } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
 import { APPEARANCE_MAX_BYTES, parseAppearance, serializeAppearance } from '../shared/appearance';
 import { noPayload, type CommandRouter } from './ipc';
 import type { SettingsStore } from './services/settings';
@@ -10,7 +11,14 @@ export function registerAppearanceFileCommands(router: CommandRouter, store: Pic
     const options={title:'导出外观方案',defaultPath:'筑梦外观.json',filters};
     const result=await (window?dialog.showSaveDialog(window,options):dialog.showSaveDialog(options));
     if(result.canceled||!result.filePath)return null;
-    await writeFile(result.filePath,serializeAppearance(await store.read()),{encoding:'utf8',mode:0o600});
+    const text=serializeAppearance(await store.read());
+    const temporary=`${result.filePath}.${randomUUID()}.tmp`;
+    const handle=await open(temporary,'wx',0o600);
+    try {
+      try { await handle.writeFile(text,'utf8'); await handle.sync(); }
+      finally { await handle.close(); }
+      await rename(temporary,result.filePath);
+    } finally { await rm(temporary,{force:true}); }
     return result.filePath;
   });
   router.register('appearance.import',noPayload,async()=>{
