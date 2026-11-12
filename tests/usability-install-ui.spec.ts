@@ -73,9 +73,13 @@ test('installation target remains bound to actual task lifetime and recovers on 
  await expect(page.getByRole('radio',{name:'0.16.10 · 稳定',exact:true})).toHaveAttribute('aria-checked','true');
  await page.getByRole('button',{name:'首页',exact:true}).click();await page.getByRole('button',{name:'下载',exact:true}).click();
  await page.getByRole('button',{name:'返回版本列表',exact:true}).click();await page.getByRole('searchbox',{name:'搜索 Minecraft 版本',exact:true}).fill('1.21.1');await page.getByRole('button',{name:'选择 1.21.1',exact:true}).click();
- await expect(page.getByRole('radio',{name:'0.17.1 · 稳定',exact:true})).toHaveAttribute('aria-checked','true');await expect(name).toHaveValue('Minecraft 1.21.1 fabric 0.17.1');
+ await expect(page.getByRole('radio',{name:'0.17.1 · 稳定',exact:true})).toHaveAttribute('aria-checked','true');await expect(name).toHaveValue('Failure');
+ await expect(page.locator('.install-target-paths')).toContainText('Failure');
+ await expect.poll(()=>app.evaluate(()=> (globalThis as any).installFixture.calls.filter((c:any)=>c.command==='install.preview').at(-1).p.name)).toBe('Failure');
  await app.evaluate(()=>{(globalThis as any).installFixture.mode='early';});await expect(start).toBeEnabled();await start.click();
- expect(await app.evaluate(()=> (globalThis as any).installFixture.calls.filter((c:any)=>c.command==='install.vanilla').at(-1).p.loader.version)).toBe('0.17.1');
+ expect(await app.evaluate(()=> (globalThis as any).installFixture.calls.filter((c:any)=>c.command==='install.vanilla').at(-1).p)).toMatchObject({name:'Failure',version:'1.21.1',loader:{kind:'fabric',version:'0.17.1'}});
+ await page.getByRole('button',{name:'恢复自动名称',exact:true}).click();await expect(name).toHaveValue('Minecraft 1.21.1 fabric 0.17.1');
+ await expect(page.locator('.install-target-paths')).toContainText('Minecraft 1.21.1 fabric 0.17.1');
  // Late success and failure from removed views cannot publish an older draft or preview.
  for(const fail of [false,true]){
   await app.evaluate(()=>{(globalThis as any).installFixture.holdLoader=true;});

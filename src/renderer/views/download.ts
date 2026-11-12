@@ -165,7 +165,6 @@ export function download() {
   updateInstallState();
   const browser = versionBrowser((item) => {
     version.value = item.id;
-    if (draft?.version !== item.id) customName = false;
     detailTitle.textContent = `安装 ${item.id}`;
     browser.node.hidden = true;
     form.hidden = false;
