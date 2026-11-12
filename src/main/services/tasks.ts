@@ -13,11 +13,12 @@ interface Entry {
   controller: AbortController;
   job: TaskJob;
   result: Promise<unknown>;
+  retry?: () => string;
 }
 export class TaskService {
   private entries = new Map<string, Entry>();
   private listeners = new Set<(snapshot: TaskSnapshot) => void>();
-  start<T>(label: string, job: TaskJob<T>): string {
+  start<T>(label: string, job: TaskJob<T>, retry?: () => string, onSettled?: () => void): string {
     const id = randomUUID();
     const controller = new AbortController();
     const snapshot: TaskSnapshot = {
@@ -31,6 +32,7 @@ export class TaskService {
       snapshot,
       controller,
       job,
+      retry,
       result: Promise.resolve(),
     };
     this.entries.set(id, entry);
@@ -59,6 +61,7 @@ export class TaskService {
         throw error;
       })
       .finally(() => {
+        onSettled?.();
         snapshot.bytesPerSecond = 0;
         this.emit(entry);
       });
@@ -82,7 +85,7 @@ export class TaskService {
     const entry = this.get(id);
     if (!["failed", "cancelled"].includes(entry.snapshot.status))
       throw new Error("只能重试失败或取消的任务");
-    return this.start(entry.snapshot.label, entry.job);
+    return entry.retry ? entry.retry() : this.start(entry.snapshot.label, entry.job);
   }
   list(): TaskSnapshot[] {
     return [...this.entries.values()].map((e) => ({ ...e.snapshot }));

@@ -284,10 +284,12 @@ export interface CommandMap {
     payload: undefined;
     result: { id: string; url: string; type?: string }[];
   };
+  "install.preview": { payload: { name: string; root?: string }; result: { installRoot: string; resourceDir: string; gameDir: string; activeTaskId?: string; existingDirectory?: string; recoverableDirectory?: string } };
   "install.vanilla": {
     payload: {
       name: string;
       version: string;
+      root?: string;
       loader?: { kind: LoaderKind; version: string };
     };
     result: string;

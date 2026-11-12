@@ -42,6 +42,8 @@ export class NetworkService {
       allowHttpLocalhost?: boolean;
       fetch?: typeof fetch;
       allowedHosts?: readonly string[];
+      idleTimeoutMs?: number;
+      retries?: number;
     } = {},
   ) {}
   restricted(allowedHosts: readonly string[]): NetworkService {
@@ -59,14 +61,25 @@ export class NetworkService {
       throw new Error("下载来源不在官方允许列表");
     return url;
   }
+  private async read(reader: ReadableStreamDefaultReader<Uint8Array>, signal?: AbortSignal) {
+    signal?.throwIfAborted();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<never>((_, reject) => { timer = setTimeout(() => { reject(new Error("下载超时")); void reader.cancel().catch(() => {}); }, this.options.idleTimeoutMs ?? 30000); });
+    try { return await Promise.race([reader.read(), timeout]); } finally { if (timer) clearTimeout(timer); signal?.throwIfAborted(); }
+  }
   async response(url: string, signal?: AbortSignal): Promise<Response> {
     for (let redirects = 0; redirects <= 5; redirects++) {
       this.validateUrl(url);
-      const response = await (this.options.fetch ?? fetch)(url, {
-        signal,
-        redirect: "manual",
-        headers: { "User-Agent": "ZhumengLauncher/0.1.0 (github.com/beizilaoshi)" },
-      });
+      const deadline = new AbortController();
+      const timer = setTimeout(() => deadline.abort(new Error("下载超时")), this.options.idleTimeoutMs ?? 30000);
+      let response: Response;
+      try {
+        response = await (this.options.fetch ?? fetch)(url, {
+          signal: signal ? AbortSignal.any([signal, deadline.signal]) : deadline.signal,
+          redirect: "manual",
+          headers: { "User-Agent": "ZhumengLauncher/0.1.0 (github.com/beizilaoshi)" },
+        });
+      } finally { clearTimeout(timer); }
       if ([301, 302, 303, 307, 308].includes(response.status)) {
         const location = response.headers.get("location");
         await response.body?.cancel();
@@ -78,11 +91,30 @@ export class NetworkService {
         await response.body?.cancel();
         throw new Error(`下载失败 HTTP ${response.status}`);
       }
-      return response;
+      if (!response.body) return response;
+      const reader = response.body.getReader();
+      const body = new ReadableStream<Uint8Array>({
+        pull: async controller => {
+          try { const next = await this.read(reader, signal); if (next.done) controller.close(); else controller.enqueue(next.value); }
+          catch (error) { controller.error(error); }
+        },
+        cancel: reason => reader.cancel(reason),
+      });
+      return new Response(body, { status: response.status, statusText: response.statusText, headers: response.headers });
     }
     throw new Error("下载重定向过多");
   }
   async json<T>(url: string, signal?: AbortSignal): Promise<T> {
+    let attempt = 0;
+    for (;;) {
+      try { return await this.jsonOnce<T>(url, signal); }
+      catch (error) {
+        signal?.throwIfAborted();
+        if (attempt++ >= (this.options.retries ?? 2) || !(error instanceof Error) || !/超时|TimeoutError|fetch failed/i.test(error.message + error.name)) throw error;
+      }
+    }
+  }
+  private async jsonOnce<T>(url: string, signal?: AbortSignal): Promise<T> {
     const response = await this.response(url, signal);
     const reader = response.body?.getReader();
     if (!reader) throw new Error("空下载响应");
@@ -90,7 +122,7 @@ export class NetworkService {
     let length = 0;
     try {
       while (true) {
-        const { value, done } = await reader.read();
+        const { value, done } = await this.read(reader, signal);
         if (done) break;
         length += value.length;
         if (length > 32 * 1024 * 1024) throw new Error("清单过大");
@@ -101,7 +133,17 @@ export class NetworkService {
       await reader.cancel().catch(() => {});
     }
   }
-  async download(
+  async download(root: string, spec: DownloadSpec, context: TaskContext): Promise<string> {
+    let attempt = 0;
+    for (;;) {
+      try { return await this.downloadOnce(root, spec, context); }
+      catch (error) {
+        context.signal.throwIfAborted();
+        if (attempt++ >= (this.options.retries ?? 2) || !(error instanceof Error) || !/超时|TimeoutError|fetch failed/i.test(error.message + error.name)) throw error;
+      }
+    }
+  }
+  private async downloadOnce(
     root: string,
     spec: DownloadSpec,
     context: TaskContext,
@@ -146,7 +188,7 @@ export class NetworkService {
       const start = Date.now();
       while (true) {
         context.signal.throwIfAborted();
-        const { done, value } = await reader.read();
+        const { done, value } = await this.read(reader, context.signal);
         if (done) break;
         sha1.update(value);
         sha256.update(value);

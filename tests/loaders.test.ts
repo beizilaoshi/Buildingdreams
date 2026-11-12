@@ -325,6 +325,9 @@ it.each<LoaderKind>(["forge", "neoforge"])(
       }),
     );
     expect(combined.javaPath).toBe(custom);
+    const promoted = await (await import("@xmcl/core")).Version.parse(combined.resourceDir, combined.versionId);
+    expect(promoted.minecraftDirectory).toBe(combined.resourceDir);
+    expect(promoted.id).toBe(combined.versionId);
     const pack = join(f.root, "custom-java.mrpack");
     await writeFile(
       pack,

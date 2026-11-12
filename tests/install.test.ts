@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createServer, type Server } from "node:http";
-import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
@@ -131,7 +131,7 @@ describe("installation and downloads", () => {
       f.tasks.wait(f.install.installVanilla("logging", "1.fixture")),
     ).rejects.toThrow(/SHA1/);
     expect(await f.instances.list()).toEqual([]);
-    expect(await readdir(f.root)).toEqual([]);
+    expect(await readdir(f.root)).toEqual([expect.stringMatching(/^\.zhumeng-install-[a-f0-9]{64}$/)]);
   });
   it("downloads vanilla metadata, libraries and assets before registration", async () => {
     const f = await fixture();
@@ -162,7 +162,7 @@ describe("installation and downloads", () => {
       f.tasks.wait(f.install.installVanilla("坏版本", "1.fixture")),
     ).rejects.toThrow(/SHA1/);
     expect(await f.instances.list()).toEqual([]);
-    expect(await readdir(f.root)).toEqual([]);
+    expect(await readdir(f.root)).toEqual([expect.stringMatching(/^\.zhumeng-install-[a-f0-9]{64}$/)]);
   });
   it("cancels a live stream, cleans partials and retries with a new task", async () => {
     const f = await fixture();
@@ -239,7 +239,7 @@ it("prepares a selected loader before publication and rolls back failed preparat
   await expect(f.tasks.wait(id)).rejects.toThrow("loader rejected");
   expect(seen).toBe("1.fixture");
   expect(await f.instances.list()).toEqual([]);
-  expect(await readdir(f.root)).toEqual([]);
+  expect(await readdir(f.root)).toEqual([expect.stringMatching(/^\.zhumeng-install-[a-f0-9]{64}$/)]);
 });
 
 it("resolves manual global Java before combined loader preparation without early registration", async () => {
@@ -320,4 +320,115 @@ describe("Minecraft catalogue metadata", () => {
       await expect(make(manifest).catalog()).rejects.toThrow();
     },
   );
+});
+
+describe("installation admission recovery", () => {
+  it("coalesces concurrent identical requests and publishes a named isolated root", async () => {
+    const f = await fixture();
+    const first = f.install.installVanilla("coalesced", "1.fixture");
+    const second = f.install.installVanilla("coalesced", "1.fixture");
+    expect(second).toBe(first);
+    const item = await f.tasks.wait<Awaited<ReturnType<InstanceService["get"]>>>(first);
+    expect(item.resourceDir).toBe(join(f.root, "coalesced"));
+    expect(item.gameDir).toBe(join(f.root, "coalesced", "game"));
+  });
+});
+
+it("bounds stalled response bodies and preserves cancellation", async () => {
+  const root = await mkdtemp(join(tmpdir(), "zhumeng-stall-")); roots.push(root);
+  const server = createServer((_req, res) => { res.writeHead(200); res.write("partial"); });
+  await new Promise<void>(r => server.listen(0, "127.0.0.1", r)); servers.push(server);
+  const url = `http://127.0.0.1:${(server.address() as {port:number}).port}/stall`;
+  const network = new NetworkService({allowHttpLocalhost:true, idleTimeoutMs:50, retries:1});
+  await expect(network.download(root, {url, path:"stall"}, {signal:new AbortController().signal,report(){}})).rejects.toThrow(/超时/);
+  expect(await readdir(root)).toEqual([]);
+}, 3000);
+
+it("captures the root, releases queued cancellation, and rejects conflicting targets", async () => {
+  const f = await fixture();
+  const other = join(f.root, "other");
+  const first = f.install.installVanilla("captured", "1.fixture");
+  expect(f.install.preview("captured").activeTaskId).toBe(first);
+  expect(() => f.install.installVanilla("captured", "1.fixture", undefined, {loaderFingerprint:"fabric:1"})).toThrow(/其他配置/);
+  f.install.root = other;
+  await f.tasks.cancel(first);
+  expect(f.install.preview("captured", f.root).activeTaskId).toBeUndefined();
+  const retry = f.tasks.retry(first);
+  const item = await f.tasks.wait<Awaited<ReturnType<InstanceService["get"]>>>(retry);
+  expect(item.resourceDir).toBe(join(f.root, "captured"));
+});
+
+it("keeps verified cache for retry and never adopts an existing target", async () => {
+  const f = await fixture();
+  let attempts = 0;
+  const task = f.install.installVanilla("retry", "1.fixture", async () => { if (++attempts === 1) throw Error("fixture failure"); });
+  await expect(f.tasks.wait(task)).rejects.toThrow("fixture failure");
+  const cache = (await readdir(f.root)).find(x => x.startsWith(".zhumeng-install-"))!;
+  expect(await readFile(join(f.root, cache, "work/versions/1.fixture/1.fixture.jar"), "utf8")).toBe("fixture jar");
+  const retry = f.tasks.retry(task);
+  const item = await f.tasks.wait<Awaited<ReturnType<InstanceService["get"]>>>(retry);
+  expect(item.resourceDir).toBe(join(f.root, "retry"));
+  await mkdir(join(f.root, "existing"));
+  const conflict = f.install.installVanilla("existing", "1.fixture");
+  await expect(f.tasks.wait(conflict)).rejects.toThrow(/已存在/);
+  expect(await readFile(join(item.resourceDir, "versions/1.fixture/1.fixture.jar"), "utf8")).toBe("fixture jar");
+});
+
+it("reports monotonic progress below completion until publication", async () => {
+  const f = await fixture(); const snapshots: {status:string;progress:number}[] = [];
+  f.tasks.onSnapshot(s => snapshots.push(s));
+  await f.tasks.wait(f.install.installVanilla("progress", "1.fixture"));
+  for (let i = 1; i < snapshots.length; i++) expect(snapshots[i].progress).toBeGreaterThanOrEqual(snapshots[i-1].progress);
+  expect(snapshots.filter(s => s.status !== "completed").every(s => s.progress < 1)).toBe(true);
+});
+
+
+it("preserves a target created during preparation", async () => {
+  const f = await fixture();
+  const final = join(f.root, "raced");
+  const task = f.install.installVanilla("raced", "1.fixture", async () => {
+    await mkdir(final); await import("node:fs/promises").then(fs => fs.writeFile(join(final, "user.txt"), "keep"));
+  });
+  await expect(f.tasks.wait(task)).rejects.toThrow(/已存在/);
+  expect(await readFile(join(final, "user.txt"), "utf8")).toBe("keep");
+  expect(await f.instances.list()).toEqual([]);
+});
+
+it("rolls back an owned receipt when registration fails and permits retry", async () => {
+  const f = await fixture();
+  const service = f.instances as InstanceService & { registerOwned?: (item: any, signal?: AbortSignal) => Promise<any> };
+  let fail = true;
+  if (service.registerOwned) {
+    const original = service.registerOwned.bind(service);
+    service.registerOwned = async (item, signal) => {
+      if (!fail) return original(item, signal);
+      fail = false;
+      await import("node:fs/promises").then(fs => fs.writeFile(join(item.resourceDir, ".zhumeng-owner.json"), JSON.stringify({schema:1, instanceId:item.id, root:item.resourceDir})));
+      throw Error("registry failure");
+    };
+  } else {
+    const original = service.register.bind(service);
+    service.register = async (item, expected, signal) => {
+      if (!fail) return original(item, expected, signal);
+      fail = false; throw Error("registry failure");
+    };
+  }
+  const task = f.install.installVanilla("rollback", "1.fixture");
+  await expect(f.tasks.wait(task)).rejects.toThrow("registry failure");
+  await expect(readFile(join(f.root, "rollback", ".zhumeng-owner.json"))).rejects.toThrow();
+  const retry = f.tasks.retry(task);
+  const item = await f.tasks.wait<Awaited<ReturnType<InstanceService["get"]>>>(retry);
+  expect(item.resourceDir).toBe(join(f.root, "rollback"));
+});
+
+it("identifies an unregistered marked final for explicit import and preserves unknown folders", async () => {
+  const f = await fixture();
+  const fs = await import("node:fs/promises");
+  const folder = join(f.root, "recover"); await fs.mkdir(folder);
+  expect(await f.install.previewForUi("recover")).toMatchObject({existingDirectory:folder});
+  expect((await f.install.previewForUi("recover")).recoverableDirectory).toBeUndefined();
+  const fingerprint = JSON.stringify({name:"recover",version:"1.fixture",loader:"vanilla",root:f.root});
+  await fs.writeFile(join(folder, ".zhumeng-install-cache.json"), JSON.stringify({schema:1,fingerprint}));
+  expect((await f.install.previewForUi("recover")).recoverableDirectory).toBe(folder);
+  expect(JSON.parse(await fs.readFile(join(folder, ".zhumeng-install-cache.json"), "utf8")).fingerprint).toBe(fingerprint);
 });

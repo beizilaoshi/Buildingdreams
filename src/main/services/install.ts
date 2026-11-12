@@ -3,8 +3,9 @@ import {
   type MinecraftCatalog,
 } from "../../shared/minecraft-versions";
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, rm, access } from "node:fs/promises";
+import { mkdir, readFile, rename, access, rm } from "node:fs/promises";
 import { join } from "node:path";
+import { acquireInstallCache, installationLocation, inspectExistingInstall, type InstallLocation } from "./install-location";
 import { Version, type ResolvedVersion } from "@xmcl/core";
 import type { Instance } from "../../shared/types";
 import { InstanceService } from "./instances";
@@ -28,8 +29,10 @@ export function instanceName(value: string): string {
   if (
     typeof value !== "string" ||
     !value.trim() ||
-    value.length > 128 ||
-    /[\x00-\x1f]/.test(value)
+    value.length > 120 ||
+    /[\\/:*?"<>|\x00-\x1f]/.test(value) ||
+    /[. ]$/.test(value) ||
+    /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(value)
   )
     throw new Error("无效实例名称");
   return value.trim();
@@ -45,6 +48,18 @@ interface AssetIndex {
   objects: Record<string, { hash: string; size: number }>;
 }
 export class InstallService {
+  private active = new Map<string, { fingerprint: string; taskId: string }>();
+  preview(name: string, root = this.root): InstallLocation & { activeTaskId?: string } {
+    const location = installationLocation(root, instanceName(name));
+    const activeTaskId = this.active.get(location.resourceDir.toLowerCase())?.taskId;
+    return { ...location, ...(activeTaskId ? { activeTaskId } : {}) };
+  }
+  async previewForUi(name: string, root = this.root): Promise<InstallLocation & { activeTaskId?: string; existingDirectory?: string; recoverableDirectory?: string }> {
+    const location = this.preview(name, root);
+    const existing = await inspectExistingInstall(location, instanceName(name));
+    if (existing.recoverableDirectory && (await this.instances.list()).some(x => x.resourceDir.toLowerCase() === location.resourceDir.toLowerCase())) delete existing.recoverableDirectory;
+    return { ...location, ...existing };
+  }
   constructor(
     readonly instances: InstanceService,
     readonly tasks: TaskService,
@@ -136,38 +151,80 @@ export class InstallService {
     name: string,
     version: string,
     prepare?: (item: Instance, context: TaskContext) => Promise<void>,
+    options: { root?: string; loaderFingerprint?: string } = {},
   ): string {
     name = instanceName(name);
     versionSegment(version);
-    return this.tasks.start(`安装 ${name} / ${version}`, async (context) => {
-      if ((await this.instances.list()).some((x) => x.name === name))
-        throw new Error("实例已经存在");
-      const id = randomUUID(),
-        resourceDir = contained(this.root, id);
+    const location = this.preview(name, options.root ?? this.root);
+    const fingerprint = JSON.stringify({ name, version, loader: options.loaderFingerprint ?? "vanilla", root: location.installRoot });
+    const key = location.resourceDir.toLowerCase();
+    const existing = this.active.get(key);
+    if (existing) {
+      if (existing.fingerprint !== fingerprint) throw Error("安装目标正在用于其他配置");
+      return existing.taskId;
+    }
+    if ([...this.active.values()].some(x => JSON.parse(x.fingerprint).name.toLowerCase() === name.toLowerCase())) throw Error("同名实例正在安装，请选择其他名称");
+    const start = () => this.installVanilla(name, version, prepare, { root: location.installRoot, loaderFingerprint: options.loaderFingerprint });
+    const taskId = this.tasks.start(`安装 ${name} / ${version}`, async (context) => {
+      if ((await this.instances.list()).some((x) => x.name.toLowerCase() === name.toLowerCase()))
+        throw new Error("实例已经存在，请选择其他名称");
+      const locked = await acquireInstallCache(location, fingerprint);
+      let promoted = false;
+      const id = randomUUID();
       try {
-        await this.installInto(resourceDir, version, context);
+        let progress = 0;
+        const wrapped: TaskContext = { ...context, report: (p, rate) => {
+          progress = Math.max(progress, Math.min(0.98, Math.max(0, p)));
+          context.report(progress, rate);
+        }};
+        await this.installInto(locked.cache, version, wrapped);
         context.signal.throwIfAborted();
         const item: Instance = await this.instances.applyNewDefaults({
-          id,
-          name,
-          versionId: version,
-          minecraft: version,
-          resourceDir,
-          gameDir: join(resourceDir, "game"),
-          status: "ready",
-          memoryMb: 2048,
-          javaArgs: [],
+          id, name, versionId: version, minecraft: version,
+          resourceDir: locked.cache, gameDir: join(locked.cache, "game"),
+          status: "ready", memoryMb: 2048, javaArgs: [],
         });
-        await mkdir(item.gameDir, { recursive: true });
-        if (prepare) await prepare(item, context);
-        // No await between the final cancellation check and publication invocation.
+        await Promise.all(["saves", "mods", "config", "resourcepacks", "shaderpacks"].map(x => mkdir(join(item.gameDir, x), { recursive: true })));
+        if (prepare) await prepare(item, { ...wrapped, report: (p, rate) => wrapped.report(0.8 + Math.max(0, Math.min(1, p)) * 0.18, rate) });
         context.signal.throwIfAborted();
-        return await this.instances.register(item, undefined, context.signal);
+        // On Windows a directory rename fails if the destination already exists.
+        // Check immediately before promotion for a useful error, and never remove it.
+        try { await access(location.resourceDir); throw Error("安装目标已存在，请选择其他名称或目录"); }
+        catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
+        await rename(locked.cache, location.resourceDir);
+        promoted = true;
+        item.resourceDir = location.resourceDir;
+        item.gameDir = location.gameDir;
+        context.report(0.98);
+        context.signal.throwIfAborted();
+        const owned = this.instances as InstanceService & { registerOwned?: (item: Instance, signal?: AbortSignal) => Promise<Instance> };
+        const result = owned.registerOwned ? await owned.registerOwned(item, context.signal) : await this.instances.register(item, undefined, context.signal);
+        promoted = false;
+        return result;
       } catch (error) {
-        await rm(resourceDir, { recursive: true, force: true });
+        if (promoted) {
+          // Only the directory promoted by this operation is moved back, and only
+          // when its marker still matches; never delete an unfamiliar target.
+          try {
+            const marker = JSON.parse(await readFile(join(location.resourceDir, ".zhumeng-install-cache.json"), "utf8"));
+            if (marker.schema === 1 && marker.fingerprint === fingerprint) {
+              // registerOwned can write its receipt before the registry transaction fails.
+              // Remove only the receipt for this new instance, never an unfamiliar one.
+              const receiptPath = join(location.resourceDir, ".zhumeng-owner.json");
+              try {
+                const receipt = JSON.parse(await readFile(receiptPath, "utf8"));
+                if (receipt.instanceId === id && receipt.root === location.resourceDir) await rm(receiptPath);
+                else throw Error("所有权收据不匹配");
+              } catch (receiptError) { if ((receiptError as NodeJS.ErrnoException).code !== "ENOENT") throw receiptError; }
+              await rename(location.resourceDir, locked.cache);
+            }
+          } catch { /* leave ambiguous publication untouched */ }
+        }
         throw error;
-      }
-    });
+      } finally { await locked.release(); }
+    }, start, () => { if (this.active.get(key)?.taskId === taskId) this.active.delete(key); });
+    this.active.set(key, { fingerprint, taskId });
+    return taskId;
   }
   async installInto(
     root: string,
@@ -175,13 +232,14 @@ export class InstallService {
     context: TaskContext,
   ): Promise<ResolvedVersion> {
     versionSegment(id);
+    const phase = (start: number, end: number): TaskContext => ({ ...context, report: (p, rate) => context.report(start + (end - start) * Math.max(0, Math.min(1, p)), rate) });
     const meta = (await this.versions(context.signal)).find((x) => x.id === id);
     if (!meta) throw new Error("Minecraft 版本不存在");
     const path = `versions/${id}/${id}.json`;
     await this.network.download(
       root,
       { url: meta.url, path, sha1: meta.sha1 },
-      context,
+      phase(0, 0.1),
     );
     const raw = JSON.parse(await readFile(contained(root, path), "utf8"));
     this.validateProfile(raw, id);
@@ -191,7 +249,7 @@ export class InstallService {
     await this.network.download(
       root,
       { ...client, path: `versions/${id}/${id}.jar` },
-      context,
+      phase(0.1, 0.25),
     );
     const logging = version.logging?.client?.file;
     if (logging) {
@@ -200,10 +258,10 @@ export class InstallService {
       await this.network.download(
         root,
         { ...logging, path: `assets/log_configs/${logging.id}` },
-        context,
+        phase(0.25, 0.3),
       );
     }
-    await this.dependencies(version, context);
+    await this.dependencies(version, phase(0.3, 0.8));
     return version;
   }
   validateProfile(raw: Record<string, unknown>, expectedId: string): void {

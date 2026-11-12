@@ -96,13 +96,18 @@ export function registerGameCommands(
   router.register("tasks.retry", text, async (id) => tasks.retry(id));
   router.register("install.catalog", noPayload, () => install.catalog());
   router.register("install.versions", noPayload, () => install.versions());
+  router.register("install.preview", value => {
+    const data = fields(value, ["name", "root"]);
+    return { name: instanceName(text(data.name)), root: data.root === undefined ? undefined : text(data.root) };
+  }, async data => install.previewForUi(data.name, data.root));
   router.register(
     "install.vanilla",
     (value) => {
-      const data = fields(value, ["name", "version", "loader"]);
+      const data = fields(value, ["name", "version", "loader", "root"]);
       return {
         name: instanceName(text(data.name)),
         version: versionSegment(text(data.version)),
+        root: data.root === undefined ? undefined : text(data.root),
         ...(data.loader === undefined
           ? {}
           : {
@@ -133,6 +138,7 @@ export function registerGameCommands(
               item.loader = loader;
             }
           : undefined,
+        { root: data.root, loaderFingerprint: data.loader ? `${data.loader.kind}:${data.loader.version}` : undefined },
       ),
   );
   router.register(
