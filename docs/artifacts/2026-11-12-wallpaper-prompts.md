@@ -82,5 +82,3 @@ Composition: original scene different from the reference. Expansive softly color
 Lighting: tranquil soft dawn, peach horizon glow, lavender-blue shadows, restrained warm temple lantern accent.
 Constraints: landscape only, no UI, text, logos, watermark, characters, interface panels or lettering. Opaque full bleed image.
 ```
-
-
