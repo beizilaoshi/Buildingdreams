@@ -1,0 +1,21 @@
+# Live background implementation plan
+
+> Use superpowers:subagent-driven-development. User has authorized continuous implementation with an independent reviewer.
+
+**Goal:** Animate the existing painterly moon-lake, sakura-night and cloud-dawn scenes with a restrained Live2D-like 2.5D effect, preserving the illustration and all customization.
+
+**Approach:** A reusable renderer behind the launcher UI draws the selected image with region/depth-dependent movement: distant sky/cloud drift, shallow lake ripples and near/far mouse parallax. A small overlay adds optional stars/petals. Use WebGL texture displacement or a comparably efficient layered renderer, not merely translating the whole page. This is a 2.5D scene effect, not a Cubism model. Reuse current raster assets; do not regenerate or overwrite them.
+
+**Settings contract:** add `backgroundAnimation` off/ambient/interactive (interactive default), `backgroundMotionIntensity` [0,1] default0.4, `backgroundMotionSpeed` [0.25,2] default0.7, `backgroundEffect` auto/petals/stars/none defaultauto, `backgroundQuality` low/balanced/high defaultbalanced. Add to background appearance group and UI under background controls. Profiles/import/export/reset inherit the whitelist. Off has no active frame loop; ambient omits pointer response; interactive combines autonomous motion and pointer depth. Quality bounds resolution and frame rate. Reduced-motion settings/system preference override animation, and gradient/solid backgrounds remain static.
+
+**Lifecycle:** one scene and frame loop regardless of repeated slider changes/navigation; stop when hidden or reduced/off/nonimage, release on page exit; resume safely. A failed image, unsupported WebGL or lost context retains static wallpaper without breaking controls. Async image loads must be generation guarded so old selections cannot replace the current one. Canvas is decorative, pointer-transparent and cannot block cards, dialogs or snake overlay. Custom local images remain supported with conservative generic movement and static fallback. Brightness/fit/crop/blur/overlay settings still apply.
+
+**Task and verification:** one scoped implementer owns model additions, new scene/runtime/CSS, glass hook and personalization controls, plus meaningful model and actual Electron lifecycle/render checks; separate independent review after source commit, scoped fixes if needed. Test image/effect changes over time, distinct region motion, mouse response, mode/quality persistence, no duplicate loops/listeners after reconfiguration, reduced/hidden/off stopping, stale image/failure fallback, existing appearance import/reset compatibility. Inspect actual moon-lake/sakura/cloud screenshots at960/1280 and capture a short local preview if feasible. Typecheck/build and focused tests only. Do not package, touch user accounts/games, or stage pre-existing dirty work. Dirty types.ts requires byte backup and task-only HEAD-blob staging.
+
+## Completion
+
+Implemented `8f10887`; independent source/spec/integration review approved with no actionable findings. Five controls bring the appearance whitelist to49 fields. WebGL1 NPOT-safe textures, capped quality, guarded asynchronous loading, static fallback, context restoration and single-loop lifecycle were verified.
+
+Validation: typecheck/build passed; 27 focused model/math/persistence tests passed; actual Electron test passed, covering regional pixel variation, pointer/ambient response, stop/resume, reduced/hidden/nonimage/opaque cover, context loss/restoration, unsupported WebGL, stale images and frame budget. Twelve scene/palette/size captures were generated; representative originals and both new painterly scenes visually inspected. Custom images that cannot be safely uploaded to WebGL keep their static version. This is a 2.5D raster effect, not a separately rigged Cubism model.
+
+Actual renderer preview captured from isolated own test data: `validation/live-preview-6vnNns/动态背景预览.mp4`, 60 frames over4.634s, encoded at the measured12.9478fps. Sakura-night interactive mode, preview intensity0.8, speed1, petals; no test notice or user accounts/games. No package/push/merge in this task. Report/review: `.superpowers/sdd/2026-11-12-live-background/`.
