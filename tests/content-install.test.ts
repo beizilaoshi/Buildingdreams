@@ -32,6 +32,10 @@ async function fixture() {
     javaArgs: [],
   });
   const bytes = Buffer.from("PK verified ZIP fixture");
+  let markDownloadStarted!: () => void;
+  const downloadStarted = new Promise<void>((resolve) => {
+    markDownloadStarted = resolve;
+  });
   let kind = "resourcepack",
     corrupt = false,
     loaders = ["minecraft"],
@@ -83,6 +87,7 @@ async function fixture() {
       if (slow)
         await new Promise<void>((resolve) => {
           release = resolve;
+          markDownloadStarted();
         });
       return new Response(corrupt ? Buffer.alloc(bytes.length) : bytes);
     }) as typeof fetch,
@@ -107,6 +112,7 @@ async function fixture() {
       slow = v.slow ?? slow;
     },
     release: () => release?.(),
+    waitForDownload: () => downloadStarted,
     clean: () => rm(root, { recursive: true, force: true }),
   };
 }
@@ -230,7 +236,7 @@ it("concurrent installs publish once and cancellation removes owned staging", as
     await rm(join(f.root, "resourcepacks/data.zip"));
     f.set({ slow: true });
     const id = await f.service.install(request);
-    await new Promise((r) => setTimeout(r, 25));
+    await f.waitForDownload();
     const cancel = f.tasks.cancel(id);
     f.release();
     await cancel;
@@ -258,7 +264,7 @@ it("rejects junctions and changed worlds before publication", async () => {
       kind: "datapack",
       worldId: "World",
     });
-    await new Promise((r) => setTimeout(r, 25));
+    await f.waitForDownload();
     await rm(join(f.root, "saves/World/level.dat"));
     f.release();
     await expect(f.tasks.wait(id)).rejects.toThrow();
@@ -334,7 +340,7 @@ it("publication conflict arriving during download preserves newly created user b
   try {
     f.set({ slow: true });
     const id = await f.service.install(request);
-    await new Promise((r) => setTimeout(r, 25));
+    await f.waitForDownload();
     await writeFile(join(f.root, "resourcepacks/data.zip"), "user file");
     f.release();
     await expect(f.tasks.wait(id)).rejects.toThrow(/另存为/);
