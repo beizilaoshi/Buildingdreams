@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="public/assets/logos/zhumeng-mengmiao.png" width="112" alt="筑梦启动器梦喵 Logo" />
+  <img src="docs/images/logo-mengmiao-rounded.png" width="112" alt="筑梦启动器梦喵 Logo" />
   <h1>筑梦启动器</h1>
   <p>在月湖与星光之间，开启你的 Minecraft 世界。</p>
   <p>日式绘本风景 · 液态玻璃界面 · 独立游戏实例</p>
