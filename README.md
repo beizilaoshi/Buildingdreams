@@ -16,6 +16,11 @@
     <a href="https://github.com/beizilaoshi/Buildingdreams/issues">反馈问题</a> ·
     <a href="https://afdian.com/a/beilaishi">支持项目</a>
   </p>
+  <p>
+    <a href="https://github.com/beizilaoshi/Buildingdreams/releases/download/v0.1.0/Buildingdreams-0.1.0-x64-nsis.exe"><strong>下载安装版</strong></a> ·
+    <a href="https://github.com/beizilaoshi/Buildingdreams/releases/download/v0.1.0/Buildingdreams-0.1.0-x64-portable.exe"><strong>下载免安装版</strong></a> ·
+    <a href="https://github.com/beizilaoshi/Buildingdreams/releases/download/v0.1.0/Buildingdreams-0.1.0-x64-fast-portable.zip">解压即用 ZIP</a>
+  </p>
 </div>
 
 ---
@@ -59,6 +64,8 @@
 | [解压即用 ZIP](https://github.com/beizilaoshi/Buildingdreams/releases/download/v0.1.0/Buildingdreams-0.1.0-x64-fast-portable.zip) | 希望自行选择程序目录，解压后运行 `筑梦启动器.exe` |
 | [安装版 EXE](https://github.com/beizilaoshi/Buildingdreams/releases/download/v0.1.0/Buildingdreams-0.1.0-x64-nsis.exe) | 希望按向导安装，并保留开始菜单与卸载入口 |
 | [SHA256SUMS](https://github.com/beizilaoshi/Buildingdreams/releases/download/v0.1.0/SHA256SUMS) | 需要核对下载完整性 |
+
+> Release 附件中的 `.bin` 和更新清单供自动差量更新使用，无需手动下载；请使用上方完整包链接。
 
 首次使用建议先阅读 [入门指南](docs/GETTING-STARTED.md)。免安装 EXE 会优先在 C 盘准备运行缓存，空间或权限不足时自动尝试其他固定磁盘；账号、设置与游戏数据不随 EXE 移动。程序目前未代码签名。
 
