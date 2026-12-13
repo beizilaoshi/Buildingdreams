@@ -17,5 +17,13 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run typecheck
+      - name: Use canonical Windows temporary directory
+        shell: pwsh
+        run: |
+          # Hosted Windows runners expose TEMP through an 8.3 alias. Tests
+          # deliberately reject changed directory identities, so use its real path.
+          $canonicalTemp = node -e "process.stdout.write(require('node:fs').realpathSync(require('node:os').tmpdir()))"
+          "TEMP=$canonicalTemp" >> $env:GITHUB_ENV
+          "TMP=$canonicalTemp" >> $env:GITHUB_ENV
       - run: npm test
       - run: npm run build
