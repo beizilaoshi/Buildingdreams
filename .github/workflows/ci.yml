@@ -22,7 +22,9 @@ jobs:
         run: |
           # Hosted Windows runners expose TEMP through an 8.3 alias. Tests
           # deliberately reject changed directory identities, so use its real path.
-          $canonicalTemp = node -e "process.stdout.write(require('node:fs').realpathSync(require('node:os').tmpdir()))"
+          $canonicalTemp = Join-Path $env:RUNNER_TEMP 'zhumeng-tests'
+          New-Item -ItemType Directory -Path $canonicalTemp -Force | Out-Null
+          $canonicalTemp = node -e "process.stdout.write(require('node:fs').realpathSync.native(process.argv[1]))" "$canonicalTemp"
           "TEMP=$canonicalTemp" >> $env:GITHUB_ENV
           "TMP=$canonicalTemp" >> $env:GITHUB_ENV
       - run: npm test
