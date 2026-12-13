@@ -1,0 +1,29 @@
+[
+  {
+    "round": 0,
+    "logoMs": 2907,
+    "interactiveMs": 14045,
+    "extracted": true,
+    "cacheHit": false,
+    "cacheDrive": "C:\\",
+    "deltaSupported": true
+  },
+  {
+    "round": 1,
+    "logoMs": 579,
+    "interactiveMs": 3458,
+    "extracted": false,
+    "cacheHit": true,
+    "cacheDrive": "C:\\",
+    "deltaSupported": true
+  },
+  {
+    "round": 2,
+    "logoMs": 581,
+    "interactiveMs": 2991,
+    "extracted": false,
+    "cacheHit": true,
+    "cacheDrive": "C:\\",
+    "deltaSupported": true
+  }
+]

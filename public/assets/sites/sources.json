@@ -1,0 +1,53 @@
+[
+  {
+    "id": "chunkbase",
+    "file": "chunkbase.png",
+    "source": "https://www.chunkbase.com/favicon-96x96.png"
+  },
+  {
+    "id": "curseforge",
+    "file": "curseforge.ico",
+    "source": "https://static-beta.curseforge.com/images/favicon.ico"
+  },
+  {
+    "id": "littleskin",
+    "file": "littleskin.png",
+    "source": "https://littleskin.cn/favicon.png"
+  },
+  {
+    "id": "mcmod",
+    "file": "mcmod.ico",
+    "source": "https://www.mcmod.cn/images/favicon.ico"
+  },
+  {
+    "id": "minecraft",
+    "file": "minecraft.png",
+    "source": "https://www.minecraft.net/etc.clientlibs/minecraftnet/clientlibs/clientlib-site/resources/favicon-96x96.png"
+  },
+  {
+    "id": "misode",
+    "file": "misode.png",
+    "source": "https://misode.github.io/assets/favicon-32-AFHRIzOg.png"
+  },
+  {
+    "id": "modrinth",
+    "file": "modrinth.png",
+    "source": "https://modrinth.com/favicon-light-32x32.png"
+  },
+  {
+    "id": "namemc",
+    "file": "namemc.ico",
+    "source": "https://namemc.com/favicon.ico"
+  },
+  {
+    "id": "wiki",
+    "file": "wiki.png",
+    "source": "https://zh.minecraft.wiki/images/Apple-touch-icon.png"
+  },
+  {
+    "id": "planetminecraft",
+    "file": "planetminecraft.png",
+    "source": "https://www.google.com/s2/favicons?domain=planetminecraft.com&sz=128",
+    "site": "https://www.planetminecraft.com/"
+  }
+]

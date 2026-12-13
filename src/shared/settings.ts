@@ -7,7 +7,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({
   ...DEFAULT_DOWNLOAD_POLICY,
   titleImage: '', titleImageHeight: 24, downloadSource: 'auto',
   navigationHidden: [], titleText: '筑梦 · ZHUMENG',
-  checkUpdatesOnStartup: true, updateChannel: 'preview',
+  checkUpdatesOnStartup: true, updateChannel: 'stable',
   backgroundAnimation: 'interactive', backgroundMotionIntensity: 0.4, backgroundMotionSpeed: 0.7,
   backgroundEffect: 'auto', backgroundQuality: 'balanced',
   backgroundStyle: 'image', backgroundColor: '#11182e', gradientColor: '#43558a', gradientAnimation: false, gradientSpeed: 1, rainbowText: false, backgroundOverlay: 0.28,
@@ -23,10 +23,11 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({
   glassOpacity: 0.65, glassBlur: 24, glassRefraction: 0.35, accentColor: '#93a8ff', cornerRadius: 20,
   density: 'comfortable', navigationLabels: true, libraryView: 'cards', openingTheme: 'dream', openingSpeed: 1,
   openingEnabled: true, particles: true, parallax: true, animationSpeed: 1, reducedMotion: false,
-  javaPath: '', autoDownloadJava: true, memoryMb: 4096, javaArgs: [], gameDirectory: '', microsoftClientId: '',
+  javaPath: '', autoDownloadJava: true, memoryMb: 4096, javaArgs: [], gameDirectory: '', microsoftClientId: '', worldBackupRetentionCount: 0,
 });
 const ranges: Partial<Record<keyof Settings, [number, number]>> = {
   titleImageHeight: [16, 32],
+  worldBackupRetentionCount: [0, 100],
   downloadConcurrency: [1, 64], downloadSpeedLimitKib: [0, 1048576],
   backgroundMotionIntensity: [0, 1], backgroundMotionSpeed: [0.25, 2],
   gradientSpeed: [0.25, 4],
@@ -52,7 +53,7 @@ export function validateSettingsPatch(input: unknown, clamp = false): Partial<Se
     const range = ranges[field];
     if (field === 'navigationHidden') {result[key]=hiddenNavigation(value);} else if (field === 'appearanceProfiles') { result[key] = validateAppearanceProfiles(value); } else if (field === 'launch') { result[key] = effectiveLaunchSettings(validateLaunchSettings(value)); } else if (range) {
       if (typeof value !== 'number' || !Number.isFinite(value)) throw new Error(`无效数字: ${key}`);
-      if ((field === 'downloadConcurrency' || field === 'downloadSpeedLimitKib') && !Number.isInteger(value)) throw new Error(`配置必须为整数: ${key}`);
+      if ((field === 'downloadConcurrency' || field === 'downloadSpeedLimitKib' || field === 'worldBackupRetentionCount') && !Number.isInteger(value)) throw new Error(`配置必须为整数: ${key}`);
       if (!clamp && (value < range[0] || value > range[1])) throw new Error(`配置超出范围: ${key}`);
       result[key] = Math.max(range[0], Math.min(range[1], value));
     } else if (choices[field]) {

@@ -12,3 +12,4 @@ export function musicPanel(){
  // Mounted cards receive DOM events; no persistent callback retains detached views.
  card.addEventListener('music-refresh',paint);paint();void controller.initialize().then(paint).catch(notify);return card;
 }
+

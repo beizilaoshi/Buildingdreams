@@ -20,3 +20,4 @@ describe('music transactional reads',()=>{
   const clear=service.clear();const rejected=expect(clear).rejects.toThrow('disk full');await saving;let readDone=false;const concurrentRead=service.read().then(snapshot=>{readDone=true;return snapshot;});const resolveDuringWrite=service.resolve(original.tracks[0].id);await new Promise<void>(resolve=>setImmediate(resolve));const wasPending=!readDone;release();await rejected;const snapshot=await concurrentRead;expect(wasPending).toBe(true);expect(snapshot).toEqual(original);expect(await resolveDuringWrite).toBe(file);expect(await service.resolve(original.tracks[0].id)).toBe(file);
  });
 });
+

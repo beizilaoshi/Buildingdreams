@@ -7,6 +7,12 @@ files:
   - package.json
 asar: true
 extraResources:
+  - from: LICENSE
+    to: notices/LICENSE
+  - from: LICENSE-SCOPE.md
+    to: notices/LICENSE-SCOPE.md
+  - from: vendor/aria2
+    to: aria2
   - from: tools/pcl-bridge/bin/Release
     to: pcl-bridge
     filter:

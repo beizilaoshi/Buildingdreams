@@ -1,0 +1,14 @@
+{
+  "supported": true,
+  "state": "ready",
+  "version": "0.0.1-preview.3",
+  "downloadedBytes": 3348738,
+  "reusedBytes": 494608464,
+  "totalBytes": 497957202,
+  "changedFiles": 2,
+  "totalFiles": 95,
+  "downloadRanges": 9,
+  "ms": 4764,
+  "savingPercent": 99,
+  "note": "Real preview.2 to preview.3 distributions; release assets served from local test transport, not published GitHub assets. Installed files were not replaced."
+}

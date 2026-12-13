@@ -1,8 +1,8 @@
 {
   "name": "zhumeng-launcher",
-  "version": "0.0.1-preview.2",
+  "version": "0.1.0",
   "private": true,
-  "description": "筑梦启动器",
+  "description": "筑梦启动器 · Windows Minecraft Java 启动器",
   "author": "杯艺宣",
   "main": "dist/main/index.js",
   "scripts": {
@@ -10,7 +10,8 @@
     "build": "node scripts/licenses.mjs && tsc -p tsconfig.main.json && vite build",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "dist": "npm run installer:art && npm run build && electron-builder --win dir portable --x64 && node scripts/build-installer.mjs",
+    "dist": "npm run installer:art && npm run dist:portable && node scripts/build-installer.mjs",
+    "dist:portable": "npm run build && electron-builder --win dir zip --x64 --config.artifactName=Buildingdreams-${version}-${arch}-fast-portable.${ext} --config.compression=normal && node scripts/build-fast-portable.mjs release && node scripts/build-update-manifest.mjs",
     "verify": "npm run typecheck && npm test && npm run build && playwright test tests/ui.spec.ts && playwright test --config tests/usability.config.ts",
     "smoke:network": "npm run build && node scripts/smoke-network.ts",
     "verify:package": "node scripts/verify-package.mjs",
@@ -34,7 +35,10 @@
     "@xmcl/core": "2.15.1",
     "@xmcl/installer": "6.1.2",
     "@xmcl/unzip": "2.1.2",
+    "lucide-static": "^1.91.0",
+    "piscina": "^5.4.0",
     "pngjs": "^7.0.0",
+    "skinview3d": "^3.4.2",
     "undici": "7.30.1",
     "yazl": "^3.3.1"
   },
@@ -53,5 +57,6 @@
   "homepage": "https://github.com/beizilaoshi/Buildingdreams",
   "bugs": {
     "url": "https://github.com/beizilaoshi/Buildingdreams/issues"
-  }
+  },
+  "license": "MIT"
 }

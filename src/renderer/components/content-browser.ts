@@ -10,6 +10,7 @@ import type {
 } from "../../shared/content";
 import { projectRow, type ProjectIdentity } from "./content-project-row";
 import { projectDetail } from "./content-project-detail";
+import { isModFavorite, modFavoriteCount, openModFavorites, quickInstallMod, toggleModFavorite } from "./mod-download-actions";
 interface SearchFilters {
   query: string;
   mc: string;
@@ -86,6 +87,22 @@ export function contentSearch(type: ContentKind) {
   );
   const toolbar = e("div", "content-search-toolbar");
   const results = e("div", "content-search-results");
+  let favoritesButton: HTMLButtonElement | undefined;
+  results.addEventListener("mod-favorites-changed", () => {
+    if (favoritesButton) favoritesButton.textContent = `★ 我的收藏（${modFavoriteCount()}）`;
+    for (const item of Array.from(results.querySelectorAll<HTMLElement>(".mod-download-item"))) {
+      const row = item.querySelector<HTMLButtonElement>(".content-project-row");
+      const title = row?.querySelector("h3")?.textContent;
+      const hit = saved.response?.hits.find((candidate) => (candidate.chineseTitle || candidate.title) === title);
+      const star = item.querySelector<HTMLButtonElement>(".mod-favorite-star");
+      if (hit && star) {
+        const active = isModFavorite(hit);
+        star.textContent = active ? "★" : "☆";
+        star.title = active ? "取消收藏" : "收藏 Mod";
+        star.setAttribute("aria-pressed", String(active));
+      }
+    }
+  });
   const context = e("p", "muted content-search-context");
   context.setAttribute("role", "status");
   const draftFilters = (): SearchFilters => ({
@@ -183,8 +200,34 @@ export function contentSearch(type: ContentKind) {
       results.append(e("p", "muted content-source-status", `${source.provider === "modrinth" ? "Modrinth" : "CurseForge"}：${source.status === "available" ? `${source.total?.toLocaleString()} 个项目` : source.message ?? "不可用"}`));
     if (response.mappingNotice)
       results.append(e("p", "muted", response.mappingNotice));
-    for (const hit of response.hits)
-      results.append(projectRow(hit, () => open(hit, request.filters)));
+    if (type === "mod") {
+      favoritesButton = button(`★ 我的收藏（${modFavoriteCount()}）`, () => openModFavorites((project) => open(project, request.filters), () => results.dispatchEvent(new Event("mod-favorites-changed"))), "quiet mod-favorites-open");
+      results.append(favoritesButton);
+    }
+    for (const hit of response.hits) {
+      if (type !== "mod") {
+        results.append(projectRow(hit, () => open(hit, request.filters)));
+        continue;
+      }
+      const item = e("div", "mod-download-item");
+      item.append(projectRow(hit, () => open(hit, request.filters)));
+      const actions = e("div", "mod-download-actions");
+      const favorite = button(isModFavorite(hit) ? "★" : "☆", () => {
+        const saved = toggleModFavorite(hit);
+        favorite.textContent = saved ? "★" : "☆";
+        favorite.title = saved ? "取消收藏" : "收藏 Mod";
+        favorite.setAttribute("aria-pressed", String(saved));
+        favorite.setAttribute("aria-label", favorite.title);
+        if (favoritesButton) favoritesButton.textContent = `★ 我的收藏（${modFavoriteCount()}）`;
+        results.dispatchEvent(new Event("mod-favorites-changed"));
+      }, "quiet mod-favorite-star");
+      favorite.title = isModFavorite(hit) ? "取消收藏" : "收藏 Mod";
+      favorite.setAttribute("aria-label", favorite.title);
+      favorite.setAttribute("aria-pressed", String(isModFavorite(hit)));
+      actions.append(favorite, button("快速安装", () => quickInstallMod(hit), "primary"));
+      item.append(actions);
+      results.append(item);
+    }
     if (!response.hits.length)
       results.append(
         e(

@@ -3,6 +3,8 @@ import { mkdir, readFile, rename, writeFile, rm } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import type { TokenProtector } from './accounts';
 import type { AccountSummary } from '../../shared/types';
+import type {AccountAppearance} from '../../shared/types';
+import {normalizeSkin,skinUri} from './skin';
 import { validateExternalAuthPolicy, type ExternalAuthPolicy } from '../../shared/external-auth';
 import type { ExternalServer, ExternalLoginInput, ExternalLoginResult, InjectorStatus } from '../../shared/external-auth';
 interface Profile {
@@ -304,7 +306,42 @@ export class ExternalAccountService {
         password: string;
     }): Promise<void> { value(input.password, 1024); const { a, s } = await this.snapshot(input.id); await this.request(s, 'authserver/signout', { username: a.username, password: input.password }); await this.serial(async () => { const d = await this.load(); await this.save({ ...d, accounts: d.accounts.filter(x => x.serverId !== a.serverId || x.username !== a.username) }); }); }
     remove(id: string) { return this.serial(async () => { const d = await this.load(); await this.save({ ...d, accounts: d.accounts.filter(a => a.id !== id) }); }); }
-    async appearance(id: string) { await this.snapshot(id); return { accountId: id, source: 'default' as const, reason: 'unavailable' as const }; }
+    private appearanceCache=new Map<string,{until:number;value:AccountAppearance}>();
+    private appearancePending=new Map<string,Promise<AccountAppearance>>();
+    async appearance(id:string):Promise<AccountAppearance>{
+        const {a,s}=await this.snapshot(id),key=s.url+a.profile.id;
+        const cached=this.appearanceCache.get(key);if(cached&&cached.until>this.now())return {...cached.value,accountId:id};
+        let pending=this.appearancePending.get(key);
+        if(!pending){pending=this.fetchAppearance(id,a.profile.id,s);this.appearancePending.set(key,pending);}
+        try{const result=await pending;if(result.source!=='default')this.appearanceCache.set(key,{until:this.now()+300000,value:result});return {...result,accountId:id};}
+        finally{if(this.appearancePending.get(key)===pending)this.appearancePending.delete(key);}
+    }
+    private async fetchAppearance(id:string,uuid:string,server:ExternalServer):Promise<AccountAppearance>{
+        try{
+            const signal=AbortSignal.timeout(12000);
+            // Public metadata and profile only: never forward authentication tokens to skin hosts.
+            const metadata=await this.json(await this.response(server.url,{},signal));
+            const response=await this.response(server.url+'sessionserver/session/minecraft/profile/'+uuid,{},signal);
+            const player=await this.json(response);
+            if(player.id?.replace(/-/g,'').toLowerCase()!==uuid.toLowerCase())throw Error('角色不匹配');
+            const property=player.properties?.find((p:any)=>p.name==='textures')?.value;
+            if(typeof property!=='string'||property.length>48000)throw Error('材质无效');
+            const textures=JSON.parse(Buffer.from(property,'base64').toString('utf8'));
+            if(textures.profileId&&textures.profileId.replace(/-/g,'').toLowerCase()!==uuid.toLowerCase())throw Error('材质角色不匹配');
+            const skin=textures.textures?.SKIN;
+            if(!skin)return {accountId:id,source:'default',reason:'missing'};
+            if(typeof skin.url!=='string'||skin.url.length>2048)throw Error('皮肤地址无效');
+            const url=new URL(skin.url);if(url.protocol==='http:')url.protocol='https:';
+            if(url.protocol!=='https:'||url.username||url.password||url.hash)throw Error('皮肤地址无效');
+            const domains=Array.isArray(metadata.skinDomains)?metadata.skinDomains.filter((x:unknown)=>typeof x==='string').slice(0,256):[];
+            const hostname=url.hostname.toLowerCase();
+            if(hostname!==new URL(server.url).hostname&&!domains.some((domain:string)=>{const d=domain.toLowerCase();return d.startsWith('.')?hostname===d.slice(1)||hostname.endsWith(d):hostname===d;}))throw Error('皮肤域名未获服务声明');
+            const pngResponse=await this.fetcher(url.href,{redirect:'error',signal});
+            if(!pngResponse.ok||pngResponse.redirected)throw Error('皮肤下载失败');
+            const png=normalizeSkin(await this.bytes(pngResponse,65536,signal));
+            return {accountId:id,source:'external',png:skinUri(png),model:skin.metadata?.model==='slim'?'slim':'classic'};
+        }catch{return {accountId:id,source:'default',reason:'unavailable'};}
+    }
     private async verified() { const m = JSON.parse(await readFile(join(this.agentDirectory, 'verified.json'), 'utf8')); if (typeof m.version !== 'string' || !/^[a-f0-9]{64}$/.test(m.sha256))
         throw Error(); const path = join(this.agentDirectory, 'authlib-injector-' + m.sha256 + '.jar'); const bytes = await readFile(path); if (bytes.length > 32 * 1024 * 1024 || createHash('sha256').update(bytes).digest('hex') !== m.sha256)
         throw Error(); return { status: { ready: true, version: m.version, sha256: m.sha256 } as InjectorStatus, path }; }

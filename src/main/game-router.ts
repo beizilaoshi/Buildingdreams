@@ -16,6 +16,10 @@ import type { Settings } from "../shared/types";
 import type { Instance } from "../shared/types";
 import type { LoaderKind } from "../shared/types";
 import { dirname, join } from "node:path";
+import { lstat, mkdir, readdir, copyFile, rm, rename } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { safeDestination } from "./services/network";
+import { canonicalRoot } from "./services/instance-maintenance";
 import { TaskService } from "./services/tasks";
 import { NetworkService } from "./services/network";
 import { configureResumeStore } from "./services/resume-store";
@@ -94,6 +98,23 @@ export function registerGameCommands(
   router.register('instances.mergeFavorites',value=>{if(!Array.isArray(value)||value.length>10000)throw Error('无效收藏列表');return value.map(text);},ids=>instances.mergeFavorites(ids));
   router.register('instances.components',text,async id=>{const v=await instances.resolve(id);return {minecraft:v.minecraftVersion,components:v.libraries.filter(l=>/fabric-loader|quilt-loader|neoforge|minecraftforge|optifine|liteloader/i.test(l.name)).map(l=>l.name+':'+l.version)};});
   router.register('instances.unregister',text,id=>instances.unregister(id));
+  router.register('instances.duplicate',value=>{const d=fields(value,['id','name']);return {id:text(d.id),name:instanceName(text(d.name))};},async({id,name})=>tasks.start(`复制实例 ${name}`,async context=>{
+    const source=await instances.get(id);const original=JSON.stringify(source),token=randomUUID(),cloneId=randomUUID();
+    const dataRoot=dirname(file),base=join(dataRoot,'instance-data'),destination=await safeDestination(dataRoot,join('instance-data',cloneId)),stage=await safeDestination(dataRoot,join('instance-data',`${cloneId}.partial`));
+    await instances.transaction(d=>{instances.assertIdle(d,id);if(JSON.stringify(instances.find(d,id))!==original)throw Error('实例已变化，请刷新后重试');if(d.instances.some(x=>x.name.toLocaleLowerCase()===name.toLocaleLowerCase()))throw Error('实例名称已存在');d.maintenance[id]={kind:'backup',token};});
+    try {
+      await canonicalRoot(source.gameDir);await mkdir(base,{recursive:true});await mkdir(stage,{recursive:false});
+      const files:Array<{source:string;relative:string;size:number;mtime:number;ctime:number}>=[],directories:string[]=[];
+      const walk=async(from:string,relativePath='')=>{context.signal.throwIfAborted();for(const entry of await readdir(from,{withFileTypes:true})){const path=join(from,entry.name),info=await lstat(path);if(info.isSymbolicLink())throw Error('实例含有链接文件，不能安全复制');const relativeName=relativePath?`${relativePath}/${entry.name}`:entry.name;if(info.isDirectory()){directories.push(relativeName);await walk(path,relativeName);}else if(info.isFile()){if(files.length>=200000)throw Error('实例文件数量过多，无法复制');files.push({source:path,relative:relativeName,size:info.size,mtime:info.mtimeMs,ctime:info.ctimeMs});}else throw Error('实例含有特殊文件，无法复制');}};
+      await walk(source.gameDir);for(const path of directories){context.signal.throwIfAborted();await mkdir(await safeDestination(stage,path),{recursive:true});}
+      const total=files.reduce((sum,f)=>sum+f.size,0);let copied=0,cursor=0;
+      await Promise.all(Array.from({length:8},async()=>{while(cursor<files.length){context.signal.throwIfAborted();const file=files[cursor++],target=await safeDestination(stage,file.relative),before=await lstat(file.source);if(before.size!==file.size||before.mtimeMs!==file.mtime||before.ctimeMs!==file.ctime)throw Error(`复制期间文件发生变化：${file.relative}`);await mkdir(join(target,'..'),{recursive:true});await copyFile(file.source,target);const after=await lstat(file.source);if(after.size!==file.size||after.mtimeMs!==file.mtime||after.ctimeMs!==file.ctime)throw Error(`复制期间文件发生变化：${file.relative}`);copied+=file.size;context.report(total?copied/total:1);}}));
+      context.signal.throwIfAborted();await rename(stage,destination);
+      const clone={...source,id:cloneId,name,gameDir:destination,gameDirMode:'custom' as const,favorite:false,status:'ready' as const};delete clone.icon;delete clone.cover;delete clone.authentication;
+      await instances.transaction(d=>{if(d.maintenance[id]?.token!==token||JSON.stringify(instances.find(d,id))!==original)throw Error('源实例已变化，复制已取消');if(d.instances.some(x=>x.name.toLocaleLowerCase()===name.toLocaleLowerCase()))throw Error('实例名称已存在');d.instances.push(clone);delete d.maintenance[id];});
+      return clone;
+    } catch(error){await rm(stage,{recursive:true,force:true});await rm(destination,{recursive:true,force:true});await instances.transaction(d=>{if(d.maintenance[id]?.token===token)delete d.maintenance[id];}).catch(()=>{});throw error;}
+  }));
   router.register('instances.deletePlan',text,id=>maintenance.planDelete(id));
   router.register('instances.delete',value=>{const d=fields(value,['token','externalGamesClosed']);if(d.externalGamesClosed!==true)throw Error('请先确认外部游戏已关闭');return {token:text(d.token),externalGamesClosed:true};},d=>maintenance.delete(d.token,d.externalGamesClosed));
   router.register('instances.repair',text,async id=>repair.start(id));

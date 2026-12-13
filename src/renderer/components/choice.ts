@@ -14,6 +14,8 @@ export function choice(
   allowUnselected = false,
 ): ChoiceControl {
   const node = e("div", "choice-control") as ChoiceControl;
+  node.classList.add('sliding-choice');
+  const highlight=e('span','choice-selection-indicator');highlight.setAttribute('aria-hidden','true');
   node.setAttribute("role", "radiogroup");
   let all: ChoiceOption[] = [],
     current = "",
@@ -42,7 +44,17 @@ export function choice(
       render();
     };
   }
-  node.append(status, grid, more);
+  node.append(highlight,status, grid, more);
+  const positionHighlight=()=>{
+    const selected=grid.querySelector<HTMLElement>('[aria-checked="true"]');
+    if(!selected||!node.isConnected){highlight.hidden=true;return;}
+    const root=node.getBoundingClientRect(),target=selected.getBoundingClientRect(),bounds=grid.getBoundingClientRect();
+    highlight.hidden=!target.width||target.top<bounds.top-1||target.bottom>bounds.bottom+1;
+    highlight.style.width=`${target.width}px`;highlight.style.height=`${target.height}px`;
+    highlight.style.transform=`translate(${target.left-root.left}px,${target.top-root.top}px)`;
+  };
+  grid.addEventListener('scroll',positionHighlight,{passive:true});
+  const resize=new ResizeObserver(()=>{if(!node.isConnected){resize.disconnect();return;}positionHighlight();});resize.observe(node);
   const render = (animateContent = false) => {
     const focused = grid.contains(document.activeElement)
       ? (document.activeElement as HTMLElement).dataset.value
@@ -114,6 +126,7 @@ export function choice(
     more.hidden = !searchable || matches.length <= limit;
     node.dataset.value = current;
     node.setAttribute("aria-disabled", String(disabled));
+    requestAnimationFrame(positionHighlight);
   };
   // Native radio-like arrow navigation across currently visible cards.
   node.onkeydown = (event) => {

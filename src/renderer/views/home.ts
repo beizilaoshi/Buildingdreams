@@ -48,3 +48,4 @@ export function home() {
   workspace.append(launch, aside); node.append(workspace, homeContentSection());
   return node;
 }
+

@@ -21,6 +21,7 @@ export function liveSceneEnabled(settings: Settings, reduced: boolean, hidden: b
   return settings.backgroundStyle === 'image' && settings.backgroundAnimation !== 'off' && settings.backgroundMotionIntensity > 0 && !settings.reducedMotion && !reduced && !hidden && !covered;
 }
 export function sceneEffect(settings: Settings): 0 | 1 | 2 {
+  if(!settings.particles)return 0;
   const effect = settings.backgroundEffect === 'auto'
     ? settings.wallpaper === 'builtin:cloud-dawn' || settings.wallpaper === 'builtin:sakura-night' ? 'petals'
     : settings.wallpaper === 'builtin:moon-lake' || settings.wallpaper === 'builtin:aurora' ? 'stars' : 'none'
@@ -199,7 +200,7 @@ export class LiveBackground {
       const delta = this.renderedAt ? Math.min(.1, (now - this.renderedAt) / 1000) : 0;
       this.elapsed += delta * this.settings.backgroundMotionSpeed; this.renderedAt = now;
       const follow = 1 - Math.exp(-delta * 5);
-      for (let i=0;i<2;i++) this.pointer[i] += ((this.settings.backgroundAnimation === 'interactive' ? this.target[i] : 0) - this.pointer[i]) * follow;
+      for (let i=0;i<2;i++) this.pointer[i] += ((this.settings.parallax&&this.settings.backgroundAnimation === 'interactive' ? this.target[i] : 0) - this.pointer[i]) * follow;
       this.draw();
     }
     this.frame = requestAnimationFrame(this.tick);

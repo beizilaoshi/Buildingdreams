@@ -1,0 +1,396 @@
+{
+  "date": "2026-12-13T07:39:51.887Z",
+  "root": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\zhumeng-perf-lSL9ak",
+  "downloads": [
+    {
+      "scenario": "bandwidth",
+      "name": "aria2",
+      "round": 0,
+      "ms": 1302,
+      "requests": 4,
+      "valid": true
+    },
+    {
+      "scenario": "bandwidth",
+      "name": "current",
+      "round": 0,
+      "ms": 3928,
+      "requests": 1,
+      "valid": true
+    },
+    {
+      "scenario": "bandwidth",
+      "name": "xmcl",
+      "round": 0,
+      "ms": 1102,
+      "requests": 4,
+      "valid": true
+    },
+    {
+      "scenario": "bandwidth",
+      "name": "xmcl",
+      "round": 1,
+      "ms": 1137,
+      "requests": 4,
+      "valid": true
+    },
+    {
+      "scenario": "bandwidth",
+      "name": "current",
+      "round": 1,
+      "ms": 3951,
+      "requests": 1,
+      "valid": true
+    },
+    {
+      "scenario": "bandwidth",
+      "name": "aria2",
+      "round": 1,
+      "ms": 1094,
+      "requests": 4,
+      "valid": true
+    },
+    {
+      "scenario": "bandwidth",
+      "name": "aria2",
+      "round": 2,
+      "ms": 1108,
+      "requests": 4,
+      "valid": true
+    },
+    {
+      "scenario": "bandwidth",
+      "name": "xmcl",
+      "round": 2,
+      "ms": 1089,
+      "requests": 4,
+      "valid": true
+    },
+    {
+      "scenario": "bandwidth",
+      "name": "current",
+      "round": 2,
+      "ms": 3993,
+      "requests": 1,
+      "valid": true
+    },
+    {
+      "scenario": "unthrottled",
+      "name": "xmcl",
+      "round": 0,
+      "ms": 695,
+      "requests": 4,
+      "valid": true
+    },
+    {
+      "scenario": "unthrottled",
+      "name": "aria2",
+      "round": 0,
+      "ms": 1037,
+      "requests": 4,
+      "valid": true
+    },
+    {
+      "scenario": "unthrottled",
+      "name": "current",
+      "round": 0,
+      "ms": 2283,
+      "requests": 1,
+      "valid": true
+    },
+    {
+      "scenario": "unthrottled",
+      "name": "current",
+      "round": 1,
+      "ms": 2516,
+      "requests": 1,
+      "valid": true
+    },
+    {
+      "scenario": "unthrottled",
+      "name": "xmcl",
+      "round": 1,
+      "ms": 757,
+      "requests": 4,
+      "valid": true
+    },
+    {
+      "scenario": "unthrottled",
+      "name": "aria2",
+      "round": 1,
+      "ms": 1058,
+      "requests": 4,
+      "valid": true
+    },
+    {
+      "scenario": "unthrottled",
+      "name": "current",
+      "round": 2,
+      "ms": 2279,
+      "requests": 1,
+      "valid": true
+    },
+    {
+      "scenario": "unthrottled",
+      "name": "xmcl",
+      "round": 2,
+      "ms": 656,
+      "requests": 4,
+      "valid": true
+    },
+    {
+      "scenario": "unthrottled",
+      "name": "aria2",
+      "round": 2,
+      "ms": 962,
+      "requests": 4,
+      "valid": true
+    },
+    {
+      "scenario": "modrinth-cdn",
+      "name": "aria2",
+      "round": 0,
+      "ms": 3430,
+      "valid": true
+    },
+    {
+      "scenario": "modrinth-cdn",
+      "name": "current",
+      "round": 0,
+      "ms": 2153,
+      "valid": true
+    },
+    {
+      "scenario": "modrinth-cdn",
+      "name": "xmcl",
+      "round": 0,
+      "ms": 3101,
+      "valid": true
+    },
+    {
+      "scenario": "modrinth-cdn",
+      "name": "aria2",
+      "round": 1,
+      "ms": 4168,
+      "valid": true
+    },
+    {
+      "scenario": "modrinth-cdn",
+      "name": "xmcl",
+      "round": 1,
+      "ms": 4386,
+      "valid": true
+    },
+    {
+      "scenario": "modrinth-cdn",
+      "name": "current",
+      "round": 1,
+      "ms": 1356,
+      "valid": true
+    },
+    {
+      "scenario": "minecraft-client-cdn",
+      "name": "current",
+      "ms": 10062,
+      "valid": true
+    },
+    {
+      "scenario": "minecraft-client-cdn",
+      "name": "xmcl",
+      "ms": 6336,
+      "valid": true
+    },
+    {
+      "scenario": "minecraft-client-cdn",
+      "name": "aria2",
+      "ms": 5195,
+      "valid": true
+    }
+  ],
+  "icons": [
+    {
+      "mode": "current-8",
+      "ms": 1345,
+      "firstIconMs": 18,
+      "icons": 355,
+      "warnings": 13,
+      "eventLoopMaxMs": 28
+    },
+    {
+      "mode": "current-16",
+      "ms": 1173,
+      "firstIconMs": 3,
+      "icons": 355,
+      "warnings": 13,
+      "eventLoopMaxMs": 30
+    },
+    {
+      "mode": "piscina-4",
+      "ms": 797,
+      "firstIconMs": 15,
+      "icons": 355,
+      "warnings": 13,
+      "eventLoopMaxMs": 24
+    },
+    {
+      "mode": "current-8-repeat",
+      "ms": 1154,
+      "firstIconMs": 4,
+      "icons": 355,
+      "warnings": 13,
+      "eventLoopMaxMs": 29
+    },
+    {
+      "mode": "piscina-4-repeat",
+      "ms": 711,
+      "firstIconMs": 4,
+      "icons": 355,
+      "warnings": 13,
+      "eventLoopMaxMs": 22
+    },
+    {
+      "mode": "cache-first",
+      "ms": 210,
+      "firstIconMs": 1,
+      "icons": 355,
+      "warnings": 13,
+      "eventLoopMaxMs": 18
+    },
+    {
+      "mode": "cache-warm",
+      "ms": 4,
+      "firstIconMs": 0,
+      "icons": 355,
+      "warnings": 13,
+      "eventLoopMaxMs": 0
+    },
+    {
+      "mode": "production-piscina-cold-0",
+      "ms": 861,
+      "firstIconMs": 61,
+      "icons": 355,
+      "warnings": 13,
+      "eventLoopMaxMs": 22
+    },
+    {
+      "mode": "production-piscina-cold-1",
+      "ms": 828,
+      "firstIconMs": 59,
+      "icons": 355,
+      "warnings": 13,
+      "eventLoopMaxMs": 20
+    }
+  ],
+  "sampleMods": 449,
+  "compatibility": [
+    {
+      "name": "current",
+      "scenario": "ignores-range",
+      "success": true,
+      "ms": 60
+    },
+    {
+      "name": "xmcl",
+      "scenario": "ignores-range",
+      "success": true,
+      "ms": 34
+    },
+    {
+      "name": "aria2",
+      "scenario": "ignores-range",
+      "success": true,
+      "ms": 130
+    },
+    {
+      "name": "current",
+      "scenario": "corrupt-checksum",
+      "success": false,
+      "ms": 56,
+      "error": "Error: SHA1 校验失败"
+    },
+    {
+      "name": "xmcl",
+      "scenario": "corrupt-checksum",
+      "success": false,
+      "ms": 36,
+      "error": "ChecksumNotMatchError: File C:\\Users\\Administrator\\AppData\\Local\\Temp\\zhumeng-perf-lSL9ak\\validation-1797147841411\\compat-xmcl-true.bin (http://127.0.0.1:63827/file) sha1 checksum not match. Expect: 32f7760c97c5a056c352b2db5fa7ccacf468a430. Actual: 5fde1cce603e6566d20da811c9c8bcccb044d4ae."
+    },
+    {
+      "name": "aria2",
+      "scenario": "corrupt-checksum",
+      "success": false,
+      "ms": 136,
+      "error": "Error: Command failed: E:\\筑梦启动器\\.perf-tools\\aria2\\aria2-1.37.0-win-64bit-build1\\aria2c.exe --no-conf --console-log-level=error --summary-interval=0 --max-tries=1 --timeout=15 --split=4 --max-connection-per-server=4 --min-split-size=1M --file-allocation=none --checksum=sha-1=32f7760c97c5a056c352b2db5fa7ccacf468a430 --dir=C:\\Users\\Administrator\\AppData\\Local\\Temp\\zhumeng-perf-lSL9ak\\validation-1797147841411 --out=compat-aria2-true.bin http://127.0.0.1:63827/file\n"
+    }
+  ],
+  "browser": [
+    {
+      "lazy": true,
+      "visibleMs": 49,
+      "loadedBeforeExplicitDecode": 43,
+      "allDecodedMs": 301,
+      "count": 355
+    },
+    {
+      "lazy": false,
+      "visibleMs": 141,
+      "loadedBeforeExplicitDecode": 355,
+      "allDecodedMs": 356,
+      "count": 355
+    }
+  ],
+  "adoption": [
+    {
+      "name": "integrated-aria2",
+      "round": 0,
+      "ms": 6093,
+      "valid": true
+    },
+    {
+      "name": "baseline",
+      "round": 0,
+      "ms": 9546,
+      "valid": true
+    },
+    {
+      "name": "xmcl",
+      "round": 0,
+      "ms": 6055,
+      "valid": true
+    },
+    {
+      "name": "xmcl",
+      "round": 1,
+      "ms": 5799,
+      "valid": true
+    },
+    {
+      "name": "baseline",
+      "round": 1,
+      "ms": 10057,
+      "valid": true
+    },
+    {
+      "name": "integrated-aria2",
+      "round": 1,
+      "ms": 4114,
+      "valid": true
+    }
+  ],
+  "remoteIcons": [
+    {
+      "mode": "parallel",
+      "count": 16,
+      "loaded": 16,
+      "failed": 0,
+      "ms": 783
+    },
+    {
+      "mode": "browser-cache",
+      "count": 16,
+      "loaded": 16,
+      "failed": 0,
+      "ms": 0
+    }
+  ]
+}

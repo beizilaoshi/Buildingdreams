@@ -28,3 +28,4 @@ test('same preview rejects overlapping applies and a failed old apply never resu
  const second=await router.invoke('settings.importPreview',undefined) as {token:string};reject(Error('disk full'));await caught;await expect(router.invoke('settings.importApply',first.token)).rejects.toThrow();restorePortable.mockResolvedValueOnce(structuredClone(DEFAULT_SETTINGS) as never);await router.invoke('settings.importApply',second.token);
  }finally{await rm(dir,{recursive:true,force:true});}
 });
+

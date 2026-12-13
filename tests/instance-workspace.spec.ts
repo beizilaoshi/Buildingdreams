@@ -181,3 +181,21 @@ test('world backup management stays in app and protects current progress on rest
   await page.screenshot({path:'validation/standalone-mod-manager.png'});
  }finally{await app.close();await rm(data,{recursive:true,force:true});}
 });
+
+test('world backup page persists retention choice and prunes older copies',async()=>{
+ const data=await mkdtemp(join(tmpdir(),'zhumeng-world-retention-ui-')),root=join(data,'game'),world=join(root,'saves','Dream');
+ await mkdir(join(root,'versions','World'),{recursive:true});await mkdir(world,{recursive:true});
+ await writeFile(join(root,'versions','World','World.json'),JSON.stringify({id:'World',mainClass:'Main',libraries:[]}));await writeFile(join(world,'level.dat'),'world');
+ const app=await electron.launch({args:['.'],env:{...process.env,ZHUMENG_DATA_DIR:data}});
+ try{
+  const page=await app.firstWindow();await page.waitForSelector('.home-intro');await page.keyboard.press('Escape');
+  await page.evaluate(async root=>{await window.launcher.invoke('instances.import',root);await window.launcher.invoke('settings.patch',{openingEnabled:false,reducedMotion:true});},root);
+  await page.reload();await page.getByRole('button',{name:'游戏库',exact:true}).click();await page.getByRole('button',{name:'管理游戏',exact:true}).click();
+  await page.getByRole('dialog',{name:'World · 管理游戏'}).getByRole('button',{name:'打开存档管理页面',exact:true}).click();
+  const manager=page.locator('.instance-manager-page');await expect(manager.getByRole('radio',{name:'不限制',exact:true})).toBeVisible();
+  await manager.getByRole('radio',{name:'3 份',exact:true}).click();await expect.poll(()=>page.evaluate(()=>window.launcher.invoke('settings.read',undefined))).toMatchObject({worldBackupRetentionCount:3});
+  for(let i=0;i<4;i++) await page.evaluate(async()=>{const item=(await window.launcher.invoke('instances.list',undefined))[0];await window.launcher.invoke('worldBackups.create',{id:item.id,world:'Dream',retentionCount:3});});
+  await manager.getByRole('button',{name:'刷新存档列表',exact:true}).click();await expect(manager.locator('.world-backup-card')).toHaveCount(3);
+  await expect(manager).toContainText('自动删除更旧的备份');
+ }finally{await app.close();await rm(data,{recursive:true,force:true});}
+});

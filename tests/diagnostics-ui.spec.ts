@@ -82,3 +82,4 @@ test('navigation can hide settings and F12 always recovers access after reload',
  await page.getByRole('button',{name:'恢复全部入口',exact:true}).click();await page.keyboard.press('F12');await expect(page.getByRole('button',{name:'设置',exact:true})).toBeVisible();
  }finally{await app.close();}
 });
+

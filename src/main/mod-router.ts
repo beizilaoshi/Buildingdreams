@@ -331,6 +331,8 @@ export function registerModCommands(
     return {instanceId:text(d.instanceId),items:d.items as ModBatchItem[]};
   }, async d => mods.startBatchUpdate(d.instanceId,d.items));
   router.register("mods.list", text, (id) => mods.list(id));
+  router.register("mods.preview", text, (id) => mods.preview(id));
+  router.register("mods.display", text, (id) => mods.display(id));
   router.register("mods.checkUpdates", text, (id) => mods.checkUpdates(id));
   router.register(
     "mods.import",
@@ -364,5 +366,11 @@ export function registerModCommands(
     },
     (d) => mods.toggle(d.instanceId, d.fileName, d.enabled),
   );
+  router.register("mods.updateLock",v=>{
+    const d=fields(v,["instanceId","fileName","sha1","locked"]);
+    if(typeof d.locked!=="boolean"||typeof d.sha1!=="string") throw new Error("无效 Mod 更新锁参数");
+    return {instanceId:text(d.instanceId),fileName:modFile(text(d.fileName)),sha1:d.sha1,locked:d.locked};
+  },d=>mods.setUpdateLock(d.instanceId,d.fileName,d.locked,d.sha1));
+  router.register("mods.updateLocks",v=>{const d=fields(v,["instanceId","items","locked"]);if(typeof d.locked!=="boolean")throw new Error("无效 Mod 更新锁参数");validateBatch("enable",d.items as ModBatchItem[]);return {instanceId:text(d.instanceId),items:d.items as ModBatchItem[],locked:d.locked};},d=>mods.setUpdateLocks(d.instanceId,d.items,d.locked));
   return { mods, modrinth, curseforge, vault };
 }

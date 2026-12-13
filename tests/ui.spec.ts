@@ -1177,6 +1177,7 @@ test("PCL version browser shows source latest, independent groups and explicit i
 import './content-resources-ui.spec';
 
 import './content-localization-ui.spec';
+import './pack-drop-ui.spec';
 import './java-ui.spec';
 
 import './curseforge-ui.spec';

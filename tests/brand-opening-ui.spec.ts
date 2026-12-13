@@ -12,7 +12,7 @@ test('startup shows the logo splash separately, then opens the launcher window',
     const splash = app.windows().find(candidate => candidate.url().startsWith('data:text/html'));
     expect(splash).toBeTruthy();
     const centered = await app.evaluate(({ BrowserWindow, screen }) => {
-      const splashWindow = BrowserWindow.getAllWindows().find(candidate => candidate.getBounds().width === 240);
+      const splashWindow = BrowserWindow.getAllWindows().find(candidate => candidate.getBounds().width === 360);
       if (!splashWindow) return false;
       const bounds = splashWindow.getBounds();
       const display = screen.getPrimaryDisplay().bounds;
@@ -26,7 +26,7 @@ test('startup shows the logo splash separately, then opens the launcher window',
       logoLoaded: (document.querySelector('img') as HTMLImageElement).naturalWidth > 0,
       logoSize: document.querySelector('.mark')!.getBoundingClientRect().width,
     }));
-    expect(splashDetails).toEqual({ background: 'rgba(0, 0, 0, 0)', particles: 10, logoLoaded: true, logoSize: 164 });
+    expect(splashDetails).toEqual({ background: 'rgba(0, 0, 0, 0)', particles: 28, logoLoaded: true, logoSize: 164 });
     await mkdir('validation/brand-opening', { recursive: true });
     await splash!.screenshot({ path: 'validation/brand-opening/transparent-particle-splash.png' });
     await expect.poll(() => app.windows().some(candidate => candidate.url().includes('/renderer/index.html'))).toBe(true);
@@ -98,3 +98,4 @@ test('brand opening timed frames, preview reentry, speed, disabled and reduced m
     await expect(page.locator('.home-intro')).toBeVisible();
   } finally { await app.close(); await rm(data, { recursive: true, force: true }); }
 });
+

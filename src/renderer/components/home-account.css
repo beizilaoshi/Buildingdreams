@@ -1,7 +1,15 @@
 .home-account .choice-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .home-account .choice-card { padding: 10px 8px; min-height: 42px; }
 .home-account .player-summary { margin-top: 16px; }
+.home-account .avatar-skin-3d { display: block; width: 70px; height: 76px; max-width: 100%; margin: 0 auto; cursor: grab; touch-action: pan-y; }
+.home-account .avatar-skin-3d:active { cursor: grabbing; }
+.home-account .avatar-skin-3d[hidden] { display: none; }
+.home-account .avatar-head[hidden] { display: none; }
 .home-account .account-actions { gap: 6px 12px; }
 .home-account .account-actions button { white-space: normal; }
 .home-account .player-info { min-width: 0; }
 .home-account .player-info h3 { overflow-wrap: anywhere; }
+.home-account .skin-manage-inline { display: inline-flex; margin: 2px 0 0; padding: 2px 0; font-size: 12px; line-height: 1.3; }
+@media (max-width: 760px) {
+  .home-account .avatar-skin-3d { width: 60px; height: 66px; }
+}

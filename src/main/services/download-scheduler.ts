@@ -9,6 +9,7 @@ export class DownloadScheduler {
   private bandwidthTail: Promise<void> = Promise.resolve();
   constructor(policy: DownloadPolicy = DEFAULT_DOWNLOAD_POLICY) { validateDownloadPolicy(policy); this.policy = { ...policy }; }
   configure(policy: DownloadPolicy): void { validateDownloadPolicy(policy); this.policy = { ...policy }; this.drain(); }
+  get unlimited(): boolean { return this.policy.downloadSpeedLimitKib === 0; }
   private drain(): void { while (this.active < this.policy.downloadConcurrency && this.queue.length) this.queue.shift()!.start(); }
   acquire(signal: AbortSignal): Promise<() => void> {
     signal.throwIfAborted();
@@ -24,6 +25,7 @@ export class DownloadScheduler {
   }
   async consume(bytes: number, signal: AbortSignal): Promise<void> {
     signal.throwIfAborted();
+    if (this.policy.downloadSpeedLimitKib === 0) return;
     // Serial pacing makes the budget process-wide, rather than multiplying it per request.
     const previous = this.bandwidthTail;
     let release!: () => void;

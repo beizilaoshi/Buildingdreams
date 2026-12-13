@@ -1,94 +1,108 @@
 <div align="center">
-  <img src="docs/images/logo-mengmiao-rounded.png" width="112" alt="筑梦启动器梦喵 Logo" />
+  <img src="public/assets/logos/zhumeng-taskbar.png" width="128" height="128" alt="筑梦 · 梦喵 Logo" />
   <h1>筑梦启动器</h1>
-  <p>在月湖与星光之间，开启你的 Minecraft 世界。</p>
-  <p>日式绘本风景 · 液态玻璃界面 · 独立游戏实例</p>
+  <p><strong>让每一个世界，从梦开始。</strong></p>
+  <p>面向 Windows 的 Minecraft Java 启动器<br />管理世界，也照顾每一次出发。</p>
   <p>
-    <img alt="版本" src="https://img.shields.io/badge/version-0.0.1--preview.2-929aff" />
-    <img alt="平台" src="https://img.shields.io/badge/platform-Windows_x64-78b9db" />
-    <img alt="状态" src="https://img.shields.io/badge/status-预览版-d6a8d8" />
+    <a href="https://github.com/beizilaoshi/Buildingdreams/releases/tag/v0.1.0"><img alt="Release 0.1.0" src="https://img.shields.io/badge/release-0.1.0-8b9dff?style=flat-square" /></a>
+    <img alt="Windows x64" src="https://img.shields.io/badge/platform-Windows_x64-526483?style=flat-square" />
+    <a href="LICENSE"><img alt="Code MIT" src="https://img.shields.io/badge/code-MIT-68b8a3?style=flat-square" /></a>
+    <a href="LICENSE-SCOPE.md"><img alt="Artwork separately licensed" src="https://img.shields.io/badge/artwork-separate_license-baa0e7?style=flat-square" /></a>
   </p>
-  <p><a href="https://github.com/beizilaoshi/Buildingdreams/releases/tag/v0.0.1-preview.2">下载第二个预览版</a> · <a href="https://github.com/beizilaoshi/Buildingdreams/issues">反馈问题</a> · <a href="docs/releases/0.0.1-preview.2.md">更新说明</a></p>
+  <p>
+    <a href="https://github.com/beizilaoshi/Buildingdreams/releases/latest"><strong>下载正式版</strong></a> ·
+    <a href="docs/GETTING-STARTED.md">开始使用</a> ·
+    <a href="docs/releases/0.1.0.md">更新内容</a> ·
+    <a href="https://github.com/beizilaoshi/Buildingdreams/issues">反馈问题</a> ·
+    <a href="https://afdian.com/a/beilaishi">支持项目</a>
+  </p>
 </div>
 
-![筑梦启动器月湖首页](docs/images/home-preview.jpg)
+---
 
-筑梦启动器是一款 Windows 上的 Minecraft Java 版启动器，由 **[杯艺宣](https://github.com/beizilaoshi)** 开发。把版本安装、资源管理与日常启动放进一扇清透的窗口，也给自己的游戏桌面留一点风景。
+## 为你的世界，准备好一切
 
-### 下载与开始
+筑梦把版本安装、Java 配置、模组与整合包管理、账号皮肤和日常维护放进一个统一的桌面界面。月湖背景、半透明毛玻璃与柔和动效可以自由调整；喜欢简洁，也能关闭装饰、隐藏入口，留下自己的布局。
 
-| 发行文件 | 适合场景 |
+| 从这里出发 | 把细节交给筑梦 |
 | --- | --- |
-| [免安装版 · portable.exe](https://github.com/beizilaoshi/Buildingdreams/releases/download/v0.0.1-preview.2/Buildingdreams-0.0.1-preview.2-x64-portable.exe) | 下载后直接运行 |
-| [安装版 · nsis.exe](https://github.com/beizilaoshi/Buildingdreams/releases/download/v0.0.1-preview.2/Buildingdreams-0.0.1-preview.2-x64-nsis.exe) | 按向导安装，可选择目录 |
-| [SHA256SUMS](https://github.com/beizilaoshi/Buildingdreams/releases/download/v0.0.1-preview.2/SHA256SUMS) | 校验下载文件 |
+| **安装与启动** | 原版、Fabric、Quilt、Forge、NeoForge；实例隔离、Java 检测与按需下载、启动日志和问题排查 |
+| **模组与整合包** | 聚合来源、中文名称与标签、收藏、快速安装、版本选择与降级；窗口内拖入整合包 |
+| **管理每个世界** | 独立版本设置、加载器切换、Mod 启停、存档备份与恢复、截图与资源管理 |
+| **账号与皮肤** | 多个本地身份、微软授权桥接、Yggdrasil 外置登录；皮肤头像与可旋转 3D 预览 |
+| **做成喜欢的样子** | 主题预设、动态背景、圆形调色盘、渐变与彩虹文字、字体缩放、布局和动效设置 |
+| **轻一点，也快一点** | 可复用运行缓存的免安装版、后台元数据解析、图标缓存与差量更新 |
+| **偶尔停下来** | 综合页网站导航、每日一签；当天结果保存，抽完只能查看本日签 |
 
-需要 Windows x64。本版尚未代码签名，Windows 可能提示未知发布者。免安装版默认仍将用户数据保存在 Windows 应用数据目录；它不代表数据随 EXE 移动。需要隔离数据时，可设置 `ZHUMENG_DATA_DIR`。
+## 界面预览
 
-1. 创建本地身份，或按下文配置微软登录。
-2. 在“下载”选择 Minecraft 版本与加载器，确认安装位置和实例隔离选项。
-3. 回到首页选择身份与游戏，点击启动。缺少兼容 Java 时，可由启动器自动下载。
+<img src="docs/images/v0.1.0-home.png" alt="0.1.0 首页与皮肤预览" width="100%" />
 
-### 让启动器成为你的风景
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/v0.1.0-mods.png" alt="本地 Mod 管理" /><p align="center">版本与 Mod，各归其位</p></td>
+    <td width="50%"><img src="docs/images/v0.1.0-appearance.png" alt="个性化与主题" /><p align="center">把启动器，调成你的风景</p></td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/v0.1.0-toolbox.png" alt="综合页与网站导航" /><p align="center">常用资源，触手可及</p></td>
+    <td><img src="docs/images/v0.1.0-loader.png" alt="加载器切换" /><p align="center">切换组件，先了解影响</p></td>
+  </tr>
+</table>
 
-内置月湖、樱夜与云海等绘本场景，配合玻璃材质、柔和光影和开场动画。背景支持区域位移、湖面波纹和鼠标视差的 **2.5D 动态效果**；这是栅格场景动效，并非 Cubism 模型。
+## 下载 0.1.0 正式版
 
-49 项外观设置覆盖背景、材质、布局、首页和动效；提供 4 个预设，最多保存 24 个个人方案，并支持导入、导出与分组重置。可调整玻璃透明度、模糊、折射、强调色、字体、卡片间距及动画强度，也可启用减少动态效果。
+支持 **Windows 10 2004 / Windows 11 · x64**。
 
-![个性化设置与玻璃界面](docs/images/appearance-preview.png)
-
-### 从安装到启动
-
-| 能力 | 当前预览版 |
+| 版本 | 适合你，如果…… |
 | --- | --- |
-| 游戏安装 | 原版及 Fabric / Quilt / Forge / NeoForge；固定游戏资源根目录与实例隔离选项 |
-| 资源浏览 | Modrinth / CurseForge 的模组、整合包、资源包、光影与数据包；中文别名与标签查找 |
-| 整合包 | 导入 `.mrpack` 与 CurseForge ZIP，预览后安装；支持 `.mrpack` 导出 |
-| Java 管理 | 按版本与加载器选择兼容 Java，按需下载并校验 Temurin，可手动指定 |
-| 身份 | 本地身份与通过外部 PCL 完成的微软授权；微软身份支持官方皮肤头像 |
-| 启动反馈 | 贪吃蛇等待动画持续到检测到游戏窗口或 PCL 图形初始化标记；可查看启动日志 |
-| 任务与通知 | 查看下载进度、取消或重试任务，回看本次页面会话通知 |
-| 版本更新 | 启动时检查与手动检查 GitHub Releases，支持预览 / 稳定通道；由用户明确选择下载 |
+| [免安装 EXE](https://github.com/beizilaoshi/Buildingdreams/releases/download/v0.1.0/Buildingdreams-0.1.0-x64-portable.exe) | 希望双击使用；首次准备运行缓存，后续启动直接复用 |
+| [解压即用 ZIP](https://github.com/beizilaoshi/Buildingdreams/releases/download/v0.1.0/Buildingdreams-0.1.0-x64-fast-portable.zip) | 希望自行选择程序目录，解压后运行 `筑梦启动器.exe` |
+| [安装版 EXE](https://github.com/beizilaoshi/Buildingdreams/releases/download/v0.1.0/Buildingdreams-0.1.0-x64-nsis.exe) | 希望按向导安装，并保留开始菜单与卸载入口 |
+| [SHA256SUMS](https://github.com/beizilaoshi/Buildingdreams/releases/download/v0.1.0/SHA256SUMS) | 需要核对下载完整性 |
 
-更新检查不会自动替换或执行程序。Java 自动下载当前面向 Windows x64；部分历史 Java 版本需手动提供。安装包不附带 Minecraft、Java 或 Mod。
+首次使用建议先阅读 [入门指南](docs/GETTING-STARTED.md)。免安装 EXE 会优先在 C 盘准备运行缓存，空间或权限不足时自动尝试其他固定磁盘；账号、设置与游戏数据不随 EXE 移动。程序目前未代码签名。
 
-### 游戏实例与维护
+## 账号、内容与更新
 
-每个游戏实例可单独管理设置、Mod、存档备份、截图和资源文件；禁用 Mod 会改用 `.zhumeng` 后缀保留文件，重新启用时恢复原扩展名。实例维护工具也提供检查、修复与导出入口。安装向导、卸载流程和游戏内版本管理页采用筑梦启动器的统一配色与卡片布局。
+- **微软正版登录**：当前通过本机 PCL 桥接完成授权，需要 .NET Framework 4.8 和用户另行提供的受支持 PCL 程序。PCL 不随包分发；外置登录不能替代正版授权。
+- **外置登录**：支持 Yggdrasil / LittleSkin，兼容标准 authlib-injector 登录卡片拖入配置；添加前显示服务器地址，密码仅用于向所选服务登录。
+- **内容来源**：支持 Modrinth 与 CurseForge 等来源。CurseForge 需要合法 API key；作者禁用分发、缺少下载链接或校验信息的内容保留官方页面和手动处理入口。
+- **更新**：提供稳定 / 预览渠道；支持的安装方式可复用本地内容下载差量，经校验后由用户选择重启应用。旧预览版首次升级到 0.1.0 建议下载完整包。
+- **数据**：切换加载器不转换已有 Mod。调整隔离目录不搬移旧文件。操作前可在内置存档管理中备份重要世界。
 
-### 微软登录与内容来源
+## 开发与贡献
 
-微软登录需要 **.NET Framework 4.8**，以及用户自行准备、受支持的外部 **PCL 可执行文件**。在设置中配置 PCL 路径，再按登录界面指引完成浏览器授权。当前登录由本机桥接程序调用 PCL 授权能力，单独填写微软客户端 ID 不能替代这一依赖。PCL 需另行从其官方渠道取得并遵守其许可。
-
-账号凭据由 Windows DPAPI / Electron safeStorage 加密保存。请勿分享账号库、用户数据目录或授权代码。本地身份适用于离线与本地场景，不能代替游戏所有权或正版服务器授权。真实微软交互授权、账号权限和完整游戏运行仍需用户在自己的环境中验证。
-
-CurseForge 搜索需要用户自己的合法 API key，可仅本次使用或加密保存。遇到作者限制分发、无下载链接或缺少受支持校验和的文件，启动器会提供官方页面或要求手动补齐，不绕过限制。导出整合包前，请检查本地覆盖文件的许可与隐私；默认不勾选这些文件。
-
-### 开发与构建
-
-使用 Windows x64、**Node.js 24+** 和 npm。应用基于 Electron 45、TypeScript 与 Vite；安装位置锁使用 `node:sqlite`。原生登录桥接还需要 Visual Studio / Build Tools 的 **MSBuild、.NET Framework 4.8 开发工具与目标包**；仅安装 .NET SDK 不足以运行现有构建脚本。
+技术栈：**Electron · TypeScript · Vite · XMCL**。Windows 开发环境使用 Node.js 24+。
 
 ```powershell
 npm ci
-powershell -ExecutionPolicy Bypass -File tools/pcl-bridge/build.ps1
-npm run dev
-```
-
-```powershell
 npm run typecheck
 npm test
 npm run build
-npm run verify          # 包括真实 Electron UI 验证
-npm run dist            # 构建 Windows portable / NSIS
-npm run verify:package  # 检查发行资源、许可与校验和
+npm run dev
 ```
 
-运行微软登录仍需另行配置受支持的 PCL。联网与实际游戏验证依赖网络、Java 和对应账号权限；不要将自己的账号数据或验证产物加入发行包。
+需要从源码构建微软授权桥接时，还需 Visual Studio Build Tools / MSBuild 和 .NET Framework 4.8 开发工具：
 
-### 致谢与许可
+```powershell
+powershell -ExecutionPolicy Bypass -File tools/pcl-bridge/build.ps1
+npm run dist
+```
 
-本项目采用 Electron / TypeScript 架构，参考并选择性移植 PCL 的部分行为与资源；**并未实现 PCL 全部功能**。PCL 授权桥接、中文名称快照、图标和美术的许可各自独立，不应将整个项目或这些资源统一视为 MIT。
+构建安装版还需 Inno Setup，可通过 `ISCC_PATH` 指定编译器。欢迎阅读 [贡献指南](CONTRIBUTING.md)，提交带复现步骤的 Issue 或范围明确的 Pull Request。安全问题见 [安全反馈](SECURITY.md)。
 
-感谢 PCL、XMCL、Electron、Modrinth、CurseForge 及相关开源项目。软件依赖与素材的权利归各自作者所有，详见 [第三方说明](THIRD-PARTY-NOTICES.md)、[素材来源](ASSET-SOURCES.md) 和 [PCL 来源记录](docs/pcl-source-references.md)。Minecraft 商标与游戏权利归其权利人；本项目不提供游戏授权。
+## 致谢与许可
 
-发现问题时，欢迎在 [Issues](https://github.com/beizilaoshi/Buildingdreams/issues) 附上复现步骤、系统版本与脱敏日志。请勿上传账号库、令牌或私人路径。
+感谢 PCL、XMCL、Electron、aria2、Piscina、Skinview3D、EasyTier、Modrinth 及所有相关项目的作者和贡献者。筑梦选择性参考、复用部分 PCL 行为与资源，**不宣称已实现 PCL 全部功能**。来源与许可随仓库和发行包保留。
+
+**原创代码使用 [MIT](LICENSE)；梦喵素材与第三方内容独立授权。** 请先阅读 [许可范围](LICENSE-SCOPE.md)、[第三方说明](THIRD-PARTY-NOTICES.md) 与 [素材来源](ASSET-SOURCES.md)。Minecraft 及其商标归原权利人；本项目不提供 Minecraft 游戏授权，也不是 Mojang 或 Microsoft 官方产品。
+
+### 梦喵版权声明
+
+梦喵相关形象与作品的著作权人为 **龚震宇**，适用 [梦喵作品归档仓库](https://github.com/beizilaoshi/mengmiao-sticker-archive) 的 [LICENSE](https://github.com/beizilaoshi/mengmiao-sticker-archive/blob/main/LICENSE) 与 [NOTICE](https://github.com/beizilaoshi/mengmiao-sticker-archive/blob/main/NOTICE.md)，不属于代码的 MIT 许可范围。除法定合理使用外，使用、展示、转载、改编、商业使用等须取得事先书面授权；完整条件以原协议为准。
+
+<div align="center">
+  <br />
+  <strong>感谢每一份热爱与分享。</strong><br />
+  <sub>愿每一个世界，都能从梦开始。</sub>
+</div>

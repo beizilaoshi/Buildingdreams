@@ -1,4 +1,4 @@
-import { lstat, readdir } from "node:fs/promises";
+import { lstat, mkdir, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import type { InstanceFileEntry, InstanceFolder } from "../../shared/types";
 import { canonicalRoot } from "./instance-maintenance";
@@ -41,5 +41,18 @@ export class InstanceFiles {
     }
     const nextOffset=offset+page.length<names.length?offset+page.length:undefined;
     return { folder, relativePath, entries, truncated: nextOffset!==undefined, ...(nextOffset!==undefined?{nextOffset}:{}) };
+  }
+
+  async openFolder(id: string, folder: InstanceFolder) {
+    if (!folders.includes(folder)) throw new Error("不支持的实例目录");
+    const item = await this.instances.get(id);
+    const root = await canonicalRoot(folder === "version" ? item.resourceDir : item.gameDir);
+    const target = folder === "root" ? root
+      : folder === "version" ? await safeDestination(root, join("versions", item.versionId))
+      : await safeDestination(root, folder);
+    await mkdir(target, { recursive: true });
+    const info = await lstat(target);
+    if (info.isSymbolicLink() || !info.isDirectory()) throw new Error("只能打开实例内的普通目录");
+    return target;
   }
 }

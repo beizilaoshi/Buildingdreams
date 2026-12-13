@@ -1,7 +1,8 @@
-import { contextBridge, ipcRenderer } from 'electron';
+import { contextBridge, ipcRenderer, webUtils } from 'electron';
 import type { LauncherBridge, TaskSnapshot } from '../shared/types';
 // Sandboxed preload is a single CommonJS file; shared types are erased at build time.
 const launcher: LauncherBridge = {
+  pathForFile: (file) => webUtils.getPathForFile(file),
   invoke: (command, payload) => ipcRenderer.invoke('launcher:invoke', command, payload),
   onLaunch: (callback) => {
     const listener = (_event: Electron.IpcRendererEvent, state: import("../shared/types").LaunchState) => callback(state);

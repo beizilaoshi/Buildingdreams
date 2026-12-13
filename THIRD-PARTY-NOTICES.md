@@ -1,12 +1,19 @@
 # 第三方软件与素材说明
 
+筑梦启动器的原创代码采用 [MIT](LICENSE)。该许可不覆盖梦喵素材、其他第三方美术及具有独立许可的来源代码。完整范围见 [LICENSE-SCOPE.md](LICENSE-SCOPE.md)。
+
+梦喵形象与相关 Logo 的著作权人为龚震宇，使用规则以 [梦喵作品归档仓库](https://github.com/beizilaoshi/mengmiao-sticker-archive) 为准；原文随包保留于 `notices/supplemental/mengmiao/`。
+
+网站导航 Logo 仅用于标识对应外部站点，权利归各站点及其权利人；本地下载来源记录见 `public/assets/sites/sources.json`。没有授予本项目对其品牌的所有权，也不表示这些站点为筑梦背书。
+
+
 筑梦启动器，开发者：杯艺宣。
 
 本项目采用 Electron/TypeScript 架构，并按用户授权选择性参考、移植 PCL 行为与少量图标；未整体替换为改名的 PCL 二进制。具体来源见 docs/pcl-source-references.md。素材逐项清单见 ASSET-SOURCES.md；复制后的文件随应用分发，构建和运行无需原始素材目录。
 
 PCL 版本浏览器四个方块图标与分类规则的来源及权利归属见 notices/pcl-version-assets.txt；该通知并入应用第三方许可。未宣称原始档案或 Minecraft 美术采用 MIT 许可。
 
-运行时软件的准确版本、仓库和许可位置由 `node scripts/licenses.mjs` 从实际解析的直接与传递依赖生成，见 `public/runtime-dependencies.json`。完整许可正文见 `public/licenses.txt`，应用“关于 → 第三方许可”读取同一份文件。发行版同时保留 `resources/notices/` 中的清单和许可。
+运行时软件的准确版本、仓库和许可位置由 `node scripts/licenses.mjs` 从实际解析的直接与传递依赖生成，见 `public/runtime-dependencies.json`。完整许可正文见 `public/licenses.txt`，应用发行目录保留同一份许可文件。发行版同时保留 `resources/notices/` 中的清单和许可。
 
 - XMCL 系列（@xmcl/core、installer、unzip、task、file-transfer、asm、forge-site-parser）：MIT，来源 https://github.com/Voxelum/minecraft-launcher-core-node 。使用 npm 发布包，未复制其源文件到本项目实现。
 - Undici：MIT；yazl：MIT；其余实际传递包及不同嵌套版本均列入生成清单，不能用直接依赖列表代替。

@@ -1,0 +1,44 @@
+/* Applied after component styles so saved appearance settings remain authoritative. */
+html[data-customization="ready"] .app-shell { gap:var(--card-spacing); justify-content:center; }
+html[data-customization="ready"] .app-shell > .content { max-width:var(--content-width); }
+html[data-customization="ready"] nav.navigation { width:clamp(72px,var(--nav-width),24vw)!important; flex-basis:clamp(72px,var(--nav-width),24vw)!important; }
+html[data-customization="ready"][data-labels="false"] nav.navigation .nav-label { display:none!important; }
+html[data-customization="ready"][data-labels="false"] nav.navigation .nav-item { justify-content:center!important; }
+html[data-customization="ready"] nav.navigation .nav-label { font-size:calc(11px * var(--font-scale)); }
+html[data-customization="ready"] :is(.library-grid,.home-lower,.about-people,.about-supporters,.link-room-grid,.help-results,.project-credits-grid) { gap:var(--card-spacing); }
+html[data-customization="ready"] :is(.glass,.game-card,.instance-settings-layout) { border-radius:var(--radius); }
+html[data-customization="ready"] :is(.glass,.game-card,.instance-settings-layout) {
+ background:linear-gradient(135deg,#ffffff0c,#ffffff02),rgba(var(--surface),var(--glass-opacity))!important;
+ color:var(--ink);
+ border-color:rgb(222 234 255 / var(--glass-border));
+ box-shadow:0 12px 36px rgb(2 5 15 / var(--glass-shadow)),inset 0 1px 0 rgb(255 255 255 / var(--glass-border));
+ backdrop-filter:blur(var(--glass-blur)) saturate(1.2);
+}
+html[data-customization="ready"][data-glass="clear"] :is(.glass,.game-card,.instance-settings-layout) { backdrop-filter:none; }
+html[data-customization="ready"][data-glass="solid"] :is(.glass,.game-card,.instance-settings-layout) { background:rgb(var(--surface))!important; backdrop-filter:none; }
+html[data-customization="ready"] .home-page .glass .muted { color:var(--muted); }
+html[data-customization="ready"] .home-intro { text-align:var(--home-text-align); }
+html[data-customization="ready"] .home-intro h1 { font-size:calc(var(--home-title-size) * var(--font-scale)); line-height:1.3; }
+html[data-customization="ready"] :is(button,input,textarea,select,.field-label,.muted) { font-size:calc(13px * var(--font-scale)); }
+html[data-customization="ready"] .local-mod-headline strong { font-size:calc(13px * var(--font-scale)); }
+html[data-customization="ready"] .local-mod-filename { font-size:calc(11px * var(--font-scale)); }
+html[data-customization="ready"][data-density="compact"] :is(.panel,.game-card) { padding:14px; }
+html[data-customization="ready"][data-density="compact"] .local-mod-card { min-height:38px; padding-block:3px; }
+html[data-customization="ready"][data-density="comfortable"] .local-mod-card { min-height:46px; padding-block:6px; }
+html[data-customization="ready"][data-home-intro="false"] .home-intro { display:none; }
+html[data-customization="ready"][data-transition="none"] .content.enter > * { animation:none!important; }
+html[data-customization="ready"][data-transition="fade"] .content.enter > * { animation:custom-fade var(--duration) both; }
+html[data-customization="ready"][data-transition="slide"] .content.enter > * { animation:page-in var(--duration) both; }
+html[data-motion="reduced"] *,html[data-motion="reduced"] *::before,html[data-motion="reduced"] *::after { animation-duration:.01ms!important; animation-iteration-count:1!important; transition-duration:.01ms!important; scroll-behavior:auto!important; }
+.customization-toolbar { flex-wrap:wrap; }
+.customization-toolbar > input { min-width:200px; }
+.customization-toolbar > button { white-space:nowrap; border:1px solid var(--line); }
+@media(max-width:760px){html[data-customization="ready"] .app-shell { gap:min(var(--card-spacing),12px); }html[data-customization="ready"] .home-intro h1 { font-size:clamp(26px,6vw,calc(var(--home-title-size) * var(--font-scale))); }}
+/* Smooth appearance changes without delaying controls or saving. */
+html[data-motion="full"] :is(.glass,.game-card,.instance-settings-layout,.instance-settings-nav,.panel,.project-credit,.local-mod-card) {
+ transition:background-color var(--duration) ease,border-color var(--duration) ease,color var(--duration) ease,box-shadow var(--duration) ease,border-radius var(--duration) ease,backdrop-filter var(--duration) ease;
+}
+html[data-motion="full"] :is(.muted,.field-label,.page-heading,.home-intro,.window-brand) { transition:color var(--duration) ease; }
+html[data-motion="full"] #wallpaper { transition:filter var(--duration) ease,transform var(--duration) ease; }
+html[data-motion="full"] nav.navigation { transition:width var(--duration) ease,flex-basis var(--duration) ease; }
+.wallpaper-transition-snapshot { pointer-events:none; }

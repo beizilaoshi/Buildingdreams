@@ -39,7 +39,7 @@ export function compareVersions(a: string, b: string): number | null {
     }
     return 0;
 }
-export function safeReleaseUrl(value: unknown, kind: 'release' | 'download'): string | undefined {
+export function safeReleaseUrl(value: unknown, kind: 'release' | 'download' | 'manifest'): string | undefined {
     if (typeof value !== 'string' || value.length > 2048)
         return;
     try {
@@ -49,7 +49,7 @@ export function safeReleaseUrl(value: unknown, kind: 'release' | 'download'): st
         const suffix = u.pathname.slice(prefix.length);
         if (!u.pathname.startsWith(prefix))
             return;
-        if (!(kind === 'release' ? /^tag\/[A-Za-z0-9.+_-]+$/ : /^download\/[A-Za-z0-9.+_-]+\/Buildingdreams-[A-Za-z0-9.+_-]+-x64-(?:portable|nsis)\.exe$/).test(suffix))
+        if (!(kind === 'release' ? /^tag\/[A-Za-z0-9.+_-]+$/ : kind==='manifest'?/^download\/[A-Za-z0-9.+_-]+\/Buildingdreams-[A-Za-z0-9.+_-]+-win-x64-update\.json$/:/^download\/[A-Za-z0-9.+_-]+\/Buildingdreams-[A-Za-z0-9.+_-]+-x64-(?:portable|nsis)\.exe$/).test(suffix))
             return;
         return u.href;
     }
@@ -87,7 +87,8 @@ export class UpdateService {
                 if (latest && compareVersions(v, latest.version) !== 1)
                     continue;
                 const urls = Array.isArray(r.assets) ? r.assets.map(a => safeReleaseUrl(a?.browser_download_url, 'download')).filter((u): u is string => !!u && u.includes('/download/' + r.tag_name + '/')) : [];
-                latest = { version: v, releaseUrl, downloadUrl: urls.find(u => u.endsWith('-portable.exe')) ?? urls[0] };
+                const deltaUrl=Array.isArray(r.assets)?r.assets.map(a=>safeReleaseUrl(a?.browser_download_url,'manifest')).find(u=>u?.includes('/download/'+r.tag_name+'/')):undefined;
+                latest = { version: v, releaseUrl, downloadUrl: urls.find(u => u.endsWith('-portable.exe')) ?? urls[0], ...(deltaUrl?{deltaUrl}:{}) };
             }
             this.status = { currentVersion: this.currentVersion, channel, state: latest ? 'available' : 'current', latest, checkedAt: Date.now() };
         }
@@ -119,6 +120,6 @@ export class UpdateService {
         await reader.cancel().catch(() => { });
     } const result = JSON.parse(Buffer.concat(chunks).toString('utf8')); if (!Array.isArray(result))
         throw Error('无效更新响应'); return result; }
-    target(kind: 'release' | 'download'): string { const url = kind === 'release' ? this.status.latest?.releaseUrl : this.status.latest?.downloadUrl; const safe = safeReleaseUrl(url, kind); if (!safe)
+    target(kind: 'release' | 'download' | 'manifest'): string { const url = kind === 'release' ? this.status.latest?.releaseUrl : kind==='manifest'?this.status.latest?.deltaUrl:this.status.latest?.downloadUrl; const safe = safeReleaseUrl(url, kind); if (!safe)
         throw Error('没有可用的更新链接'); return safe; }
 }

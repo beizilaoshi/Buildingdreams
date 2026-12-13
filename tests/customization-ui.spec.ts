@@ -25,6 +25,10 @@ test('appearance workbench previews, serializes, restores and persists safe cust
   await page.getByRole('radio',{name:'实色',exact:true}).click();await expect(page.locator('#customization-material')).toHaveCSS('backdrop-filter','none');
   const picker=page.locator('[data-color-wheel="accentColor"]').locator('..');
   await expect(picker.locator('.color-wheel')).toBeVisible();
+  for(const wheel of await page.locator('.color-wheel').all()){
+   const contained=await wheel.evaluate(el=>{const plane=el.querySelector('.color-plane')!.getBoundingClientRect(),marker=el.querySelector('.color-plane-marker')!.getBoundingClientRect();return marker.left>=plane.left&&marker.right<=plane.right&&marker.top>=plane.top&&marker.bottom<=plane.bottom;});
+   expect(contained).toBe(true);
+  }
   await picker.locator('input[data-color-channel="hue"]').fill('120');
   await expect.poll(()=>page.evaluate(async()=>(await window.launcher.invoke('settings.read',undefined)).accentColor)).not.toBe('#93a8ff');
   const hex=picker.locator('input[data-color-channel="hex"]');await hex.fill('#ff3366');await hex.dispatchEvent('change');await expect.poll(()=>page.evaluate(async()=>(await window.launcher.invoke('settings.read',undefined)).accentColor)).toBe('#ff3366');
@@ -39,6 +43,11 @@ test('appearance workbench previews, serializes, restores and persists safe cust
   await page.getByRole('textbox',{name:'新方案名称',exact:true}).fill('我的晨曦');await page.getByRole('button',{name:'保存为新方案',exact:true}).click();
   await expect(page.locator('.customization-profile')).toHaveCount(1);
   await page.getByRole('button',{name:'恢复全部默认外观',exact:true}).click();
+  await expect(page.getByRole('dialog',{name:'确认还原全部外观？'})).toBeVisible();
+  await page.getByRole('button',{name:'取消',exact:true}).click();
+  await expect(page.locator('.navigation')).toHaveCSS('width','120px');
+  await page.getByRole('button',{name:'一键还原外观',exact:true}).click();
+  await page.getByRole('button',{name:'确认还原',exact:true}).click();
   await expect(page.locator('.navigation')).toHaveCSS('width','96px');
   const settings=await page.evaluate(()=>window.launcher.invoke('settings.read',undefined));expect(settings.javaPath).toBe('appearance-preserve-java');expect(settings.javaArgs).toEqual(['-Dappearance=preserve']);
   await page.locator('.customization-profile').getByRole('button',{name:'应用',exact:true}).click();
@@ -68,6 +77,7 @@ test('appearance workbench previews, serializes, restores and persists safe cust
   await page.getByRole('button',{name:'个性化',exact:true}).click();
   // Restore the default hero, then inspect both palettes and supported sizes.
   await page.getByRole('button',{name:'恢复全部默认外观',exact:true}).click();
+  await page.getByRole('button',{name:'确认还原',exact:true}).click();
   for(const close of await page.locator('#toasts button[aria-label]').all()) await close.click();
   for(const theme of ['dark','light']) {
     await page.getByRole('radio',{name:theme==='dark'?'深色':'浅色',exact:true}).click();

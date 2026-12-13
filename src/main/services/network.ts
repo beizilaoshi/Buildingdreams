@@ -6,6 +6,7 @@ import type { TaskContext } from "./tasks";
 import { discardResume, forgetResume, getResume, loadResumeStore, lockDownload, resumeEligible, retainResume } from "./resume-store";
 import { globalDownloadScheduler } from './download-scheduler';
 import { downloadCandidates } from './download-source';
+import { acceleratedDownload } from './large-download';
 
 export function contained(root: string, path: string): string {
   const target = resolve(root, path),
@@ -59,6 +60,10 @@ export class NetworkService {
   ) {}
   restricted(allowedHosts: readonly string[]): NetworkService {
     return new NetworkService({ ...this.options, allowHttpLocalhost: false, allowedHosts });
+  }
+  async resolveDownloadUrl(url:string,signal?:AbortSignal):Promise<string>{
+    const response=await this.response(url,signal);
+    try{return responseSources.get(response)??url;}finally{await response.body?.cancel().catch(()=>{});}
   }
   validateUrl(input: string): URL {
     const url = new URL(input);
@@ -224,6 +229,7 @@ export class NetworkService {
     const rootIdentity = `${rootStat.dev}:${rootStat.ino}`;
     let saved = await getResume(target, root, rootIdentity);
     if (saved && (saved.identity !== identity || Date.now() - saved.updated > 30 * 60 * 1000)) { await discardResume(target); saved = undefined; }
+    if(!saved&&!this.options.fetch&&!this.options.allowedHosts&&globalDownloadScheduler.unlimited&&await acceleratedDownload(root,spec,target,context,safeDestination,()=>globalDownloadScheduler.unlimited))return target;
     const eligible = !!(spec.sha1 || spec.sha256) && resumeEligible(spec.size);
     let restarted = false;
     for (;;) {

@@ -12,6 +12,7 @@ import {
 } from "../ui";
 import { contentSearch } from "../components/content-browser";
 import type { PackInstallOptions, PackPreview } from "../../shared/packs";
+import { packParticleOrbit } from "../components/pack-particles";
 export function packs() {
   const node = e("div");
   node.append(
@@ -31,12 +32,18 @@ export function packs() {
   const optional = input();
   optional.type = "checkbox";
   optional.checked = true;
-  local.append(
-    button(
+  let droppedPackPath: string | undefined;
+  const dropzone = e("div", "pack-dropzone");
+  dropzone.setAttribute("role", "button");
+  dropzone.tabIndex = 0;
+  dropzone.setAttribute("aria-label", "拖放整合包文件到此处，或选择文件");
+  dropzone.append(packParticleOrbit(), e("strong", "", "拖放整合包到这里"), e("span", "muted", "支持 .mrpack、.zip · 也可以点击选择文件"));
+  const chooseButton = button(
       "选择整合包文件",
       async () => {
         const selection = ++selectionGeneration;
-        const chosen = await api("dialog.choose", "pack");
+        const chosen = droppedPackPath ?? await api("dialog.choose", "pack");
+        droppedPackPath = undefined;
         if (!chosen || selection !== selectionGeneration) return;
         const generation = ++inspectionGeneration;
         const current = () => generation === inspectionGeneration;
@@ -197,9 +204,32 @@ export function packs() {
         preview.append(installButton);
       },
       "primary",
-    ),
-    preview,
-  );
+    );
+  chooseButton.dataset.packImportTrigger = "true";
+  const acceptDrop = (event: DragEvent) => {
+    event.preventDefault();
+    event.stopPropagation();
+    dropzone.classList.remove("is-dragging");
+    const file = event.dataTransfer?.files[0];
+    if (!file) return;
+    if (event.dataTransfer!.files.length !== 1) { notify("一次只能导入一个整合包文件"); return; }
+    if (!/\.(mrpack|zip)$/i.test(file.name)) { notify("请选择 .mrpack 或 .zip 整合包文件"); return; }
+    const path = window.launcher.pathForFile(file);
+    if (!path) { notify("无法读取拖入文件，请点击“选择整合包文件”重试"); return; }
+    droppedPackPath = path;
+    chooseButton.click();
+  };
+  for (const eventName of ["dragenter", "dragover"] as const) dropzone.addEventListener(eventName, (event) => { event.preventDefault(); event.stopPropagation(); dropzone.classList.add("is-dragging"); });
+  dropzone.addEventListener("dragleave", (event) => { if (!dropzone.contains(event.relatedTarget as Node | null)) dropzone.classList.remove("is-dragging"); });
+  dropzone.addEventListener("drop", acceptDrop);
+  dropzone.addEventListener("keydown", (event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); chooseButton.click(); } });
+  node.addEventListener("pack-file-drop", (event) => {
+    const path = (event as CustomEvent<string>).detail;
+    if (!path) return;
+    droppedPackPath = path;
+    chooseButton.click();
+  });
+  local.append(dropzone, chooseButton, preview);
   const exportPanel = panel(
     "导出当前实例",
     "勾选要分享的本地覆盖文件。默认不选择；已校验下载来源的文件保留为引用。已知敏感文件名、日志与存档强制排除，普通配置仍可能含隐私，请检查内容。",

@@ -2,6 +2,12 @@ import { describe, it, expect } from 'vitest';
 import { UpdateService, compareVersions, RELEASES_API, safeReleaseUrl } from '../src/main/services/updates';
 const release = (version: string, extra: Record<string, unknown> = {}) => ({ tag_name: `v${version}`, draft: false, prerelease: version.includes('-'), html_url: `https://github.com/beizilaoshi/Buildingdreams/releases/tag/v${version}`, assets: [{ browser_download_url: `https://github.com/beizilaoshi/Buildingdreams/releases/download/v${version}/Buildingdreams-${version}-x64-portable.exe` }], ...extra });
 describe('public updates', () => {
+    it('offers only same-release differential manifests from the configured repository',async()=>{
+      const manifest='https://github.com/beizilaoshi/Buildingdreams/releases/download/v1.0.0/Buildingdreams-1.0.0-win-x64-update.json';
+      const service=new UpdateService('0.0.1',async()=>'preview',async()=>new Response(JSON.stringify([release('1.0.0',{assets:[{browser_download_url:manifest}]})])));
+      expect((await service.check()).latest?.deltaUrl).toBe(manifest);expect(service.target('manifest')).toBe(manifest);
+      expect(safeReleaseUrl(manifest.replace('github.com','evil.test'),'manifest')).toBeUndefined();
+    });
     it('orders semantic preview and stable versions', () => { expect(compareVersions('0.0.1-preview.10', '0.0.1-preview.2')).toBe(1); expect(compareVersions('0.0.1', '0.0.1-preview.10')).toBe(1); expect(compareVersions('garbage', '0.0.1')).toBeNull(); });
     it('uses fixed public API and singleflight, selecting newest allowed release', async () => { let calls = 0; const service = new UpdateService('0.0.1-preview.1', async () => 'preview', async (url, options) => { calls++; expect(url).toBe(RELEASES_API); expect(options?.redirect).toBe('error'); expect(options?.credentials).toBe('omit'); return new Response(JSON.stringify([release('0.0.1-preview.2'), release('9.0.0', { draft: true }), release('bad'), release('0.0.1')])); }); const [a, b] = await Promise.all([service.check(), service.check()]); expect(calls).toBe(1); expect(a).toEqual(b); expect(a.latest?.version).toBe('0.0.1'); });
     it('stable excludes previews and never reports older versions', async () => { const service = new UpdateService('1.0.0', async () => 'stable', async () => new Response(JSON.stringify([release('2.0.0-preview.1'), release('0.9.0')]))); expect((await service.check()).state).toBe('current'); });

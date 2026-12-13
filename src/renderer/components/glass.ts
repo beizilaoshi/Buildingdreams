@@ -14,10 +14,30 @@ const wallpapers: Record<string, string> = {
   "builtin:bloom-light": "bloom-light",
   "builtin:bloom-dark": "bloom-dark",
 };
+let currentAppearance:Settings|undefined;
+let wallpaperFade:HTMLElement|undefined;
+let wallpaperAnimation:Animation|undefined;
 export function applySettings(s: Settings) {
+  const previous=currentAppearance;
+  currentAppearance=s;
   const reduced =
     s.reducedMotion || matchMedia("(prefers-reduced-motion: reduce)").matches;
   const root = document.documentElement;
+  // Crossfade image/gradient switches; slider changes keep their immediate feedback.
+  if(previous&&!reduced&&['wallpaper','backgroundStyle','backgroundColor','gradientColor'].some(key=>previous[key as keyof Settings]!==s[key as keyof Settings])){
+    const wallpaper=document.querySelector<HTMLElement>('#wallpaper');
+    if(wallpaper){
+      wallpaperAnimation?.cancel();wallpaperFade?.remove();
+      const snapshot=document.createElement('div'),computed=getComputedStyle(wallpaper);
+      snapshot.className='wallpaper-transition-snapshot';snapshot.setAttribute('aria-hidden','true');
+      for(const property of ['position','inset','background-image','background-color','background-position','background-size','background-repeat','filter','transform','transform-origin','z-index'])snapshot.style.setProperty(property,computed.getPropertyValue(property));
+      snapshot.style.pointerEvents='none';
+      document.body.append(snapshot);wallpaperFade=snapshot;
+      const animation=snapshot.animate([{opacity:1},{opacity:0}],{duration:Math.min(600,360/s.animationSpeed),easing:'ease-in-out',fill:'forwards'});wallpaperAnimation=animation;
+      void animation.finished.catch(()=>{}).finally(()=>{snapshot.remove();if(wallpaperFade===snapshot){wallpaperFade=undefined;wallpaperAnimation=undefined;}});
+    }
+  }
+  if(reduced){wallpaperAnimation?.cancel();wallpaperFade?.remove();wallpaperAnimation=undefined;wallpaperFade=undefined;}
   root.dataset.theme =
     s.theme === "system"
       ? matchMedia("(prefers-color-scheme: dark)").matches
@@ -87,6 +107,9 @@ export function applySettings(s: Settings) {
   if (subtitle) subtitle.textContent = s.homeSubtitle;
 }
 export function installGlass() {
+  for(const preference of ['(prefers-color-scheme: dark)','(prefers-reduced-motion: reduce)']){
+    matchMedia(preference).addEventListener('change',()=>{if(currentAppearance)applySettings(currentAppearance);});
+  }
   const ns = "http://www.w3.org/2000/svg";
   const svg = document.createElementNS(ns, "svg");
   svg.setAttribute("width", "0");

@@ -1,4 +1,5 @@
 import { modMetadata } from "./mod-metadata";
+import { loadPclDictionary } from "./content-localization";
 import { CurseForgeFingerprintIdentifier, HashModIdentifier, identificationScope, type ModIdentificationItem, type ModIdentificationResult, type ModIdentificationSourceStatus } from './mod-identification';
 import type { ModBatchAction, ModBatchItem, ModBatchResult, ModUpdateCheck } from "../../shared/content";
 import { createHash, randomUUID } from "node:crypto";
@@ -31,6 +32,8 @@ type Sources = Record<
   }
 >;
 const manifest = ".zhumeng-mods.json";
+const lockManifest = ".zhumeng-mod-locks.json";
+type ModLocks = Record<string, string>;
 // Use a conservative Windows case key even when tests run on a case-sensitive host.
 function fileKey(name: string): string {
   return name.toUpperCase();
@@ -71,6 +74,8 @@ export function modFile(value: string): string {
 }
 export class ModService {
   private locks = new Map<string, Promise<unknown>>();
+  private fileCache = new Map<string, { stamp: string; metadata: Awaited<ReturnType<typeof modMetadata>>; sha1: string }>();
+  private listCache = new Map<string, LocalMod[]>();
   constructor(
     private instances: InstanceService,
     private tasks: TaskService,
@@ -103,12 +108,53 @@ export class ModService {
       throw error;
     }
   }
+  private async updateLocks(dir: string): Promise<ModLocks> {
+    try {
+      await safeDestination(dir, lockManifest);
+      const value: unknown = JSON.parse(await readFile(join(dir, lockManifest), "utf8"));
+      if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Mod 更新锁记录损坏");
+      const locks: ModLocks = {};
+      for (const [name, sha1] of Object.entries(value)) {
+        modFile(name);
+        if (typeof sha1 !== "string" || !/^[a-f0-9]{40}$/i.test(sha1)) throw new Error("Mod 更新锁记录损坏");
+        locks[name] = sha1.toLowerCase();
+      }
+      return locks;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return {};
+      throw error;
+    }
+  }
   async list(id: string): Promise<LocalMod[]> {
+    // Identification may be waiting on remote providers while owning the instance
+    // lock. Keep the already-read local list available during that operation.
+    if (this.locks.has(id) && this.listCache.has(id)) return structuredClone(this.listCache.get(id)!);
     return this.locked(id, () => this.listUnlocked(id));
+  }
+  async preview(id: string): Promise<LocalMod[]> {
+    const dir = await this.directory(id);
+    try {
+      const entries = await readdir(dir, {withFileTypes:true});
+      return entries.filter(entry=>entry.isFile()&&/\.jar(?:\.(?:zhumeng|disabled|old))?$/i.test(entry.name))
+        .map(entry=>({fileName:entry.name,enabled:!isDisabled(entry.name),sha1:''}));
+    } catch(error) {
+      if((error as NodeJS.ErrnoException).code==='ENOENT')return [];
+      throw error;
+    }
+  }
+  async display(id:string):Promise<LocalMod[]>{
+    const dir=await this.directory(id),rows=await this.preview(id);
+    let cursor=0;
+    await Promise.all(Array.from({length:8},async()=>{
+      while(cursor<rows.length){const index=cursor++,row=rows[index];
+        try{Object.assign(row,await modMetadata(await safeDestination(dir,row.fileName)));}catch{}
+      }
+    }));
+    return rows;
   }
   private async listUnlocked(id: string): Promise<LocalMod[]> {
     const dir = await this.directory(id);
-    const sources = await this.sources(dir);
+    const [sources, updateLocks] = await Promise.all([this.sources(dir), this.updateLocks(dir)]);
     let files: string[];
     try {
       files = await readdir(dir);
@@ -117,24 +163,52 @@ export class ModService {
       throw error;
     }
     const result: LocalMod[] = [];
-    for (const fileName of files.filter((f) =>
+    const dictionary=await loadPclDictionary();
+    const names = files.filter((f) =>
       /\.jar(?:\.(?:zhumeng|disabled|old))?$/i.test(f),
-    )) {
+    );
+    const readMod = async (fileName: string): Promise<LocalMod> => {
       const file = await safeDestination(dir, modFile(fileName));
-      if (!(await lstat(file)).isFile()) throw new Error("Mod 不是普通文件");
-      const sha1 = createHash("sha1")
-        .update(await readFile(file))
-        .digest("hex");
+      const info = await lstat(file);
+      if (!info.isFile()) throw new Error("Mod 不是普通文件");
+      const stamp = `${info.size}:${info.mtimeMs}:${info.ctimeMs}:${info.ino}`;
+      let cached = this.fileCache.get(file);
+      if (!cached || cached.stamp !== stamp) {
+        const [sha1, metadata] = await Promise.all([
+          (async () => {
+            const hash = createHash('sha1');
+            for await (const chunk of createReadStream(file)) hash.update(chunk);
+            return hash.digest('hex');
+          })(),
+          modMetadata(file),
+        ]);
+        cached = {stamp, sha1, metadata};
+        if (this.fileCache.size >= 4096) this.fileCache.delete(this.fileCache.keys().next().value!);
+        this.fileCache.set(file, cached);
+      }
+      const {sha1, metadata} = cached;
       const source = sources[fileName];
-      result.push({
-        ...(await modMetadata(file)),
+      const slugCandidates=[metadata.modId,fileName.replace(/\.jar(?:\.(?:zhumeng|disabled|old))?$/i,"").split(/[+_-](?=\d|mc\d)/i)[0]]
+        .filter((value):value is string=>!!value)
+        .map(value=>value.toLowerCase());
+      const localized=slugCandidates.map(slug=>dictionary.lookup(slug,"mod","modrinth")??dictionary.lookup(slug,"mod","curseforge")).find(Boolean);
+      return {
+        ...metadata,
+        ...(localized?.chineseName?{chineseName:localized.chineseName}:{}),
         fileName,
         enabled: !isDisabled(fileName),
         sha1,
+        ...(updateLocks[fileName]?.toLowerCase() === sha1.toLowerCase() ? {updateLocked:true} : {}),
         ...(source?.sha1 === sha1 && typeof source.projectId === "string" && typeof source.versionId === "string" && source.projectId.length > 0 && source.projectId.length <= 200 && source.versionId.length > 0 && source.versionId.length <= 200 && !/[\x00-\x1f]/.test(source.projectId + source.versionId)
           ? {projectId:source.projectId,versionId:source.versionId,provider:source.projectId.startsWith("cf:") ? "curseforge" as const : "modrinth" as const} : {}),
-      });
+      };
+    };
+    // Bounded parallelism avoids serial ZIP parsing without opening every JAR at once.
+    for (let index = 0; index < names.length; index += 8) {
+      result.push(...await Promise.all(names.slice(index, index + 8).map(readMod)));
     }
+    if (this.listCache.size >= 64) this.listCache.delete(this.listCache.keys().next().value!);
+    this.listCache.set(id, result);
     return result;
   }
   private async transaction<T>(
@@ -197,6 +271,7 @@ export class ModService {
       try {
         await rename(stage, target);
         published = true;
+        this.listCache.delete(id);
       } catch (e) {
         if (moved) {
           await rename(backup, target);
@@ -430,11 +505,25 @@ export class ModService {
   async toggle(id: string, fileName: string, enabled: boolean): Promise<void> {
     modFile(fileName);
     if (typeof enabled !== "boolean") throw new Error("无效启用状态");
-    return this.locked(id, () =>
-      this.transaction(id, async (dir, sources) => {
+    return this.locked(id, () => this.toggleUnlocked(id,fileName,enabled));
+  }
+  private async saveSources(dir:string,sources:Sources):Promise<void>{
+    const temp=await safeDestination(dir,`.zhumeng-mods-${randomUUID()}.tmp`);
+    try{await writeFile(temp,JSON.stringify(sources,null,2));await rename(temp,await safeDestination(dir,manifest));}
+    finally{await rm(temp,{force:true});}
+  }
+  private async saveLocks(dir:string,locks:ModLocks):Promise<void>{
+    if(!Object.keys(locks).length){try{await rm(await safeDestination(dir,lockManifest),{force:true});}catch(error){if((error as NodeJS.ErrnoException).code!=="ENOENT")throw error;}return;}
+    const temp=await safeDestination(dir,`${lockManifest}.${randomUUID()}.tmp`);
+    try{await writeFile(temp,JSON.stringify(locks,null,2),{flag:"wx"});await rename(temp,await safeDestination(dir,lockManifest));}
+    finally{await rm(temp,{force:true});}
+  }
+  private async toggleUnlocked(id:string,fileName:string,enabled:boolean,expectedSha1?:string):Promise<void>{
+        const dir=await this.directory(id),sources=await this.sources(dir),locks=await this.updateLocks(dir);
         const next = toggleName(fileName,enabled);
         const source = await safeDestination(dir, fileName);
-        await lstat(source);
+        if(!(await lstat(source)).isFile())throw new Error('Mod 不是普通文件');
+        if(expectedSha1&&createHash('sha1').update(await readFile(source)).digest('hex')!==expectedSha1)throw new Error('Mod 已发生变化，请刷新后重新选择');
         if (next === fileName) return;
         if((await readdir(dir)).some(n=>n!==fileName && fileKey(enabledName(n))===fileKey(enabledName(next)))) throw new Error('目标 Mod 已存在');
         try {
@@ -443,13 +532,22 @@ export class ModService {
         } catch (e) {
           if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
         }
-        await rename(source, join(dir, next));
+        const destination=await safeDestination(dir,next);
+        await rename(source, destination);
         if (sources[fileName]) {
           sources[next] = sources[fileName];
           delete sources[fileName];
         }
-      }),
-    );
+        if(locks[fileName]){locks[next]=locks[fileName];delete locks[fileName];}
+        try{await this.saveSources(dir,sources);await this.saveLocks(dir,locks);}
+        catch(error){
+          if(sources[next]){sources[fileName]=sources[next];delete sources[next];try{await this.saveSources(dir,sources);}catch{}}
+          if(locks[next]){locks[fileName]=locks[next];delete locks[next];try{await this.saveLocks(dir,locks);}catch{}}
+          await rename(destination,source);throw error;
+        }
+        this.listCache.delete(id);
+        const cached=this.fileCache.get(source);
+        if(cached){const info=await lstat(destination);this.fileCache.set(destination,{...cached,stamp:`${info.size}:${info.mtimeMs}:${info.ctimeMs}:${info.ino}`});this.fileCache.delete(source);}
   }
   async remove(id: string, fileName: string): Promise<void> {
     modFile(fileName);
@@ -457,6 +555,7 @@ export class ModService {
       this.transaction(id, async (dir, sources) => {
         await rm(await safeDestination(dir, fileName));
         delete sources[fileName];
+        const locks=await this.updateLocks(dir);delete locks[fileName];await this.saveLocks(dir,locks);
       }),
     );
   }
@@ -487,9 +586,14 @@ export class ModService {
       }
       try {
         await this.locked(id, async () => {
+          if(action==='enable'||action==='disable'){
+            await this.toggleUnlocked(id,item.fileName,action==='enable',item.sha1);
+            return;
+          }
           const current = (await this.listUnlocked(id)).find(m => m.fileName === item.fileName);
           if (!current || current.sha1 !== item.sha1) throw new Error("Mod 已发生变化，请刷新后重新选择");
           if (action === "update") {
+            if (current.updateLocked) throw new Error("此 Mod 已锁定更新，请先解除锁定");
             if (!context || !item.versionId || !current.projectId) throw new Error("缺少可验证的更新来源");
             const version = await this.modrinth.version(item.versionId, context.signal);
             if (version.project_id !== current.projectId) throw new Error("更新项目不匹配");
@@ -498,13 +602,14 @@ export class ModService {
             const path = await safeDestination(dir, item.fileName);
             if (createHash("sha1").update(await readFile(path)).digest("hex") !== item.sha1) throw new Error("Mod 已发生变化，请刷新后重新选择");
             if (action === "remove") {
-              await rm(path); delete sources[item.fileName]; return;
+              await rm(path); delete sources[item.fileName]; const locks=await this.updateLocks(dir);delete locks[item.fileName];await this.saveLocks(dir,locks); return;
             }
             const next = toggleName(item.fileName,action==='enable');
             if (next === item.fileName) return;
             if ((await readdir(dir)).some(n => n!==item.fileName && fileKey(enabledName(n)) === fileKey(enabledName(next)))) throw new Error("目标 Mod 已存在");
             await rename(path, join(dir, next));
             if (sources[item.fileName]) {sources[next] = sources[item.fileName]; delete sources[item.fileName];}
+            const locks=await this.updateLocks(dir);if(locks[item.fileName]){locks[next]=locks[item.fileName];delete locks[item.fileName];await this.saveLocks(dir,locks);}
           }, context?.signal);
         });
         results.push({fileName:item.fileName,status:"completed"});
@@ -566,8 +671,8 @@ export class ModService {
     for(const item of reviewed) {
       if(signal?.aborted) {results.push({fileName:item.fileName,status:'cancelled',error:'已取消'});continue;}
       try {
-        const result=await this.locked(id,async ():Promise<ModIdentificationResult>=>{
-          const current=(await this.listUnlocked(id)).find(mod=>mod.fileName===item.fileName);
+        const result=await (async ():Promise<ModIdentificationResult>=>{
+          const current=(await this.list(id)).find(mod=>mod.fileName===item.fileName);
           if(!current || current.sha1!==item.sha1.toLowerCase()) throw new Error('Mod 已发生变化，请刷新后重新选择');
           if(current.projectId) return {fileName:item.fileName,status:'trusted',projectId:current.projectId,versionId:current.versionId};
           const identifier=this.identifier??=new HashModIdentifier(this.network.restricted(['api.modrinth.com']));
@@ -613,7 +718,9 @@ export class ModService {
             return {fileName:item.fileName,status:failed?'failed':'unmatched',sources:{modrinth:modrinthStatus,curseforge:curseforgeStatus},...(errors.length?{error:errors.join('；')}:{})};
           }
           const matchedVersion=version;
-          await this.transaction(id,async(dir,sources)=>{
+          await this.locked(id,async()=>{
+            signal?.throwIfAborted();
+            const dir=await this.directory(id),sources=await this.sources(dir);
             const path=await safeDestination(dir,item.fileName);
             const bytes=await readFile(path);
             if(createHash('sha1').update(bytes).digest('hex')!==current.sha1) throw new Error('Mod 已发生变化，请刷新后重新选择');
@@ -622,9 +729,11 @@ export class ModService {
             // Never replace an association that became trusted while the request ran.
             if(sources[item.fileName]?.sha1===current.sha1) throw new Error('来源记录已变化，请刷新后重试');
             sources[item.fileName]={projectId:matchedVersion.project_id,versionId:matchedVersion.id,sha1:current.sha1,fileSize:file.size,...(file.url?{downloads:[file.url]}:{})};
-          },signal);
+            await this.saveSources(dir,sources);
+            this.listCache.delete(id);
+          });
           return {fileName:item.fileName,status:'identified',projectId:matchedVersion.project_id,versionId:matchedVersion.id,sources:{modrinth:modrinthStatus,curseforge:curseforgeStatus}};
-        });
+        })();
         results.push(result);
       } catch(error) {results.push({fileName:item.fileName,status:signal?.aborted?'cancelled':'failed',error:error instanceof Error?error.message:String(error)});}
     }
@@ -645,6 +754,28 @@ export class ModService {
       } catch(error) {result.errors.push({fileName:mod.fileName,error:error instanceof Error ? error.message : String(error)});}
     }
     return result;
+  }
+  async setUpdateLock(id:string,fileName:string,locked:boolean,expectedSha1:string):Promise<void> {
+    const name=modFile(fileName);
+    if(typeof locked!=="boolean"||!/^[a-f0-9]{40}$/i.test(expectedSha1)) throw new Error("无效 Mod 锁定参数");
+    await this.locked(id,async()=>{
+      const current=(await this.listUnlocked(id)).find(mod=>mod.fileName===name);
+      if(!current||current.sha1.toLowerCase()!==expectedSha1.toLowerCase()) throw new Error("Mod 已变化，请刷新列表后重试");
+      const dir=await this.directory(id),locks=await this.updateLocks(dir);
+      if(locked) locks[name]=current.sha1.toLowerCase(); else delete locks[name];
+      await this.saveLocks(dir,locks);
+      this.listCache.delete(id);
+    });
+  }
+  async setUpdateLocks(id:string,items:ModBatchItem[],locked:boolean):Promise<void>{
+    if(typeof locked!=="boolean")throw new Error("无效 Mod 更新锁参数");
+    validateBatch("enable",items);
+    await this.locked(id,async()=>{
+      const current=await this.listUnlocked(id),locks=await this.updateLocks(await this.directory(id));
+      for(const item of items){const mod=current.find(entry=>entry.fileName===item.fileName);if(!mod||mod.sha1.toLowerCase()!==item.sha1.toLowerCase())throw new Error(`Mod 已变化，请刷新列表后重试：${item.fileName}`);}
+      for(const item of items){if(locked)locks[item.fileName]=item.sha1.toLowerCase();else delete locks[item.fileName];}
+      await this.saveLocks(await this.directory(id),locks);this.listCache.delete(id);
+    });
   }
 }
 export function validateBatch(action: ModBatchAction, items: ModBatchItem[]): void {

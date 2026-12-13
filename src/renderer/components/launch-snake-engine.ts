@@ -4,7 +4,7 @@ export class SnakeField {
   constructor(public cols: number, public rows: number, private random = Math.random) {
     this.body = Array.from({ length: 12 }, (_, i) => ({ x: Math.max(0, Math.floor(cols / 2) - i), y: Math.floor(rows / 2) })); this.scatter();
   }
-  private scatter() { while (this.food.length < Math.min(64, Math.max(45, Math.floor(this.cols * this.rows / 70)))) this.food.push({ x: Math.floor(this.random() * this.cols), y: Math.floor(this.random() * this.rows) }); }
+  private scatter() { while (this.food.length < Math.min(18, Math.max(8, Math.floor(this.cols * this.rows / 300)))) this.food.push({ x: Math.floor(this.random() * this.cols), y: Math.floor(this.random() * this.rows) }); }
   feed(x: number, y: number) { this.priority = { x: Math.max(0, Math.min(this.cols - 1, Math.floor(x))), y: Math.max(0, Math.min(this.rows - 1, Math.floor(y))) }; this.food.unshift(this.priority); this.food.length = Math.min(80, this.food.length); }
   resize(cols: number, rows: number) {
     const oldCols = this.cols, oldRows = this.rows;

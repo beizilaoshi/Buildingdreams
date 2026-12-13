@@ -1,0 +1,28 @@
+name: 问题反馈
+description: 报告可以复现的启动器问题
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: 请勿上传账号库、密码、令牌或 API key。公开前先检查日志中的个人信息。
+  - type: input
+    id: version
+    attributes:
+      label: 启动器与系统版本
+      placeholder: 筑梦 0.1.0 / Windows 11 x64
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤、预期与实际结果
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Minecraft、加载器、Java 版本与脱敏日志
+  - type: textarea
+    id: screenshot
+    attributes:
+      label: 截图或补充信息

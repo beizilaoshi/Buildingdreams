@@ -13,17 +13,28 @@ import {
   field,
   input,
   notify,
+  refresh,
+  go,
 } from "../ui";
 import type { LoaderKind } from "../../shared/types";
+import circlePlusIcon from "lucide-static/icons/circle-plus.svg?raw";
+import packageOpenIcon from "lucide-static/icons/package-open.svg?raw";
+function icon(source: string) {
+  const template = document.createElement("template");
+  template.innerHTML = source.trim();
+  const svg = template.content.firstElementChild as SVGElement;
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("focusable", "false");
+  return svg;
+}
 export { taskCards } from "../components/task-list";
-import { taskCards } from "../components/task-list";
 let draft: {version: string; name: string; custom: boolean; loader: string; loaderVersion: string} | undefined;
 let activeView: symbol;
 export function download() {
   const owner = activeView = Symbol();
   let constructing = true;
   const restored = draft;
-  const node = e("div");
+  const node = e("div",'download-page');
   node.append(heading("下载与安装", "选择游戏与加载器版本，查看安装任务。"));
   const form = panel("安装 Minecraft", "所有文件经过校验后才会加入游戏库。");
   form.classList.add("version-install-detail");
@@ -188,9 +199,37 @@ export function download() {
   );
   form.hidden = !version.value;
   if (version.value) { browser.node.hidden = true; detailTitle.textContent = `安装 ${version.value}`; void reloadLoaders(); }
-  const tasks = panel("下载任务");
-  tasks.append(taskCards());
-  node.append(browser.node, form, installComponentsCard(), installerFilesCard(), fabricExtrasCard(), tasks);
+  const advanced=document.createElement('details');advanced.className='download-advanced glass';
+  const summary=e('summary','download-advanced-summary');summary.append(e('strong','','更多下载与组件'),e('span','muted','OptiFine、LiteLoader、安装器、服务端与 Fabric API'));
+  advanced.append(summary);
+  let advancedLoaded=false;
+  advanced.addEventListener('toggle',()=>{
+    if(!advanced.open||advancedLoaded)return;
+    advancedLoaded=true;
+    const content=e('div','download-advanced-content');content.append(installComponentsCard(),installerFilesCard(),fabricExtrasCard());advanced.append(content);
+  });
+  const importPanel=panel("添加或导入","添加已有 Minecraft 游戏目录，或导入整合包创建新实例。");
+  importPanel.classList.add("download-import-panel");
+  const addFolder=button("添加已有文件夹",async()=>{
+    if(importing)return;
+    const path=await api("dialog.choose","game");
+    if(!path||!ownsDraft())return;
+    importing=true;addFolder.disabled=true;importPack.disabled=true;
+    try{
+      await api("instances.import",path);
+      await refresh();
+      notify("游戏文件夹已添加到游戏库");
+    }finally{importing=false;addFolder.disabled=false;importPack.disabled=false;}
+  },"quiet download-import-action");
+  addFolder.prepend(icon(circlePlusIcon));
+  let importing=false;
+  const importPack=button("导入整合包",()=>{
+    go("packs");
+    requestAnimationFrame(()=>document.querySelector<HTMLButtonElement>("[data-pack-import-trigger]")?.click());
+  },"quiet download-import-action");
+  importPack.prepend(icon(packageOpenIcon));
+  importPanel.append(addFolder,importPack);
+  node.append(importPanel,browser.node,form,advanced);
   void api("install.catalog", undefined)
     .then((catalog) => browser.setCatalog(catalog))
     .catch((error) => {

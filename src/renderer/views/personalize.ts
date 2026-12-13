@@ -6,6 +6,7 @@ import { applySettings } from "../components/glass";
 import { playOpening } from "../components/opening";
 import type { Settings } from "../../shared/types";
 import { APPEARANCE_GROUPS, APPEARANCE_PRESETS, appearancePatch, resetAppearanceGroup } from "../../shared/appearance";
+import {dialog} from '../components/dialog';
 
 // Keep writes ordered even when navigation replaces the workbench mid-save.
 let writes = Promise.resolve();
@@ -55,6 +56,20 @@ export function personalize() {
     try { await promise; }
     catch (error) { notify(error); }
   };
+  const restore=button('一键还原外观',()=>{
+    const content=e('div','stack');
+    content.append(e('p','account-error','还原会覆盖当前壁纸、主题颜色、玻璃、布局、首页文案和动效设置，并立即保存。'),e('p','muted','已保存的个人方案会保留，账号、游戏、Java 和下载设置不受影响。还原前会在本机保存一次外观快照，可用“撤销上次还原”恢复。'));
+    const modal=dialog('确认还原全部外观？',content);
+    const actions=e('div','row');actions.append(button('取消',()=>modal.close(),'quiet'),button('确认还原',async()=>{
+      await writes;
+      localStorage.setItem('appearance-reset-backup',JSON.stringify(appearancePatch(state.settings)));
+      await saveAppearance(resetAppearanceGroup('all'));sync();updateSaveState();undo.hidden=false;modal.close();notify('已还原默认外观，可撤销本次还原',{kind:'success'});
+    },'danger'));content.append(actions);
+  },'quiet');
+  const undo=button('撤销上次还原',async()=>{
+    const backup=localStorage.getItem('appearance-reset-backup');if(!backup)return;
+    await saveAppearance(appearancePatch(JSON.parse(backup)));sync();updateSaveState();localStorage.removeItem('appearance-reset-backup');undo.hidden=true;notify('已恢复还原前的外观',{kind:'success'});
+  },'quiet');undo.hidden=!localStorage.getItem('appearance-reset-backup');toolbar.append(restore,undo);
   const section = (id: string, title: string, group?: keyof typeof APPEARANCE_GROUPS) => {
     const card = panel(""); card.firstElementChild?.remove(); card.id = `customization-${id}`;
     const head = e("div", "customization-section-head"); head.append(e("h2", "", title));
@@ -79,7 +94,10 @@ export function personalize() {
     const wrap = e("div", "range-control"); const slider = input(), number = input();
     slider.type = "range"; number.type = "number";
     for (const c of [slider,number]) { c.min=String(min); c.max=String(max); c.step=String(step); c.dataset.setting=key; c.setAttribute("aria-label", label + (c === number ? "数值" : "")); }
-    const update = () => { slider.value = number.value = String(state.settings[key]); }; updates.push(update); update();
+    const update = () => {
+      if(document.activeElement!==slider)slider.value=String(state.settings[key]);
+      if(document.activeElement!==number)number.value=String(state.settings[key]);
+    }; updates.push(update); update();
     const changed = (c: HTMLInputElement) => { const value = Number(c.value); if (c.value === "" || !Number.isFinite(value) || value<min || value>max) return; void save({ [key]: value }); };
     slider.oninput = () => changed(slider); number.onchange = () => changed(number);
     wrap.append(slider, number); if(unit) wrap.append(e("span", "muted", unit)); g.append(field(label,wrap));
@@ -93,17 +111,22 @@ export function personalize() {
     const hue=input(), code=input(); hue.type="range"; hue.min="0"; hue.max="359"; hue.step="1"; hue.dataset.setting=key; hue.dataset.colorChannel="hue";
     code.maxLength=7; code.dataset.setting=key; code.dataset.colorChannel="hex"; code.setAttribute("aria-label",label+"十六进制色值");
     wheel.dataset.colorWheel=String(key); plane.setAttribute("role","slider"); plane.setAttribute("tabindex","0"); plane.setAttribute("aria-label",label+"饱和度和明度");
-    wheel.append(plane,marker); wrap.append(wheel,hue,code); const colorField=e("div","field"); colorField.append(e("span","field-label",label),wrap); g.append(colorField);
+    plane.append(marker);wheel.append(plane); wrap.append(wheel,hue,code); const colorField=e("div","field"); colorField.append(e("span","field-label",label),wrap); g.append(colorField);
     let currentHue=220, saturation=.38, lightness=.68;
+    const placeMarker=()=>{
+      const x=2*saturation-1,y=1-2*lightness,length=Math.hypot(x,y);
+      const scale=length?Math.max(Math.abs(x),Math.abs(y))/length*.88:0;
+      marker.style.left=`${50+x*scale*50}%`;marker.style.top=`${50+y*scale*50}%`;
+    };
     const rgbToHsl=(hex:string)=>{const r=parseInt(hex.slice(1,3),16)/255,gg=parseInt(hex.slice(3,5),16)/255,b=parseInt(hex.slice(5,7),16)/255,max=Math.max(r,gg,b),min=Math.min(r,gg,b),d=max-min;let h=0,s=0,l=(max+min)/2;if(d){s=d/(1-Math.abs(2*l-1));switch(max){case r:h=((gg-b)/d)%6;break;case gg:h=(b-r)/d+2;break;default:h=(r-gg)/d+4;}h*=60;if(h<0)h+=360;}return [h,s,l] as const;};
     const toHex=(h:number,s:number,l:number)=>{const c=(1-Math.abs(2*l-1))*s,x=c*(1-Math.abs((h/60)%2-1)),m=l-c/2;const [r,gg,b]=h<60?[c,x,0]:h<120?[x,c,0]:h<180?[0,c,x]:h<240?[0,x,c]:h<300?[x,0,c]:[c,0,x];return "#"+[r,gg,b].map(v=>Math.round((v+m)*255).toString(16).padStart(2,"0")).join("");};
-    const update=()=>{const value=String(state.settings[key]);code.value=value;[currentHue,saturation,lightness]=rgbToHsl(value);hue.value=String(Math.round(currentHue));plane.style.setProperty("--wheel-hue",String(currentHue));marker.style.left=`${saturation*100}%`;marker.style.top=`${(1-lightness)*100}%`;};
+    const update=()=>{const value=String(state.settings[key]);code.value=value;[currentHue,saturation,lightness]=rgbToHsl(value);hue.value=String(Math.round(currentHue));plane.style.setProperty("--wheel-hue",String(currentHue));placeMarker();};
     updates.push(update); update();
     const commit=()=>{const value=toHex(currentHue,saturation,lightness);code.value=value;void save({[key]:value});};
     hue.setAttribute("aria-label",label+"色相"); hue.oninput=()=>{currentHue=Number(hue.value);plane.style.setProperty("--wheel-hue",String(currentHue));commit();};
-    const move=(event:PointerEvent)=>{const rect=plane.getBoundingClientRect();saturation=Math.min(1,Math.max(0,(event.clientX-rect.left)/rect.width));lightness=1-Math.min(1,Math.max(0,(event.clientY-rect.top)/rect.height));marker.style.left=`${saturation*100}%`;marker.style.top=`${(1-lightness)*100}%`;commit();};
+    const move=(event:PointerEvent)=>{const rect=plane.getBoundingClientRect();const dx=((event.clientX-rect.left)/rect.width*2-1)/.88,dy=((event.clientY-rect.top)/rect.height*2-1)/.88,length=Math.hypot(dx,dy),maximum=Math.max(Math.abs(dx),Math.abs(dy));const scale=maximum?Math.min(1,length)/maximum:0;saturation=(dx*scale+1)/2;lightness=(1-dy*scale)/2;placeMarker();commit();};
     plane.onpointerdown=event=>{plane.setPointerCapture(event.pointerId);move(event);}; plane.onpointermove=event=>{if(plane.hasPointerCapture(event.pointerId))move(event);};
-    plane.onkeydown=event=>{const step=event.shiftKey?.1:.02;if(event.key==="ArrowLeft")saturation=Math.max(0,saturation-step);else if(event.key==="ArrowRight")saturation=Math.min(1,saturation+step);else if(event.key==="ArrowUp")lightness=Math.min(1,lightness+step);else if(event.key==="ArrowDown")lightness=Math.max(0,lightness-step);else return;event.preventDefault();marker.style.left=`${saturation*100}%`;marker.style.top=`${(1-lightness)*100}%`;commit();};
+    plane.onkeydown=event=>{const step=event.shiftKey?.1:.02;if(event.key==="ArrowLeft")saturation=Math.max(0,saturation-step);else if(event.key==="ArrowRight")saturation=Math.min(1,saturation+step);else if(event.key==="ArrowUp")lightness=Math.min(1,lightness+step);else if(event.key==="ArrowDown")lightness=Math.max(0,lightness-step);else return;event.preventDefault();placeMarker();commit();};
     code.onchange=()=>{if(/^#[\da-f]{6}$/i.test(code.value)){[currentHue,saturation,lightness]=rgbToHsl(code.value);void save({[key]:code.value.toLowerCase()});}else update();};
   };
   const presets=section("presets","01 · 风格方案"), presetGrid=e("div","customization-presets");
@@ -155,9 +178,10 @@ export function personalize() {
   let profilesSnapshot=""; updates.push(()=>{const next=JSON.stringify(state.settings.appearanceProfiles);if(next!==profilesSnapshot){profilesSnapshot=next;renderProfiles();}});
   profileTools.append(name,button("保存为新方案",async()=>{const title=name.value.trim();if(!title){name.focus();return;}if(state.settings.appearanceProfiles.length>=24){notify("最多保存 24 个方案，请先删除一个。");return;}await save({appearanceProfiles:[...state.settings.appearanceProfiles,{id:crypto.randomUUID(),name:title,settings:appearancePatch(state.settings)}]});name.value="";},"primary"));
   const preview=e("div","customization-import-preview");preview.hidden=true;
-  profileTools.append(button("导出外观 JSON",async()=>{await writes;if(dirty.size || saveFailed)throw Error("外观尚未保存，请先重试保存后再导出。");const path=await api("appearance.export",undefined);if(path)notify("外观方案已导出");},"quiet"),button("导入外观 JSON",async()=>{const patch=await api("appearance.import",undefined);if(!patch)return;preview.replaceChildren(e("p","",`已校验 ${Object.keys(patch).length} 项外观设置，应用后会自动保存。`),button("应用导入方案",async()=>{await save(patch);preview.hidden=true;},"primary"),button("取消",()=>{preview.hidden=true;},"quiet"));preview.hidden=false;},"quiet"),button("恢复全部默认外观",()=>save(resetAppearanceGroup("all")),"quiet"));
+  profileTools.append(button("导出外观 JSON",async()=>{await writes;if(dirty.size || saveFailed)throw Error("外观尚未保存，请先重试保存后再导出。");const path=await api("appearance.export",undefined);if(path)notify("外观方案已导出");},"quiet"),button("导入外观 JSON",async()=>{const patch=await api("appearance.import",undefined);if(!patch)return;preview.replaceChildren(e("p","",`已校验 ${Object.keys(patch).length} 项外观设置，应用后会自动保存。`),button("应用导入方案",async()=>{await save(patch);preview.hidden=true;},"primary"),button("取消",()=>{preview.hidden=true;},"quiet"));preview.hidden=false;},"quiet"),button("恢复全部默认外观",()=>restore.click(),"quiet"));
   profiles.append(profileTools,preview,list);
   const empty=e("p","muted","没有匹配的设置，试试其他关键词。"); empty.hidden=true;node.append(empty);updateSaveState=()=>{status.textContent=pending?"正在保存…":saveFailed||dirty.size?"保存失败，尚未保存":"已自动保存";retry.hidden=!saveFailed;sync();};updateSaveState();
   node.append(musicPanel());
   return node;
 }
+

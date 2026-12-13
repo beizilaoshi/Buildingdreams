@@ -13,11 +13,22 @@ import { packs } from "./views/packs";
 import { personalize } from "./views/personalize";
 import { settings } from "./views/settings";
 import { about } from "./views/about";
-import { instanceMods, instanceSaves } from "./views/instance-managers";
+import { instanceMods, instanceSaves, instanceManage } from "./views/instance-managers";
 import { getMusicController } from './components/music';
 import { showDiagnostics } from './components/diagnostics';
+import { packParticleOrbit } from './components/pack-particles';
+import {externalAuthDrop} from '../shared/auth-drop';
+import {externalLogin} from './components/external-account';
+import {dialog} from './components/dialog';
 import "./redesign.css";
+import './appearance-runtime.css';
+import {linkRoom} from './components/link-room';
+import {helpCenter} from './components/help-center';
+import {toolbox} from './views/toolbox';
+import compassIcon from 'lucide-static/icons/compass.svg?raw';
 const views: Record<string, () => HTMLElement> = {
+  link:linkRoom,
+  help:helpCenter,
   home,
   library,
   download,
@@ -26,12 +37,15 @@ const views: Record<string, () => HTMLElement> = {
   personalize,
   settings,
   about,
+  toolbox,
   instanceMods,
   instanceSaves,
+  instanceManage,
 };
 const navGroups = [
   ["启动", [["home", "⌂", "首页"], ["library", "▦", "游戏库"], ["download", "↓", "下载"]]],
   ["内容", [["mods", "◇", "模组"], ["packs", "▧", "整合包"]]],
+  ["综合", [["toolbox", "", "综合"]]],
   ["偏好", [["personalize", "✧", "个性化"], ["settings", "⚙", "设置"], ["about", "ⓘ", "关于"]]],
 ] as const;
 const app = document.querySelector("#app")!;
@@ -77,6 +91,7 @@ for (const [groupLabel, entries] of navGroups) {
     item.setAttribute("aria-label", label);
     item.title = label;
     item.append(e("span", "nav-icon", icon), e("span", "nav-label", label));
+    if(id==='toolbox'){const template=document.createElement('template');template.innerHTML=compassIcon;const svg=template.content.firstElementChild!;svg.setAttribute('aria-hidden','true');item.querySelector('.nav-icon')!.append(svg);}
     group.append(item);
   }
   nav.append(group);
@@ -105,10 +120,61 @@ window.addEventListener('keydown',event=>{if(event.key==='F12'){event.preventDef
 const main = e("main", "content");
 shell.append(nav, main);
 app.append(shell);
+const packDropOverlay = e("div", "global-pack-drop-overlay");
+packDropOverlay.setAttribute("aria-hidden", "true");
+const packDropCopy = e("div", "pack-drop-copy");
+packDropCopy.append(e("strong", "", "松开以导入整合包"), e("span", "pack-drop-hint", ".mrpack  ·  .zip"));
+packDropOverlay.append(packParticleOrbit(), packDropCopy);
+app.append(packDropOverlay);
+let packDragDepth = 0;
+const hasDraggedFiles = (event: DragEvent) => Array.from(event.dataTransfer?.types ?? []).includes("Files");
+document.addEventListener("dragenter", (event) => {
+  if (!hasDraggedFiles(event)) return;
+  packDragDepth++;
+  packDropOverlay.classList.add("is-visible");
+});
+document.addEventListener("dragover", (event) => {
+  if (!hasDraggedFiles(event)&&!Array.from(event.dataTransfer?.types??[]).some(type=>type==='text/plain'||type==='text/uri-list')) return;
+  event.preventDefault();
+  if(event.dataTransfer)event.dataTransfer.dropEffect='copy';
+});
+document.addEventListener("dragleave", (event) => {
+  if (!hasDraggedFiles(event)) return;
+  packDragDepth = Math.max(0, packDragDepth - 1);
+  if (!packDragDepth) packDropOverlay.classList.remove("is-visible");
+});
+document.addEventListener("drop", (event) => {
+  if(!hasDraggedFiles(event)){
+    const raw=event.dataTransfer?.getData('text/plain')||event.dataTransfer?.getData('text/uri-list')||'';
+    if(!raw.trim().startsWith('authlib-injector:'))return;
+    event.preventDefault();
+    const url=externalAuthDrop(raw);
+    if(!url){notify('外置登录链接无效，请使用 HTTPS 认证服务器链接');return;}
+    if(document.querySelector('.external-drop-confirmation'))return;
+    const body=e('div','external-drop-confirmation');
+    body.append(e('p','','将添加下列外置认证服务器。登录时账户与密码会发送至此服务，请确认地址。'),e('p','game-data-path',url));
+    const modal=dialog('添加外置登录',body);
+    const add=button('添加并登录',async()=>{add.disabled=true;try{const server=await api('external.addServer',url);modal.close();externalLogin(()=>go('home'),server.id);}finally{add.disabled=false;}},'primary');
+    body.append(add,button('取消',()=>modal.close(),'quiet'));return;
+  }
+  if (!hasDraggedFiles(event)) return;
+  event.preventDefault();
+  packDragDepth = 0;
+  packDropOverlay.classList.remove("is-visible");
+  if ((event.target as Element | null)?.closest?.(".pack-dropzone")) return;
+  const files = Array.from(event.dataTransfer?.files ?? []);
+  if (files.length !== 1) { notify("一次只能导入一个整合包文件"); return; }
+  const file = files[0];
+  if (!/\.(mrpack|zip)$/i.test(file.name)) { notify("请选择 .mrpack 或 .zip 整合包文件"); return; }
+  const path = window.launcher.pathForFile(file);
+  if (!path) { notify("无法读取拖入文件，请重新拖入或使用整合包页的选择按钮"); return; }
+  render("packs");
+  main.firstElementChild?.dispatchEvent(new CustomEvent("pack-file-drop", { detail: path }));
+});
 function render(page: string) {
   if (!views[page]) return;
   state.page = page;
-  const navigationPage = page === 'instanceMods' || page === 'instanceSaves' ? 'library' : page;
+  const navigationPage = page === 'link' || page === 'help' ? 'about' : page === 'instanceMods' || page === 'instanceSaves' || page === 'instanceManage' ? 'library' : page;
   for (const item of Array.from(
     nav.querySelectorAll<HTMLElement>("[data-page]"),
   )) {

@@ -687,6 +687,18 @@ it("detailed update checks retain per-file provider failures", async () => {
   expect(result.updates.map(x=>x.fileName)).toEqual(["old.jar"]);
   expect(result.errors).toEqual([{fileName:"other.jar",error:"provider unavailable"}]);
 });
+it("persists per-Mod update locks, follows enable/disable renames and blocks updates",async()=>{
+ const f=await fixture();f.version("old","project");await f.tasks.wait(f.mods.install("i","old"));f.version("new","project");
+ const before=(await f.mods.list("i"))[0];
+ await f.mods.setUpdateLock("i",before.fileName,true,before.sha1);
+ expect((await f.mods.list("i"))[0].updateLocked).toBe(true);
+ expect((await f.mods.checkUpdatesDetailed("i")).updates).toHaveLength(1);
+ expect((await f.mods.batch("i","update",[{fileName:before.fileName,sha1:before.sha1,versionId:"new"}],{signal:new AbortController().signal,report:()=>{}}))[0].status).toBe("failed");
+ await f.mods.toggle("i",before.fileName,false);
+ const disabled=(await f.mods.list("i")).find(mod=>!mod.enabled)!;expect(disabled.updateLocked).toBe(true);
+ await f.mods.setUpdateLock("i",disabled.fileName,false,disabled.sha1);
+ expect((await f.mods.list("i")).find(mod=>mod.fileName===disabled.fileName)?.updateLocked).toBeUndefined();
+});
 it("strict batch IPC rejects unknown fields, aliases, excessive selections and arbitrary import paths", async () => {
  const f=await fixture(),router=new CommandRouter(); registerModCommands(router,f);
  await expect(router.invoke("mods.batch",{instanceId:"i",action:"remove",items:[{fileName:"a.jar",sha1:"a".repeat(40)}],extra:true})).rejects.toThrow("字段");

@@ -11,6 +11,8 @@ import { join, extname } from "node:path";
 import { randomUUID } from "node:crypto";
 import { pathToFileURL } from "node:url";
 import { noPayload, type CommandRouter } from "./ipc";
+import {sponsorUrl,minecraftSites} from '../shared/toolbox';
+import {DailyLotService} from './services/daily-lot';
 import type { InstanceService } from "./services/instances";
 const purposes = [
   "wallpaper",
@@ -51,13 +53,18 @@ export function registerUiCommands(
     if(Object.keys(d).some(k=>!['id','folder','relativePath','offset'].includes(k))||!['root','version','mods','saves','resourcepacks','screenshots'].includes(String(d.folder))||(d.relativePath!==undefined&&(typeof d.relativePath!=='string'||d.relativePath.length>4096))||(d.offset!==undefined&&(!Number.isSafeInteger(d.offset)||Number(d.offset)<0||Number(d.offset)>1_000_000)))throw Error('无效目录类型');
     return {id:instanceId(d.id),folder:d.folder as import('../shared/types').InstanceFolder,relativePath:d.relativePath as string|undefined,offset:d.offset as number|undefined};
   },d=>instanceFiles.browse(d.id,d.folder,d.relativePath,d.offset));
+  router.register('instances.openFolder',value=>{
+    if(!value||typeof value!=='object'||Array.isArray(value))throw Error('无效目录');const d=value as Record<string,unknown>;
+    if(Object.keys(d).some(k=>!['id','folder'].includes(k))||!['root','version','mods','saves','resourcepacks','screenshots'].includes(String(d.folder)))throw Error('无效目录类型');
+    return {id:instanceId(d.id),folder:d.folder as import('../shared/types').InstanceFolder};
+  },async d=>{const path=await instanceFiles.openFolder(d.id,d.folder);const error=await shell.openPath(path);if(error)throw Error(`无法打开目录：${error}`);});
   router.register('worlds.list',instanceId,id=>worldBackups.worlds(id));
-  const worldPayload=(value:unknown)=>{if(!value||typeof value!=='object'||Array.isArray(value))throw Error('无效存档参数');const d=value as Record<string,unknown>;if(Object.keys(d).some(k=>!['id','world'].includes(k))||typeof d.id!=='string'||!d.id||d.id.length>200||typeof d.world!=='string'||!d.world||d.world.length>200)throw Error('无效存档参数');return {id:d.id,world:d.world};};
-  const backupPayload=(value:unknown)=>{if(!value||typeof value!=='object'||Array.isArray(value))throw Error('无效存档参数');const d=value as Record<string,unknown>;if(Object.keys(d).some(k=>!['id','world','backupId'].includes(k))||typeof d.id!=='string'||!d.id||d.id.length>200||typeof d.world!=='string'||!d.world||d.world.length>200||typeof d.backupId!=='string'||d.backupId.length>64)throw Error('无效存档参数');return {id:d.id,world:d.world,backupId:d.backupId};};
+  const worldPayload=(value:unknown)=>{if(!value||typeof value!=='object'||Array.isArray(value))throw Error('无效存档参数');const d=value as Record<string,unknown>;if(Object.keys(d).some(k=>!['id','world','retentionCount'].includes(k))||typeof d.id!=='string'||!d.id||d.id.length>200||typeof d.world!=='string'||!d.world||d.world.length>200||(d.retentionCount!==undefined&&(!Number.isSafeInteger(d.retentionCount)||Number(d.retentionCount)<0||Number(d.retentionCount)>100)))throw Error('无效存档参数');return {id:d.id,world:d.world,retentionCount:d.retentionCount as number|undefined};};
+  const backupPayload=(value:unknown)=>{if(!value||typeof value!=='object'||Array.isArray(value))throw Error('无效存档参数');const d=value as Record<string,unknown>;if(Object.keys(d).some(k=>!['id','world','backupId','retentionCount'].includes(k))||typeof d.id!=='string'||!d.id||d.id.length>200||typeof d.world!=='string'||!d.world||d.world.length>200||typeof d.backupId!=='string'||d.backupId.length>64||(d.retentionCount!==undefined&&(!Number.isSafeInteger(d.retentionCount)||Number(d.retentionCount)<0||Number(d.retentionCount)>100)))throw Error('无效存档参数');return {id:d.id,world:d.world,backupId:d.backupId,retentionCount:d.retentionCount as number|undefined};};
   router.register('worldBackups.list',worldPayload,d=>worldBackups.list(d.id,d.world));
   router.register('worldBackups.usage',instanceId,id=>worldBackups.usage(id));
-  router.register('worldBackups.create',worldPayload,d=>worldBackups.create(d.id,d.world));
-  router.register('worldBackups.restore',backupPayload,d=>worldBackups.restore(d.id,d.world,d.backupId));
+  router.register('worldBackups.create',worldPayload,d=>worldBackups.create(d.id,d.world,d.retentionCount));
+  router.register('worldBackups.restore',backupPayload,d=>worldBackups.restore(d.id,d.world,d.backupId,d.retentionCount));
   router.register('worldBackups.delete',backupPayload,d=>worldBackups.delete(d.id,d.world,d.backupId));
   router.register('launch.export', value=>{
     if(!value||typeof value!=='object'||Array.isArray(value))throw Error('无效导出参数');
@@ -162,6 +169,17 @@ export function registerUiCommands(
   router.register("app.licenses", noPayload, async () =>
     readFile(join(__dirname, "../renderer/licenses.txt"), "utf8"),
   );
+  router.register('app.openProject',value=>{
+    if(value==='mengmiao-copyright')return mengmiaoArchiveUrl;
+    const project=projectCredits.find(project=>project.id===value);
+    if(!project)throw new Error('未知项目');
+    return project.url;
+  },async url=>{await shell.openExternal(url);});
+  router.register('app.openSponsor',noPayload,async()=>{await shell.openExternal(sponsorUrl);});
+  router.register('toolbox.openSite',value=>{const site=minecraftSites.find(site=>site.id===value);if(!site)throw Error('未知网站');return site.id;},async id=>{await shell.openExternal(minecraftSites.find(site=>site.id===id)!.url);});
+  const daily=new DailyLotService(join(app.getPath('userData'),'daily-lots.json'));
+  router.register('toolbox.dailyLot',noPayload,()=>daily.get());
+  router.register('toolbox.drawLot',noPayload,()=>daily.draw());
 }
 export function installWallpaperProtocol() {
   protocol.handle("zhumeng-wallpaper", (request) => {
@@ -177,3 +195,4 @@ export function installWallpaperProtocol() {
     );
   });
 }
+import {projectCredits,mengmiaoArchiveUrl} from '../shared/project-credits';

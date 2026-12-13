@@ -14,7 +14,8 @@ import type {
   ModBatchAction, ModBatchItem, ModBatchResult, ModUpdateCheck,
 } from "./content";
 export type UpdateChannel = 'preview' | 'stable';
-export interface UpdateStatus { currentVersion:string; channel:UpdateChannel; state:'idle'|'checking'|'current'|'available'|'error'; latest?:{version:string;releaseUrl:string;downloadUrl?:string}; checkedAt?:number; error?:string; }
+export interface UpdateStatus { currentVersion:string; channel:UpdateChannel; state:'idle'|'checking'|'current'|'available'|'error'; latest?:{version:string;releaseUrl:string;downloadUrl?:string;deltaUrl?:string}; checkedAt?:number; error?:string; }
+export interface DifferentialUpdateStatus { supported:boolean;state:'idle'|'planning'|'downloading'|'ready'|'error';version?:string;downloadedBytes:number;reusedBytes:number;totalBytes:number;error?:string }
 export interface Settings {
   navigationHidden: import('./navigation').NavigationPage[];
   titleText: string;
@@ -89,6 +90,7 @@ export interface Settings {
   javaArgs: string[];
   gameDirectory: string;
   microsoftClientId: string;
+  worldBackupRetentionCount: number;
 }
 export interface AppearanceProfile { id: string; name: string; settings: Partial<Settings>; }
 export type LoaderKind = "fabric" | "quilt" | "forge" | "neoforge";
@@ -179,6 +181,7 @@ export interface AccountSummary {
   uuid: string;
 }
 export type AccountAppearance =
+  | {accountId:string;source:'external';png:string;model:'classic'|'slim'}
   | {accountId:string;source:'custom';png:string;model:'classic'|'slim'}
   | { accountId: string; source: "official"; png: string }
   | {
@@ -228,6 +231,8 @@ export interface TaskSnapshot {
     "accounts.skinUpload":{payload:{id:string;png:string;model:'classic'|'slim'};result:import('./skin').SkinProfile};
     "accounts.skinCape":{payload:{id:string;capeId:string|null};result:import('./skin').SkinProfile};
     "app.copySupportInfo": {payload:undefined;result:void};
+    "app.supportEnvironment": {payload:undefined;result:string};
+    "app.copySupportReport": {payload:string;result:string};
     "app.openFeedback": {payload:undefined;result:void};
     "diagnostics.collect": {payload:string;result:{id:string;report:import('./diagnostics').DiagnosticReport}};
     "diagnostics.copy": {payload:string;result:boolean};
@@ -248,12 +253,22 @@ export interface TaskSnapshot {
   "app.openVerification": { payload: string; result: void };
   "updates.status": { payload: undefined; result: UpdateStatus };
   "updates.check": { payload: undefined; result: UpdateStatus };
+  "updates.differentialStatus": {payload:undefined;result:DifferentialUpdateStatus};
+  "updates.prepare": {payload:undefined;result:DifferentialUpdateStatus};
+  "updates.cancel": {payload:undefined;result:void};
+  "updates.apply": {payload:undefined;result:void};
   "updates.open": { payload: "release" | "download"; result: void };
   "app.licenses": { payload: undefined; result: string };
+  "app.openProject": { payload: string; result: void };
+  "app.openSponsor": {payload:undefined;result:void};
+  "toolbox.openSite": {payload:string;result:void};
+  "toolbox.dailyLot": {payload:undefined;result:import('./toolbox').DailyLotState};
+  "toolbox.drawLot": {payload:undefined;result:import('./toolbox').DailyLotState};
   "accounts.choosePcl": { payload: undefined; result: boolean };
   "accounts.list": { payload: undefined; result: AccountSummary[] };
   "accounts.appearance": { payload: string; result: AccountAppearance };
   "accounts.addLocal": { payload: string; result: AccountSummary };
+  "accounts.recoverUnreadableVault": { payload: undefined; result: { backupName: string } };
   "accounts.renameLocal": { payload: { id: string; name: string }; result: AccountSummary };
   "accounts.copyUserCode": { payload: string; result: void };
   "accounts.beginMicrosoftLogin": { payload: undefined; result: DeviceLogin };
@@ -378,6 +393,8 @@ export interface TaskSnapshot {
   "mods.batchResult": {payload:string;result:ModBatchResult[] | null};
   "mods.checkUpdatesDetailed": {payload:string;result:ModUpdateCheck};
   "mods.list": { payload: string; result: LocalMod[] };
+  "mods.preview": { payload: string; result: LocalMod[] };
+  "mods.display": { payload: string; result: LocalMod[] };
   "mods.checkUpdates": { payload: string; result: ModUpdate[] };
   "mods.import": {
     payload: { instanceId: string; path: string };
@@ -391,6 +408,8 @@ export interface TaskSnapshot {
     payload: { instanceId: string; fileName: string; enabled: boolean };
     result: void;
   };
+  "mods.updateLock": {payload:{instanceId:string;fileName:string;sha1:string;locked:boolean};result:void};
+  "mods.updateLocks": {payload:{instanceId:string;items:ModBatchItem[];locked:boolean};result:void};
   "tasks.list": { payload: undefined; result: TaskSnapshot[] };
   "tasks.cancel": { payload: string; result: void };
   "tasks.retry": { payload: string; result: string };
@@ -423,6 +442,7 @@ export interface TaskSnapshot {
   "instances.mergeFavorites": {payload:string[];result:void};
   "instances.components": {payload:string;result:InstanceComponents};
   "instances.unregister": {payload:string;result:void};
+  "instances.duplicate": {payload:{id:string;name:string};result:string};
   "instances.deletePlan": {payload:string;result:InstanceDeletePlan};
   "instances.delete": {payload:{token:string;externalGamesClosed:boolean};result:void};
   "instances.repair": {payload:string;result:string};
@@ -437,11 +457,12 @@ export interface TaskSnapshot {
   "instances.cover": {payload:string;result:string|null};
   "instances.clearCover": {payload:string;result:Instance};
   "instances.browseFolder": {payload:{id:string;folder:InstanceFolder;relativePath?:string;offset?:number};result:InstanceFolderListing};
+  "instances.openFolder": {payload:{id:string;folder:InstanceFolder};result:void};
   "worlds.list": {payload:string;result:string[]};
   "worldBackups.list": {payload:{id:string;world:string};result:WorldBackup[]};
   "worldBackups.usage": {payload:string;result:{backups:number;bytes:number}};
-  "worldBackups.create": {payload:{id:string;world:string};result:WorldBackup};
-  "worldBackups.restore": {payload:{id:string;world:string;backupId:string};result:WorldBackup|null};
+  "worldBackups.create": {payload:{id:string;world:string;retentionCount?:number};result:WorldBackup};
+  "worldBackups.restore": {payload:{id:string;world:string;backupId:string;retentionCount?:number};result:WorldBackup|null};
   "worldBackups.delete": {payload:{id:string;world:string;backupId:string};result:void};
   "instances.isolation": {payload:{id:string;isolated:boolean};result:Instance};
   "instances.import": { payload: string; result: Instance[] };
@@ -490,6 +511,7 @@ export interface LauncherNotice {
   group: string;
 }
 export interface LauncherBridge {
+  pathForFile: (file: File) => string;
   invoke<K extends keyof CommandMap>(
     command: K,
     payload: CommandMap[K]["payload"],

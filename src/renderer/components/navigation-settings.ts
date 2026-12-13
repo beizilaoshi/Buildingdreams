@@ -1,6 +1,6 @@
 import {api,state,panel,e,input,field,button} from '../ui';
 import {NAVIGATION_PAGES} from '../../shared/navigation';
-const labels=['首页','游戏库','下载','模组','整合包','个性化','设置','关于'];
+const labels=['首页','游戏库','下载','模组','整合包','综合','个性化','设置','关于'];
 export function navigationSettingsCard():HTMLElement{
  const card=panel('导航与标题栏','可隐藏任意导航入口；按 F12 临时显示全部，再按一次恢复。隐藏入口不会停用对应功能。');
  const title=input(state.settings.titleText);title.maxLength=60;

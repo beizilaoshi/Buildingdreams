@@ -11,6 +11,15 @@ test('clamps opacity to the display range', async () => {
   expect((await store.patch({ glassOpacity: 5 })).glassOpacity).toBe(1);
   expect((await store.patch({ glassOpacity: -2 })).glassOpacity).toBe(0);
 });
+test('validates and persists the world backup retention count', async () => {
+  const path = join(dir, 'settings.json');
+  const store = new SettingsStore(path);
+  expect((await store.read()).worldBackupRetentionCount).toBe(0);
+  await store.patch({ worldBackupRetentionCount: 5 });
+  expect((await new SettingsStore(path).read()).worldBackupRetentionCount).toBe(5);
+  await expect(store.patch({ worldBackupRetentionCount: 1.5 })).rejects.toThrow();
+  expect((await store.patch({ worldBackupRetentionCount: 101 })).worldBackupRetentionCount).toBe(100);
+});
 test('persists reduced motion across store instances', async () => {
   await new SettingsStore(join(dir, 'settings.json')).patch({ reducedMotion: true });
   expect((await new SettingsStore(join(dir, 'settings.json')).read()).reducedMotion).toBe(true);

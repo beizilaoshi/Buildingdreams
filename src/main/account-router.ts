@@ -24,6 +24,7 @@ export function registerAccountCommands(
   router.register("accounts.list", noPayload, async () => [...await accounts.list(), ...await external?.list() ?? []]);
   router.register("accounts.appearance", text, (id) => external?.owns(id) ? external.appearance(id) : accounts.appearance(id));
   router.register("accounts.addLocal", text, (name) => accounts.addLocal(name));
+  router.register("accounts.recoverUnreadableVault", noPayload, () => accounts.recoverUnreadableVault());
   router.register(
     "accounts.renameLocal",
     (value) => {

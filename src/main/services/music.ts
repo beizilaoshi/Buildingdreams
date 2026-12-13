@@ -30,3 +30,4 @@ export class MusicService {
  clear(){return this.mutate(async()=>{this.paths=[];});}
  async resolve(id:string){await this.load();await this.writes;const path=this.tokens.get(id);if(!path||!this.paths.includes(path))return null;try{return await approvedMusicPath(path);}catch{return null;}}
 }
+

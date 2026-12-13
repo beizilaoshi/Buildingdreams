@@ -1,5 +1,5 @@
 import { beforeEach, afterEach, expect, test } from "vitest";
-import { mkdtemp, rm, readFile, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, readFile, writeFile, readdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createCipheriv, createDecipheriv } from "node:crypto";
@@ -53,6 +53,22 @@ test("local account appearance is explicit default and performs no network reque
     reason: "local",
   });
   expect(requests).toHaveLength(0);
+});
+test("unreadable account vault is preserved before an explicit reset and local account creation", async () => {
+  const file = join(dir, "accounts.vault");
+  const original = Buffer.from("unreadable encrypted bytes");
+  await writeFile(file, original);
+  const brokenProtector = { ...protector, decryptString: () => { throw new Error("cannot decrypt"); } };
+  const s = service("12345678-1234-1234-1234-123456789abc", brokenProtector);
+  await expect(s.addLocal("beizi")).rejects.toThrow("系统加密数据无法解密");
+  const { backupName } = await s.recoverUnreadableVault();
+  expect(backupName).toMatch(/^accounts\.vault\.unreadable-/);
+  expect(await readFile(join(dir, backupName))).toEqual(original);
+  const account = await s.addLocal("beizi");
+  expect(account.name).toBe("beizi");
+  const reloaded = new AccountService(file, protector, async () => "", fetch, () => now);
+  expect(await reloaded.list()).toEqual([account]);
+  expect(await readdir(dir)).toContain(backupName);
 });
 function success(items = [{ name: "game_minecraft" }]) {
   return [

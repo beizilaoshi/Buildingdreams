@@ -13,12 +13,12 @@ import {
   refresh,
   notify,
 } from "../ui";
-import { dialog } from "../components/dialog";
-import { instanceWorkspace, directoryWorkspace } from '../components/instance-workspace';
+import { directoryWorkspace } from '../components/instance-workspace';
 import '../components/instance-workspace.css';
-import { showDiagnostics } from '../components/diagnostics';
 import { gameVersionNotice } from '../components/game-version-notice';
-import { openInstanceFileBrowser } from '../components/instance-file-browser';
+import { dialog } from '../components/dialog';
+import copyIcon from 'lucide-static/icons/copy.svg?raw';
+function copyGlyph(){const template=document.createElement('template');template.innerHTML=copyIcon.trim();const svg=template.content.firstElementChild as SVGElement;svg.setAttribute('aria-hidden','true');svg.setAttribute('focusable','false');return svg;}
 export function library() {
   const node = e("div");
   node.append(heading("游戏库", "把每一次出发，都留在这里。"));
@@ -88,6 +88,20 @@ export function library() {
       select.dataset.selectInstance = item.id;
       select.setAttribute('aria-pressed', String(isCurrent));
       secondary.append(select);
+      const duplicate=button('',()=>{
+        const name=input(`${item.name} 副本`,'新实例名称');name.maxLength=100;
+        const modal=dialog('复制游戏实例',e('div','form-stack', '请先关闭该实例正在运行的 Minecraft。完整游戏数据会复制到独立目录，游戏版本文件继续共用，存档、Mod 与配置会分开。'));
+        modal.append(field('副本名称',name));
+        modal.append(button('开始复制',async()=>{
+          const value=name.value.trim();if(!value){notify('请输入副本名称');name.focus();return;}
+          modal.close();
+          try{
+            const taskId=await api('instances.duplicate',{id:item.id,name:value});notify('已开始复制；可在顶部任务栏查看进度。');
+            while(true){await new Promise(resolve=>setTimeout(resolve,500));const tasks=await api('tasks.list',undefined),task=tasks.find(entry=>entry.id===taskId);if(!task)break;if(task.status==='completed'){await refresh();notify(`“${value}”已复制完成。`);break;}if(task.status==='failed'||task.status==='cancelled'){notify(task.error??'复制未完成');break;}}
+          }catch(error){notify(error instanceof Error?error.message:String(error));}
+        },'primary'));
+        name.focus();
+      },'quiet icon-button instance-duplicate');duplicate.append(copyGlyph());duplicate.title='复制实例';duplicate.setAttribute('aria-label','复制实例');secondary.append(duplicate);
       const favorite = button(
           state.favorites.has(item.id) ? "★" : "☆",
           async () => {
@@ -99,49 +113,16 @@ export function library() {
       favorite.title = state.favorites.has(item.id) ? "取消收藏" : "加入收藏";
       favorite.setAttribute("aria-label", favorite.title);
       secondary.append(favorite);
-      secondary.append(button("目录", () => openInstanceFileBrowser(item.id, "root"), "quiet"));
-      actions.append(button('管理游戏', () => {
+      secondary.append(button("目录", () => api('instances.openFolder',{id:item.id,folder:'root'}).catch(error=>notify(`打开目录失败：${String(error)}`)), "quiet"));
+      const management=e('div','game-card-management');
+      management.append(button('版本设置', () => {
+        state.instanceId=item.id;localStorage.setItem('instance',item.id);go('instanceManage');
+      }, 'quiet version-settings-entry'),button('切换加载器',()=>{
         state.instanceId=item.id;localStorage.setItem('instance',item.id);
-        const management = e('div');
-        management.append(instanceWorkspace(item,()=>render()),button('崩溃诊断',()=>showDiagnostics(item.id),'quiet'));
-        management.append(
-        button(
-          "更改数据目录",
-          async () => {
-            const gameDir = await api("dialog.choose", "game");
-            if (!gameDir) return;
-            await api("instances.mapGameDirectory", { id: item.id, gameDir });
-            await refresh();
-            managementDialog.close();
-            render();
-            notify("已更新数据目录映射，原文件保留在原处");
-          },
-          "quiet",
-        ),
-        button(
-          "日志",
-          async () => {
-            const logs = await api("launch.logs", item.id);
-            const pre = e(
-              "pre",
-              "logs",
-              logs
-                .map(
-                  (x) =>
-                    `${new Date(x.time).toLocaleTimeString()} ${x.type === "exit" ? `${x.code === 0 && !x.signal ? "游戏正常退出" : "游戏异常退出"} · 退出码 ${x.code ?? "无"} · 信号 ${x.signal ?? "无"}` : (x.text ?? x.type)}`,
-                )
-                .join("\n") || "尚无启动日志。",
-            );
-            dialog(item.name + " · 启动日志", pre);
-          },
-          "quiet",
-        ),
-      );
-        const managementDialog = dialog(item.name + ' · 管理游戏', management);
-      }, 'quiet'));
-      const manage = actions.lastElementChild!;
-      secondary.append(manage);
+        sessionStorage.setItem(`manage-tab:${item.id}`,'4');go('instanceManage');
+      },'quiet loader-settings-entry'));
       actions.append(secondary);
+      actions.append(management);
       card.append(actions);
       grid.append(card);
     }

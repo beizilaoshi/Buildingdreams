@@ -1,18 +1,12 @@
-import { localMods } from "../components/local-mods";
 import type { ContentKind } from "../../shared/content";
 import { choice } from "../components/choice";
 import { contentSearch } from "../components/content-browser";
-import { e, heading, panel, instancePicker } from "../ui";
+import { e, heading } from "../ui";
 export function mods() {
   const node = e("div", "mods-view");
   node.append(
-    heading("模组", "寻找契合版本的模组，也照顾已经安装的每一份创意。"),
+    heading("模组", "发现与收藏模组，通过快速安装选择目标游戏。"),
   );
-  const current = panel("当前实例");
-  current.append(instancePicker());
-  const local = localMods();
-  node.addEventListener("mods-refresh", () => local.dispatchEvent(new Event("mods-refresh")));
-  current.append(local);
   const categories = choice(
     [
       ["mod", "Mod"],
@@ -26,10 +20,9 @@ export function mods() {
   const browser = e("div");
   const showCategory = () => {
     browser.replaceChildren(contentSearch(categories.value as ContentKind));
-    current.hidden = categories.value !== "mod";
   };
   categories.onchange = showCategory;
   showCategory();
-  node.append(categories, browser, current);
+  node.append(categories, browser);
   return node;
 }

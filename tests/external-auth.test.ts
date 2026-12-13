@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { ExternalAccountService } from '../src/main/services/external-accounts';
+import {PNG} from 'pngjs';
 const dirs: string[] = [];
 const protect = { isEncryptionAvailable: () => true, encryptString: (s: string) => Buffer.from(Buffer.from(s).map(x => x ^ 91)), decryptString: (b: Buffer) => Buffer.from(b).map(x => x ^ 91).toString() };
 const profile = { id: '0123456789abcdef0123456789abcdef', name: 'Alice' };
@@ -63,4 +64,25 @@ test('encrypted malformed vaults fail closed before exposing extra secrets or or
  const {service,dir}=await fixture([metadata(),json(credential())]);const server=await service.addServer('example.org');await service.login({serverId:server.id,username:'u',password:'p'});const valid=JSON.parse(protect.decryptString(await readFile(join(dir,'vault'))));
  const broken=[{...valid,accessToken:'LEAK_TOP'},{...valid,servers:[{...valid.servers[0],accessToken:'LEAK_SERVER'}]},{...valid,servers:[{...valid.servers[0],url:'http://example.org/'}]},{...valid,accounts:[{...valid.accounts[0],serverId:'missing'}]},{...valid,accounts:[{...valid.accounts[0],profile:{...valid.accounts[0].profile,clientToken:'LEAK_PROFILE'}}]},{...valid,accounts:[{...valid.accounts[0],credential:{...valid.accounts[0].credential,password:'LEAK_PASSWORD'}}]},{...valid,servers:[valid.servers[0],valid.servers[0]]},{...valid,accounts:[valid.accounts[0],valid.accounts[0]]},{...valid,accounts:[{...valid.accounts[0],credential:{...valid.accounts[0].credential,selectedProfile:{id:'f'.repeat(32),name:'Foreign'}}}]}];
  for(const vault of broken){await writeFile(join(dir,'vault'),protect.encryptString(JSON.stringify(vault)));const loaded=new ExternalAccountService(join(dir,'vault'),join(dir,'agent'),protect);await expect(loaded.servers()).rejects.toThrow('保险库无法读取');await expect(loaded.list()).rejects.toThrow('保险库无法读取');}
+});
+
+test('external appearance fetches public profile and approved skin, coalesces and caches requests',async()=>{
+ const texture={profileId:profile.id,textures:{SKIN:{url:'https://example.org/skin.png',metadata:{model:'slim'}}}};
+ const png=PNG.sync.write(new PNG({width:64,height:64}));
+ const {service,requests}=await fixture([metadata(),json(credential()),metadata(),json({...profile,properties:[{name:'textures',value:Buffer.from(JSON.stringify(texture)).toString('base64')}]}),new Response(new Uint8Array(png))]);
+ const server=await service.addServer('https://example.org');const login=await service.login({serverId:server.id,username:'u',password:'p'});
+ if(login.status!=='completed')throw Error('Expected account');
+ const [a,b]=await Promise.all([service.appearance(login.account.id),service.appearance(login.account.id)]);
+ expect(a).toMatchObject({source:'external',model:'slim'});expect(a).toEqual(b);expect(await service.appearance(login.account.id)).toEqual(a);
+ expect(requests).toHaveLength(5);expect(requests.slice(2).every(r=>r.body===null)).toBe(true);
+ expect(requests[3].url).toContain('/sessionserver/session/minecraft/profile/'+profile.id);
+ expect(requests[4].url).toBe('https://example.org/skin.png');
+});
+
+test('external appearance does not fetch a texture outside server-declared domains',async()=>{
+ const texture={profileId:profile.id,textures:{SKIN:{url:'https://untrusted.invalid/skin.png'}}};
+ const {service,requests}=await fixture([metadata(),json(credential()),metadata(),json({...profile,properties:[{name:'textures',value:Buffer.from(JSON.stringify(texture)).toString('base64')}]})]);
+ const server=await service.addServer('https://example.org');const login=await service.login({serverId:server.id,username:'u',password:'p'});
+ if(login.status!=='completed')throw Error('Expected account');
+ expect(await service.appearance(login.account.id)).toMatchObject({source:'default',reason:'unavailable'});expect(requests).toHaveLength(4);
 });

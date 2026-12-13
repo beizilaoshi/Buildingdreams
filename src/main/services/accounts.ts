@@ -2,7 +2,7 @@ import type { PclProvider, PclAttempt } from "./pcl-bridge";
 import type { PclCredential } from "./pcl-protocol";
 import { createHash, randomUUID } from "node:crypto";
 import { readFile, writeFile, rename, mkdir } from "node:fs/promises";
-import { dirname } from "node:path";
+import { dirname, basename, join } from "node:path";
 import { AppearanceService, activeTexture } from "./appearance";
 import type {
   AccountSummary,
@@ -80,17 +80,55 @@ export class AccountService {
   private async load(): Promise<void> {
     if (this.loaded) return;
     this.encryption();
+    let encrypted: Buffer;
     try {
-      const parsed = JSON.parse(
-        this.protector.decryptString(await readFile(this.file)),
-      );
+      encrypted = await readFile(this.file);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+        this.accounts = [];
+        this.loaded = true;
+        return;
+      }
+      throw new Error("账户保险库文件无法读取");
+    }
+    try {
+      const parsed = JSON.parse(this.protector.decryptString(encrypted));
       if (!Array.isArray(parsed)) throw new Error();
       this.accounts = parsed;
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "ENOENT")
-        throw new Error("账户保险库无法读取");
+    } catch {
+      throw new Error("账户保险库无法读取：系统加密数据无法解密或数据格式损坏");
     }
     this.loaded = true;
+  }
+  recoverUnreadableVault(): Promise<{ backupName: string }> {
+    return this.serialized(async () => {
+      if (this.loaded) throw new Error("账户保险库当前可读取，无需重建");
+      this.encryption();
+      let encrypted: Buffer;
+      try {
+        encrypted = await readFile(this.file);
+      } catch {
+        throw new Error("找不到需要备份的旧账户保险库，请重试保存");
+      }
+      try {
+        const parsed = JSON.parse(this.protector.decryptString(encrypted));
+        if (!Array.isArray(parsed)) throw new Error();
+        this.accounts = parsed;
+        this.loaded = true;
+        return { backupName: "" };
+      } catch {}
+      const backupName = `${basename(this.file)}.unreadable-${this.now()}-${randomUUID()}.bak`;
+      const backup = join(dirname(this.file), backupName);
+      await writeFile(backup, encrypted, { flag: "wx", mode: 0o600 });
+      try {
+        await this.save([]);
+        this.loaded = true;
+      } catch (error) {
+        this.accounts = [];
+        throw error;
+      }
+      return { backupName };
+    });
   }
   private async save(accounts = this.accounts): Promise<void> {
     this.encryption();

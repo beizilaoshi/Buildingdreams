@@ -55,6 +55,7 @@ export function localAccountDialog(
     error.textContent = "";
   };
   let busy = false;
+  let recoveryButton: HTMLButtonElement | undefined;
   const save = button("保存", () => submit(), "primary");
   body.append(
     save,
@@ -80,10 +81,35 @@ export function localAccountDialog(
       if (!account) selectAccount(result);
       await refresh();
       if (!modal.open) return;
+      recoveryButton?.remove();
       modal.close();
       done();
     } catch (err) {
-      if (modal.open) error.textContent = message(err);
+      if (modal.open) {
+        const detail = message(err);
+        error.textContent = detail;
+        if (!account && detail.includes("账户保险库无法读取") && !recoveryButton) {
+          const warning = e("p", "muted", "这会把无法解密的旧账号库原样备份，随后创建新的账号库。备份仍保留在应用数据目录中，但旧账号凭据无法由当前系统解密。确定继续后会自动添加此本地账号。");
+          recoveryButton = button("备份旧账号库并继续", async () => {
+            if (busy) return;
+            recoveryButton!.disabled = true;
+            error.textContent = "正在安全备份旧账号库…";
+            try {
+              const backup = await api("accounts.recoverUnreadableVault", undefined);
+              error.textContent = backup.backupName
+                ? `旧账号库已备份为 ${backup.backupName}，正在添加本地账号…`
+                : "账号库已恢复读取，正在添加本地账号…";
+              recoveryButton?.remove();
+              recoveryButton = undefined;
+              await submit();
+            } catch (recoveryError) {
+              error.textContent = message(recoveryError);
+              if (recoveryButton) recoveryButton.disabled = false;
+            }
+          }, "quiet");
+          body.append(warning, recoveryButton);
+        }
+      }
     } finally {
       busy = false;
       save.disabled = false;

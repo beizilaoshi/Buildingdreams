@@ -1,5 +1,6 @@
 import type { Settings } from "../../shared/types";
 import { api, e, button } from "../ui";
+import {OPENING_DURATION,openingParticles,openingParticleStyles} from '../../shared/opening-visuals';
 let cancelOpening: (() => void) | undefined;
 /** Show the separate native logo splash, then reveal the ready app window from the center. */
 export async function revealStartupWindow(settings: Settings): Promise<void> {
@@ -43,13 +44,16 @@ export async function playOpening(settings: Settings): Promise<void> {
   document.documentElement.classList.add("opening-active");
   const focus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   const speed = Math.max(.0625, Math.min(16, settings.openingSpeed * settings.animationSpeed || 1));
-  const hold = 1250 / speed, logoOut = 220 / speed, reveal = 1150 / speed;
+  const logoOut = 150 / speed, reveal = 250 / speed,hold=Math.max(0,OPENING_DURATION-logoOut-reveal);
   await new Promise<void>(resolve => {
     const node = e('div', `opening ${settings.openingTheme}`);
     node.setAttribute('role', 'dialog'); node.setAttribute('aria-label', '筑梦开场');
     const identity = e('div', 'opening-identity');
     const mark = document.createElement('img'); mark.src = './assets/logos/zhumeng-mengmiao.png'; mark.alt = '筑梦标识';
     identity.append(mark);
+    if(settings.particles){const style=document.createElement('style');style.textContent=openingParticleStyles;const field=e('div');field.innerHTML=openingParticles();identity.append(style,field.firstElementChild!);}
+    identity.style.position='relative';
+    mark.style.width='164px';mark.style.height='164px';
     const animations: Animation[] = [];
     let timer: ReturnType<typeof setTimeout>;
     let finished = false;
@@ -90,3 +94,4 @@ export async function playOpening(settings: Settings): Promise<void> {
     }, hold);
   });
 }
+

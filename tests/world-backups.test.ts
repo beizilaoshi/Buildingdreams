@@ -40,6 +40,17 @@ it('reports backup storage usage across every saved world',async()=>{
  expect(await backups.usage(item.id)).toEqual({backups:1,bytes:6});
 });
 
+it('retains only the configured number of newest backups for a world',async()=>{
+ const root=await fixture(),data=await mkdtemp(join(tmpdir(),'zhumeng-world-backup-retention-'));roots.push(root,data);
+ const instances=new InstanceService(),[item]=await instances.importDirectory(root),world=join(item.gameDir,'saves','Dream');await mkdir(world,{recursive:true});
+ const backups=new WorldBackupService(instances,join(data,'backups'));
+ const first=await backups.create(item.id,'Dream',2);await new Promise(resolve=>setTimeout(resolve,5));
+ const second=await backups.create(item.id,'Dream',2);await new Promise(resolve=>setTimeout(resolve,5));
+ const third=await backups.create(item.id,'Dream',2);
+ expect((await backups.list(item.id,'Dream')).map(x=>x.id)).toEqual([third.id,second.id]);
+ await expect(backups.delete(item.id,'Dream',first.id)).rejects.toThrow();
+});
+
 it('ignores backup metadata with impossible storage counters',async()=>{
  const root=await fixture(),data=await mkdtemp(join(tmpdir(),'zhumeng-world-backup-invalid-usage-'));roots.push(root,data);
  const instances=new InstanceService(),[item]=await instances.importDirectory(root),backupRoot=join(data,'backups'),backups=new WorldBackupService(instances,backupRoot);

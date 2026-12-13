@@ -12,3 +12,4 @@ test('music real IPC, restricted protocol, playback and persisted card controls'
  await page.reload();await page.waitForSelector('.home-intro');await page.keyboard.press('Escape');await page.getByRole('button',{name:'个性化',exact:true}).click();await expect(page.locator('[data-music-panel] input[type=range]')).toHaveValue('31');
  }finally{await app.close();await rm(data,{recursive:true,force:true});}
 });
+

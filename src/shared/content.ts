@@ -75,13 +75,18 @@ export interface ContentVersion {
   }[];
 }
 export interface LocalMod {
+  icon?: string;
   name?: string;
+  chineseName?: string;
+  modId?: string;
   version?: string;
   loader?: "fabric" | "quilt" | "forge" | "neoforge";
   provider?: ContentProvider;
   parseWarning?: string;
   fileName: string;
   enabled: boolean;
+  /** User pin prevents automated/batch updates until explicitly unlocked. */
+  updateLocked?: boolean;
   projectId?: string;
   versionId?: string;
   sha1: string;
@@ -132,5 +137,5 @@ export function newPackName(value: string): string {
 }
 export type ModBatchAction = "enable" | "disable" | "remove" | "update";
 export interface ModBatchItem { fileName: string; sha1: string; versionId?: string }
-export interface ModBatchResult { fileName: string; status: "completed" | "failed" | "skipped"; reason?: "previously-completed"; error?: string }
+export interface ModBatchResult { fileName: string; status: "completed" | "failed" | "skipped"; reason?: "previously-completed" | "update-locked"; error?: string }
 export interface ModUpdateCheck { updates: ModUpdate[]; errors: {fileName: string; error: string}[] }

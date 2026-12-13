@@ -78,6 +78,47 @@ test("offline modal validates Enter, duplicates and direct home rename preserves
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
+test("homepage shows an interactive 3D preview for the selected local skin", async () => {
+  await page.evaluate(async () => {
+    const player = await window.launcher.invoke("accounts.addLocal", "SkinViewer");
+    const texture = document.createElement("canvas");
+    texture.width = texture.height = 64;
+    const context = texture.getContext("2d")!;
+    context.fillStyle = "#385d9c"; context.fillRect(0, 0, 64, 64);
+    context.fillStyle = "#f3c9aa"; context.fillRect(8, 8, 8, 8); context.fillRect(40, 8, 8, 8);
+    context.fillStyle = "#e9e4f4"; context.fillRect(20, 20, 8, 12);
+    await window.launcher.invoke("accounts.skinLocal", { id: player.id, png: texture.toDataURL("image/png"), model: "classic" });
+    localStorage.setItem("account", player.id);
+    localStorage.setItem("accountSelection", JSON.stringify({ kind: "local", local: player.id }));
+  });
+  await page.reload();
+  await page.waitForSelector(".home-intro");
+  await expect(page.locator(".avatar-skin-3d")).toBeVisible();
+  const avatarLayout = await page.evaluate(() => {
+    const rect = (selector: string) => document.querySelector(selector)!.getBoundingClientRect().toJSON();
+    return { canvas: rect(".avatar-skin-3d"), status: rect(".avatar-status"), player: rect(".player-avatar"), summary: rect(".player-summary"), info: rect(".player-info"), actions: rect(".account-actions"), card: rect(".home-account") };
+  });
+  expect(avatarLayout.status.top - avatarLayout.canvas.bottom, JSON.stringify(avatarLayout)).toBeLessThan(20);
+  expect(avatarLayout.summary.height, JSON.stringify(avatarLayout)).toBeLessThan(120);
+  expect(avatarLayout.actions.top - avatarLayout.summary.bottom, JSON.stringify(avatarLayout)).toBeLessThan(50);
+  expect(avatarLayout.card.height, JSON.stringify(avatarLayout)).toBeLessThan(300);
+  await expect(page.locator(".avatar-skin-3d")).toHaveAttribute("aria-label", "SkinViewer 的 3D Minecraft 皮肤预览，可拖动旋转");
+  await expect(page.locator(".avatar-status")).toContainText("拖动旋转");
+  await page.screenshot({ path: evidence + "/homepage-3d-skin.png" });
+});
+test("accounts without a skin show the Steve default avatar", async () => {
+  await page.evaluate(async () => {
+    const player = await window.launcher.invoke("accounts.addLocal", "StevePlayer");
+    localStorage.setItem("account", player.id);
+    localStorage.setItem("accountSelection", JSON.stringify({ kind: "local", local: player.id }));
+  });
+  await page.reload();
+  await page.waitForSelector(".home-intro");
+  await expect(page.locator(".avatar-head")).toBeVisible();
+  await expect(page.locator(".avatar-head")).toHaveAttribute("aria-label", "StevePlayer 的 Steve 默认头像");
+  await expect(page.locator(".avatar-status")).toHaveText("Steve 头像");
+  await expect(page.locator(".avatar-skin-3d")).toBeHidden();
+});
 async function fixture() {
   await app.evaluate((_e, cwd) => {
     const req = (process as any).mainModule.require.bind(
@@ -128,12 +169,35 @@ async function fixture() {
         return;
       }
       if (command === "accounts.cancelMicrosoftLogin") return;
+      if (command === "accounts.addLocal" && f.unreadableVault) {
+        f.unreadableVault = false;
+        throw Error("账户保险库无法读取：系统加密数据无法解密或数据格式损坏");
+      }
+      if (command === "accounts.recoverUnreadableVault") {
+        f.calls.push({ command, payload });
+        return { backupName: "accounts.vault.unreadable-test.bak" };
+      }
       if (command === "accounts.addLocal" && f.holdLocal)
         await new Promise((r) => (f.releaseLocal = r));
       return original.call(this, command, payload);
     };
   }, process.cwd());
 }
+test("unreadable account vault offers an explicit backup and resumes local account creation", async () => {
+  await fixture();
+  await app.evaluate(() => ((globalThis as any).accountsFixture.unreadableVault = true));
+  await page.getByRole("button", { name: "登录 / 添加账号 →", exact: true }).click();
+  await page.getByRole("button", { name: "添加本地账号", exact: true }).click();
+  const modal = page.getByRole("dialog", { name: "添加本地账号", exact: true });
+  await modal.getByLabel("本地玩家名").fill("beizi");
+  await modal.getByLabel("本地玩家名").press("Enter");
+  await expect(modal.getByRole("alert")).toContainText("系统加密数据无法解密");
+  await expect(modal).toContainText("旧账号凭据无法由当前系统解密");
+  await modal.getByRole("button", { name: "备份旧账号库并继续", exact: true }).click();
+  await expect(modal).toHaveCount(0);
+  expect(await app.evaluate(() => (globalThis as any).accountsFixture.calls.some((c: any) => c.command === "accounts.recoverUnreadableVault"))).toBe(true);
+  await expect.poll(() => page.evaluate(async () => (await window.launcher.invoke("accounts.list", undefined)).some(account => account.name === "beizi"))).toBe(true);
+});
 test("Microsoft immediate pending, automatic copy/open, failures, retry and persisted success", async () => {
   await fixture();
   await page
@@ -446,10 +510,15 @@ test('skin workbench labels local customization honestly and offers model select
  await page.getByRole('button',{name:'登录 / 添加账号 →',exact:true}).click();
  await page.getByRole('button',{name:'添加本地账号',exact:true}).click();
  await page.getByLabel('本地玩家名').fill('Alex');await page.getByLabel('本地玩家名').press('Enter');
+ await page.evaluate(async()=>{const [player]=await window.launcher.invoke('accounts.list',undefined);const texture=document.createElement('canvas');texture.width=texture.height=64;const context=texture.getContext('2d')!;context.fillStyle='#4266a5';context.fillRect(0,0,64,64);context.fillStyle='#f3c9aa';context.fillRect(8,8,8,8);context.fillRect(40,8,8,8);await window.launcher.invoke('accounts.skinLocal',{id:player.id,png:texture.toDataURL('image/png'),model:'classic'});});
  await page.getByRole('button',{name:'皮肤管理',exact:true}).click();
  const modal=page.getByRole('dialog',{name:'皮肤管理 · Alex'});
- await expect(modal).toContainText('不会改变游戏内皮肤');
+ await expect(modal).toContainText('不会改变原版 Minecraft 的游戏内皮肤');
+ await expect(modal.locator('.skin-model-preview')).toBeVisible();
+ await expect(modal.getByText('3D 预览 · 拖动旋转')).toBeVisible();
+ expect(await modal.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
  await expect(modal.getByLabel('角色模型')).toHaveValue('classic');
+ await page.screenshot({path:evidence+'/skin-workbench-3d.png'});
  await modal.getByLabel('角色模型').selectOption('slim');
  await expect(modal.getByRole('button',{name:'应用启动器头像'})).toBeDisabled();
 });

@@ -4,7 +4,7 @@ import { api, state, e, button, field, input, refresh, notify, persistFavorite, 
 import { dialog } from './dialog';
 import { launchSettingsCard } from './launch-settings';
 import { exportLaunchButton } from './launch-controls';
-import { openInstanceFileBrowser } from './instance-file-browser';
+import { localMods } from './local-mods';
 
 export function instanceWorkspace(item: Instance, changed: () => void): HTMLElement {
   const body=e('div','instance-workspace');
@@ -29,7 +29,7 @@ export function instanceWorkspace(item: Instance, changed: () => void): HTMLElem
   const folders=e('section','instance-workspace-card');folders.append(e('h3','','游戏文件'),button('打开存档管理页面',()=>{body.closest('dialog')?.close();state.instanceId=item.id;localStorage.setItem('instance',item.id);go('instanceSaves');},'primary'));
   const links=e('div','row');
   for(const [folder,label] of [['version','版本文件夹'],['root','游戏数据目录'],['saves','存档'],['mods','Mod 文件夹'],['resourcepacks','资源包'],['screenshots','截图']] as const)
-    links.append(button(label,()=>openInstanceFileBrowser(item.id,folder),'quiet'));
+    links.append(button(label,()=>api('instances.openFolder',{id:item.id,folder}).catch(error=>notify(`打开目录失败：${String(error)}`)),'quiet'));
   folders.append(links,button('选择自定义图标',async()=>{if(await api('instances.chooseIcon',item.id)){await refresh();changed();notify('游戏图标已更新');}},'quiet'));
   if(item.icon)folders.append(button('恢复自动图标',async()=>{await api('instances.clearIcon',item.id);await refresh();changed();notify('已恢复自动图标');},'quiet'));
   const settings=e('section','instance-workspace-card');settings.append(e('h3','','设置'),e('p','muted','设置仅作用于当前版本；窗口、内存、语言、服务器和启动选项可以覆盖全局值。'));
@@ -41,14 +41,62 @@ export function instanceWorkspace(item: Instance, changed: () => void): HTMLElem
   settings.append(field('版本隔离',isolation),e('p','muted',customDirectory?'当前使用自定义游戏数据目录。切换隔离前请确认目标目录中是否已有存档、Mod 和配置；选择“自定义目录”可保持现状。':'切换只改变此版本使用的数据目录，不会搬动或覆盖已有存档、Mod 和配置文件；关闭后使用共享游戏目录。'));
   settings.append(button('应用版本隔离设置',()=>{if(isolation.value==='custom'){notify('已保留当前自定义数据目录');return;}const enabled=isolation.value==='on',target=enabled?`${item.resourceDir}/versions/${item.versionId}`:item.resourceDir;if(pathKey(target)===currentPath){notify(enabled?'当前已使用此版本的数据目录':'当前已使用共享游戏目录');return;}const confirmation=e('div');confirmation.append(e('p','',`游戏数据目录将从：${item.gameDir}`),e('p','',`切换到：${target}`),e('p','muted','切换只改变启动时使用的目录，不会复制、覆盖或删除存档、Mod 和配置文件；旧目录中的内容会保留，但不会自动出现在新目录中。'));const modal=dialog('确认版本隔离设置',confirmation);confirmation.append(button('确认切换',async()=>{const updated=await api('instances.isolation',{id:item.id,isolated:enabled});item.gameDir=updated.gameDir;item.gameDirMode=updated.gameDirMode;state.instances=state.instances.map(x=>x.id===item.id?updated:x);await refresh();changed();modal.close();notify(enabled?'已开启版本隔离':'已关闭版本隔离');},'primary'));},'quiet'));
   settings.append(launchSettingsCard(item.id),button('Java 与内存详细设置',()=>{body.closest('dialog')?.close();state.instanceId=item.id;localStorage.setItem('instance',item.id);go('settings');},'quiet'));
-  const modifications=e('section','instance-workspace-card');modifications.append(e('h3','','修改版本'),e('p','muted',`Minecraft ${item.minecraft} · ${item.loader?`${item.loader.kind} ${item.loader.version}`:'原版'}`));
+  const modifications=e('section','instance-workspace-card loader-switcher');
+  const loaderHeader=e('header','loader-ios-header');
+  loaderHeader.append(e('span','loader-ios-kicker','游戏组件'),e('h3','','模组加载器'),e('p','muted','选择适合这个世界的运行环境。'));
+  const currentLoader=e('div','loader-current-row');currentLoader.append(e('span','','当前使用'),e('strong','',item.loader?`${item.loader.kind} ${item.loader.version}`:'原版'),e('span','loader-minecraft-version',`Minecraft ${item.minecraft}`));
+  modifications.append(loaderHeader,currentLoader);
+
   const loaderKind=choice([['fabric','Fabric'],['quilt','Quilt'],['forge','Forge'],['neoforge','NeoForge']],item.loader?.kind??'fabric');
-  const loaderVersion=choice([], '', true),loaderStatus=e('p','muted','查询与当前 Minecraft 兼容的加载器版本。');
-  const queryLoaders=button('查询加载器版本',async()=>{loaderStatus.textContent='正在查询…';const rows=await api('loaders.versions',{kind:loaderKind.value as 'fabric'|'quilt'|'forge'|'neoforge',minecraft:item.minecraft});loaderVersion.setOptions(rows.map(row=>({value:row.version,label:row.version+(row.stable?'':' · 预览版')})));loaderStatus.textContent=rows.length?`找到 ${rows.length} 个兼容版本。`:'没有找到兼容版本。';},'quiet');
-  loaderKind.onchange=()=>{loaderVersion.setOptions([]);loaderStatus.textContent='请重新查询此加载器的兼容版本。';};
-  modifications.append(field('加载器',loaderKind),queryLoaders,field('加载器版本',loaderVersion),loaderStatus,button(item.loader?'替换加载器':'安装加载器',async()=>{if(!loaderVersion.value)throw Error('请先选择加载器版本');const confirm=e('div');confirm.append(e('p','',item.loader?`将为 ${item.name} 把 ${item.loader.kind} 替换为 ${loaderKind.value} ${loaderVersion.value}。当前资源目录会保留，安装完成并校验后才切换；Mod 与游戏数据目录不会迁移。`:`将为 ${item.name} 安装 ${loaderKind.value} ${loaderVersion.value}。`));const modal=dialog('确认修改版本',confirm);confirm.append(button('开始安装',async()=>{await api('loaders.install',{instanceId:item.id,kind:loaderKind.value as 'fabric'|'quilt'|'forge'|'neoforge',version:loaderVersion.value});modal.close();notify('加载器安装任务已创建，请查看任务面板');},'primary'));},'primary'));
-  if(item.loader)modifications.append(button('切换到已安装的原版',()=>{const confirm=e('div');confirm.append(e('p','','将把此实例的启动配置切换到已安装的原版版本。加载器配置、Mod 和游戏文件会保留；此操作不会删除任何文件。'));const modal=dialog('切换到原版',confirm);confirm.append(button('切换',async()=>{const updated=await api('instances.useVanilla',item.id);state.instances=state.instances.map(x=>x.id===item.id?updated:x);item.versionId=updated.versionId;delete item.loader;await refresh();changed();modal.close();notify('已切换到原版，加载器文件仍保留');},'primary'));},'quiet'));
-  const modManagement=e('section','instance-workspace-card');modManagement.append(e('h3','','Mod 管理'),e('p','muted','禁用会将文件重命名为 .jar.zhumeng，启用时恢复原始 .jar 文件名。'),button('打开 Mod 管理页面',()=>{body.closest('dialog')?.close();state.instanceId=item.id;localStorage.setItem('instance',item.id);go('instanceMods');},'primary'));
+  const loaderVersion=choice([], '', true),loaderStatus=e('p','muted','选择目标加载器，然后查询兼容版本。');
+  loaderStatus.setAttribute('role','status');
+  let queryGeneration=0;
+  const queryLoaders=button('获取版本',async()=>{
+    const generation=++queryGeneration,kind=loaderKind.value as 'fabric'|'quilt'|'forge'|'neoforge';
+    queryLoaders.disabled=true;loaderVersion.setOptions([]);loaderStatus.textContent='正在查询兼容版本…';
+    try{
+      const rows=await api('loaders.versions',{kind,minecraft:item.minecraft});
+      if(generation!==queryGeneration)return;
+      loaderVersion.setOptions(rows.map(row=>({value:row.version,label:row.version+(row.stable?'':' · 预览版')})));
+      loaderStatus.textContent=rows.length?`找到 ${rows.length} 个兼容版本，请选择后执行。`:'此 Minecraft 版本没有可用的加载器版本。';
+    }catch(error){if(generation===queryGeneration)loaderStatus.textContent=`查询失败：${String(error).replace(/^Error:\s*/,'')}`;}
+    finally{if(generation===queryGeneration)queryLoaders.disabled=false;}
+  },'quiet');
+  loaderKind.onchange=()=>{queryGeneration++;queryLoaders.disabled=false;loaderVersion.setOptions([]);loaderStatus.textContent='加载器已更改，请查询兼容版本。';};
+  const confirmSwitch=(target:string,action:()=>Promise<void>)=>{
+    const content=e('div','loader-confirmation');
+    content.append(e('p','',`${item.name}：${item.loader?`${item.loader.kind} ${item.loader.version}`:'原版'} → ${target}`));
+    const risks=e('ul','loader-risk-list');
+    for(const text of ['不同加载器的 Mod、依赖与配置可能不兼容，切换后可能崩溃或无法进入游戏。','使用不兼容的模组打开存档可能造成内容丢失。请先备份存档，切换成功后检查 Mod。','此操作保留游戏数据与 Mod 文件，不会自动卸载、迁移或转换模组。','安装并校验成功后才切换启动配置；安装失败时保留原配置。'])risks.append(e('li','',text));
+    content.append(risks);
+    const acknowledgement=document.createElement('input');acknowledgement.type='checkbox';
+    content.append(field('我已关闭游戏、备份重要数据，并了解兼容性风险',acknowledgement));
+    const modal=dialog('切换加载器 · 风险提示',content),actions=e('div','row');modal.classList.add('loader-risk-dialog');
+    const execute=button('确认并执行',async()=>{
+      if(!acknowledgement.checked)return;
+      execute.disabled=true;acknowledgement.disabled=true;
+      try{await action();modal.close();}catch(error){notify(error);execute.disabled=false;acknowledgement.disabled=false;}
+    },'primary');execute.disabled=true;
+    acknowledgement.onchange=()=>{execute.disabled=!acknowledgement.checked;};
+    actions.append(button('取消',()=>modal.close(),'quiet'),execute);content.append(actions);
+  };
+  const loaderSelection=e('div','loader-selection');
+  loaderSelection.append(field('目标加载器',loaderKind),queryLoaders);
+  const versionSelection=e('div','loader-version-selection');versionSelection.append(field('目标版本',loaderVersion),loaderStatus);
+  const loaderActions=e('div','loader-switch-actions');
+  const riskNote=e('p','loader-risk-note','切换不会转换现有 Mod。不同加载器可能不兼容，请先关闭游戏并备份存档。执行前会再次确认。');
+  modifications.append(loaderSelection,versionSelection,riskNote,loaderActions);
+  loaderActions.append(button('安装并切换',async()=>{
+    if(!loaderVersion.value)throw Error('请先查询并选择加载器版本');
+    const kind=loaderKind.value as 'fabric'|'quilt'|'forge'|'neoforge',version=loaderVersion.value;
+    if(item.loader?.kind===kind&&item.loader.version===version){notify('当前已使用此加载器版本');return;}
+    confirmSwitch(`${kind} ${version}`,async()=>{await api('loaders.install',{instanceId:item.id,kind,version});notify('加载器切换任务已创建，安装并校验成功后生效，请查看顶部任务。');});
+  },'primary'));
+  if(item.loader)loaderActions.append(button('切换回原版',()=>confirmSwitch('原版',async()=>{
+    const updated=await api('instances.useVanilla',item.id);state.instances=state.instances.map(x=>x.id===item.id?updated:x);
+    item.versionId=updated.versionId;delete item.loader;await refresh();changed();notify('已切换到原版，加载器与 Mod 文件仍保留');
+  }),'quiet'));
+  const modManagement=e('section','instance-workspace-card instance-mods-workspace');modManagement.append(e('h3','','Mod 管理'),e('p','muted','自动显示此版本的本地 Mod；禁用时添加 .zhumeng 后缀。'),localMods(item));
   const exportPack=e('section','instance-workspace-card');exportPack.append(e('h3','','导出'),e('p','muted','导出整合包时可以选择本地覆盖文件；存档、日志默认排除。'),button('整合包导出选项',()=>{const owner=body.closest('dialog');owner?.close();state.instanceId=item.id;localStorage.setItem('instance',item.id);go('packs');},'quiet'),exportLaunchButton(item.id));
   const repair=e('section','instance-workspace-card');
   repair.append(e('h3','','检查与修复'),e('p','muted',item.loader?'完整修复暂不支持加载器实例；导出的日志可用于手动排查。':'从官方来源校验并补全原版必需资源，进度显示在任务面板。'),button('修复游戏文件',async()=>{await api('instances.repair',item.id);notify('修复任务已创建，请查看任务面板');},'quiet'));
@@ -65,7 +113,7 @@ export function instanceWorkspace(item: Instance, changed: () => void): HTMLElem
     const page=state.page;
     // The main process enforces ownership; imported/shared roots never become deletable through UI.
     const plan=await api('instances.deletePlan',item.id), content=e('div');
-    if(generation!==deletionGeneration||!body.isConnected||!owner?.open||state.page!==page)return;
+    if(generation!==deletionGeneration||!body.isConnected||(owner&&!owner.open)||state.page!==page)return;
     content.append(e('p','','下列实例目录将移至回收站；请先关闭所有从其他启动器启动的相关游戏。'),e('pre','logs',plan.paths.join('\n')));
     const checked=document.createElement('input');checked.type='checkbox';
     content.append(field('我已关闭所有相关外部游戏',checked));

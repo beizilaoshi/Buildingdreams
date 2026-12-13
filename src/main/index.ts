@@ -1,6 +1,13 @@
 import { UpdateService } from './services/updates';
 import { registerUpdateCommands } from './update-router';
+import { DifferentialUpdater } from './services/differential-update';
+import { scheduleUpdateApply } from './services/update-apply';
+import { bootstrapSignal,finishBootstrapSplash } from './services/bootstrap-handoff';
+import { dirname } from 'node:path';
 import { registerDiagnosticsCommands } from './diagnostics-router';
+import {OPENING_DURATION,openingParticles,openingParticleStyles} from '../shared/opening-visuals';
+import {redactDiagnostics} from './services/diagnostics';
+import {release,totalmem,freemem,cpus} from 'node:os';
 import { registerSettingsFileCommands } from './settings-files';
 import { configureDownloadPolicy } from './services/download-scheduler';
 import { configureDownloadSource } from './services/download-source';
@@ -60,21 +67,23 @@ let window: BrowserWindow | null = null;
 let startupSplash: BrowserWindow | null = null;
 let startupSplashReady: Promise<BrowserWindow | null> = Promise.resolve(null);
 let startupWindowPresented = false;
+const externalSplash=bootstrapSignal();
+let startupSplashShownAt = 0;
 let musicService: MusicService;
 let linkService: LinkService | undefined;
 let linkShutdown=false;
 let linkStopping=false;
 
-async function createStartupSplash(iconPath: string): Promise<BrowserWindow | null> {
+async function createStartupSplash(iconPath: string,particlesEnabled=true): Promise<BrowserWindow | null> {
   const source = nativeImage.createFromPath(iconPath);
   if (source.isEmpty()) return null;
   const icon = source.resize({ width: 192, height: 192, quality: "best" }).toDataURL();
   const splash = new BrowserWindow({
-    width: 240,
-    height: 240,
+    width: 360,
+    height: 360,
     show: false,
-    x: Math.round(screen.getPrimaryDisplay().bounds.x + (screen.getPrimaryDisplay().bounds.width - 240) / 2),
-    y: Math.round(screen.getPrimaryDisplay().bounds.y + (screen.getPrimaryDisplay().bounds.height - 240) / 2),
+    x: Math.round(screen.getPrimaryDisplay().bounds.x + (screen.getPrimaryDisplay().bounds.width - 360) / 2),
+    y: Math.round(screen.getPrimaryDisplay().bounds.y + (screen.getPrimaryDisplay().bounds.height - 360) / 2),
     frame: false,
     transparent: true,
     backgroundColor: "#00000000",
@@ -90,22 +99,21 @@ async function createStartupSplash(iconPath: string): Promise<BrowserWindow | nu
     webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true },
   });
   splash.setMenuBarVisibility(false);
-  const particles = Array.from({ length: 10 }, (_, index) =>
-    `<i class="particle particle-${index}" style="--angle:${index * 36}deg;--delay:${-index * .31}s"></i>`,
-  ).join("");
+  const particles = particlesEnabled?openingParticles():'';
   const html = `<!doctype html><html><head><meta charset="utf-8"><style>
     *{box-sizing:border-box}html,body{width:100%;height:100%;margin:0;overflow:hidden;background:transparent}
     body{display:grid;place-items:center}.mark{position:relative;width:164px;height:164px;border-radius:34px;animation:float 2.4s ease-in-out infinite}
-    .mark img{display:block;width:100%;height:100%;border-radius:inherit}.orbit{position:absolute;inset:-20px;border-radius:50%;animation:orbit 8s linear infinite}
-    .particle{position:absolute;top:50%;left:50%;width:4px;height:4px;border-radius:50%;background:#c9d9ff;box-shadow:0 0 8px 2px #9cc8ff99;transform:rotate(var(--angle)) translateY(-103px);transform-origin:0 0;animation:twinkle 2.2s ease-in-out var(--delay) infinite alternate}
+    .mark img{display:block;width:100%;height:100%;border-radius:inherit}.orbit{position:absolute;inset:-20px;border-radius:50%;animation:orbit 3.6s linear infinite}
+    .particle{position:absolute;top:50%;left:50%;width:6px;height:6px;border-radius:50%;background:#c9d9ff;box-shadow:0 0 8px 2px #9cc8ff99;transform:rotate(var(--angle)) translateY(-126px);transform-origin:0 0;animation:twinkle 2.2s ease-in-out var(--delay) infinite alternate}
     .particle:nth-child(3n){width:3px;height:3px;background:#e9d7ff;box-shadow:0 0 7px 2px #c8aaff88}
     .particle:nth-child(4n){width:5px;height:5px;background:#a8e9ff;box-shadow:0 0 9px 3px #8bdcff99}
     @keyframes orbit{to{transform:rotate(360deg)}}@keyframes twinkle{from{opacity:.28;scale:.68}to{opacity:.92;scale:1.12}}
     @keyframes float{0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(-4px) scale(1.018)}}
-    @media(prefers-reduced-motion:reduce){.mark,.orbit,.particle{animation:none}}
-  </style></head><body><div class="mark"><div class="orbit" aria-hidden="true">${particles}</div><img src="${icon}" alt="筑梦"></div></body></html>`;
+    
+  ${openingParticleStyles}
+  </style></head><body><div class="mark">${particles}<img src="${icon}" alt="筑梦"></div></body></html>`;
   await splash.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
-  if (!splash.isDestroyed()) splash.showInactive();
+  if (!splash.isDestroyed()) { splash.showInactive(); startupSplashShownAt = Date.now(); }
   return splash;
 }
 
@@ -141,7 +149,7 @@ async function createWindow(): Promise<void> {
     minWidth: 960,
     minHeight: 640,
     title: "筑梦启动器",
-    icon: join(__dirname, "../renderer/assets/logos/zhumeng-mengmiao.png"),
+    icon: join(__dirname, "../renderer/assets/logos/zhumeng-taskbar.png"),
     show: false,
     frame: false,
     backgroundColor: "#141b33",
@@ -169,8 +177,9 @@ async function createWindow(): Promise<void> {
   contents.on("will-navigate", (event, url) => { if (url !== applicationUrl) event.preventDefault(); });
   contents.on("will-attach-webview", event => event.preventDefault());
   const mainLoad = window.loadFile(applicationFile);
-  startupSplashReady = startupSettings.openingEnabled && !startupSettings.reducedMotion
-    ? createStartupSplash(join(__dirname, "../renderer/assets/logos/zhumeng-mengmiao.png"))
+  if(externalSplash){const shown=Number(process.env.ZHUMENG_BOOTSTRAP_LOGO_SHOWN_AT);startupSplashShownAt=Number.isFinite(shown)?Math.min(Date.now(),shown):Date.now();}
+  startupSplashReady = !externalSplash && startupSettings.openingEnabled && !startupSettings.reducedMotion
+    ? createStartupSplash(join(__dirname, "../renderer/assets/logos/zhumeng-mengmiao.png"),startupSettings.particles)
     : Promise.resolve(null);
   app.on("before-quit", () => {
     if (startupSplash && !startupSplash.isDestroyed()) startupSplash.close();
@@ -179,8 +188,15 @@ async function createWindow(): Promise<void> {
   configureDownloadPolicy(startupSettings);
   configureDownloadSource(startupSettings.downloadSource);
   const updates = new UpdateService(app.getVersion(), async () => (await store.read()).updateChannel);
-  registerUpdateCommands(router, updates, url => shell.openExternal(url));
-  if (startupSettings.checkUpdatesOnStartup) void updates.check().catch(() => undefined);
+  const differential=new DifferentialUpdater(dirname(process.execPath),join(app.getPath('userData'),'updates'),app.isPackaged&&process.platform==='win32'&&process.arch==='x64'&&!process.env.PORTABLE_EXECUTABLE_FILE);
+  let applyingUpdate=false;
+  registerUpdateCommands(router, updates, url => shell.openExternal(url),{updater:differential,apply:async prepared=>{
+    if(applyingUpdate)throw Error('正在准备重启更新');
+    if(game.tasks.list().some(task=>task.status==='queued'||task.status==='running'))throw Error('请等待正在进行的任务完成后再更新');
+    applyingUpdate=true;try{await scheduleUpdateApply(dirname(process.execPath),process.execPath,prepared);app.quit();}catch(error){applyingUpdate=false;throw error;}
+  }});
+  // Keep release API traffic outside the first interactive frame.
+  if (startupSettings.checkUpdatesOnStartup) setTimeout(()=>void updates.check().catch(()=>undefined),3000).unref();
   const accounts = new AccountService(
     join(app.getPath("userData"), "accounts.vault"),
     safeStorage,
@@ -288,6 +304,14 @@ async function createWindow(): Promise<void> {
   );
   router.register('app.openFeedback', noPayload, () => shell.openExternal('https://github.com/beizilaoshi/Buildingdreams/issues'));
   router.register('app.copySupportInfo', noPayload, async () => { const {clipboard}=await import('electron'); clipboard.writeText(`筑梦启动器 ${app.getVersion()}\n系统 ${process.platform} ${process.arch}\nElectron ${process.versions.electron}\nChromium ${process.versions.chrome}\nNode ${process.versions.node}`); });
+  router.register('app.supportEnvironment',noPayload,async()=>{
+    const gpu=app.getGPUFeatureStatus();
+    return [`筑梦启动器 ${app.getVersion()} · ${app.isPackaged?'发行版':'开发预览'}`,`采集时间 ${new Date().toISOString()}`,`系统 ${process.platform} ${release()} ${process.arch}`,`CPU ${cpus()[0]?.model??'未知'} · ${cpus().length} 逻辑核心`,`物理内存 总计 ${(totalmem()/1073741824).toFixed(1)} GB · 当前可用 ${(freemem()/1073741824).toFixed(1)} GB`,`Electron ${process.versions.electron} · Chromium ${process.versions.chrome} · Node ${process.versions.node}`,`图形加速 ${JSON.stringify(gpu)}`].join('\n');
+  });
+  router.register('app.copySupportReport',value=>{
+    if(typeof value!=='string'||value.length>150000)throw Error('支持报告无效');
+    return redactDiagnostics(value);
+  },async text=>{clipboard.writeText(text);return text;});
   router.register("app.copyCommunityGroup", noPayload, async () => {
     const { clipboard } = await import("electron");
     clipboard.writeText("638500178");
@@ -304,6 +328,11 @@ async function createWindow(): Promise<void> {
     startupSplash = null;
     if (startupSettings.startMaximized) mainWindow.maximize();
     const speed = Math.max(.0625, Math.min(16, startupSettings.openingSpeed * startupSettings.animationSpeed || 1));
+    if(externalSplash){
+      if(startupSettings.openingEnabled&&!startupSettings.reducedMotion)await new Promise(resolve=>setTimeout(resolve,Math.max(0,OPENING_DURATION-(Date.now()-startupSplashShownAt))));
+      await finishBootstrapSplash(externalSplash);
+    }
+    if (splash && !splash.isDestroyed()) await new Promise(resolve => setTimeout(resolve, Math.max(0, OPENING_DURATION - (Date.now() - startupSplashShownAt))));
     const duration = animate && splash ? Math.max(1, 400 / speed) : 0;
     if (duration && splash && !splash.isDestroyed()) {
       // Keep the launcher hidden until the centered logo has completely faded away.
@@ -392,3 +421,4 @@ function showFailure(error: unknown): void {
   );
   app.quit();
 }
+

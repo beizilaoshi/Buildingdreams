@@ -23,3 +23,7 @@ export class MusicController extends EventTarget {
 }
 let singleton:MusicController|undefined;
 export function getMusicController(){if(!singleton){singleton=new MusicController(window.launcher,new Audio(),async()=>{const instances=await window.launcher.invoke('instances.list',undefined);return Promise.all(instances.map(instance=>window.launcher.invoke('launch.status',instance.id)));});window.addEventListener('beforeunload',()=>singleton?.dispose(),{once:true});}return singleton;}
+
+
+
+

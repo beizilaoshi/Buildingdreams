@@ -10,3 +10,4 @@ test('strict schema refuses unknown, sensitive, nonportable and invalid settings
  for(const value of [{version:2,settings:{}},{version:1,settings:{javaPath:'x'}},{version:1,settings:{memoryMb:1}},{version:1,settings:{wallpaper:'https://evil/a'}},{version:1,settings:{launch:{preCommand:'run'}}},{version:1,settings:{},token:'secret'}])expect(()=>parseSettingsTransfer(JSON.stringify(value))).toThrow();
  expect(()=>parseSettingsTransfer('x'.repeat(262145))).toThrow();
 });
+
