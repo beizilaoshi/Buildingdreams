@@ -14,7 +14,7 @@ import type {
   ModBatchAction, ModBatchItem, ModBatchResult, ModUpdateCheck,
 } from "./content";
 export type UpdateChannel = 'preview' | 'stable';
-export interface UpdateStatus { currentVersion:string; channel:UpdateChannel; state:'idle'|'checking'|'current'|'available'|'error'; latest?:{version:string;releaseUrl:string;downloadUrl?:string;deltaUrl?:string}; checkedAt?:number; error?:string; }
+export interface UpdateStatus { currentVersion:string; channel:UpdateChannel; state:'idle'|'checking'|'current'|'available'|'error'; latest?:{version:string;releaseUrl:string;downloadUrl?:string;deltaUrl?:string;notes?:string}; checkedAt?:number; error?:string; }
 export interface DifferentialUpdateStatus { supported:boolean;state:'idle'|'planning'|'downloading'|'ready'|'error';version?:string;downloadedBytes:number;reusedBytes:number;totalBytes:number;error?:string }
 export interface Settings {
   navigationHidden: import('./navigation').NavigationPage[];

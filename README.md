@@ -4,7 +4,7 @@
   <p><strong>让每一个世界，从梦开始。</strong></p>
   <p>面向 Windows 的 Minecraft Java 启动器<br />管理世界，也照顾每一次出发。</p>
   <p>
-    <a href="https://github.com/beizilaoshi/Buildingdreams/releases/tag/v0.1.1"><img alt="Release 0.1.1" src="https://img.shields.io/badge/release-0.1.1-8b9dff?style=flat-square" /></a>
+    <a href="https://github.com/beizilaoshi/Buildingdreams/releases/tag/v0.1.2"><img alt="Release 0.1.2" src="https://img.shields.io/badge/release-0.1.2-8b9dff?style=flat-square" /></a>
     <img alt="Windows x64" src="https://img.shields.io/badge/platform-Windows_x64-526483?style=flat-square" />
     <a href="LICENSE"><img alt="Code MIT" src="https://img.shields.io/badge/code-MIT-68b8a3?style=flat-square" /></a>
     <a href="LICENSE-SCOPE.md"><img alt="Artwork separately licensed" src="https://img.shields.io/badge/artwork-separate_license-baa0e7?style=flat-square" /></a>
@@ -12,14 +12,14 @@
   <p>
     <a href="https://github.com/beizilaoshi/Buildingdreams/releases/latest"><strong>下载正式版</strong></a> ·
     <a href="docs/GETTING-STARTED.md">开始使用</a> ·
-    <a href="docs/releases/0.1.1.md">更新内容</a> ·
+    <a href="docs/releases/0.1.2.md">更新内容</a> ·
     <a href="https://github.com/beizilaoshi/Buildingdreams/issues">反馈问题</a> ·
     <a href="https://afdian.com/a/beilaishi">支持项目</a>
   </p>
   <p>
-    <a href="https://github.com/beizilaoshi/Buildingdreams/releases/download/v0.1.1/Zhumeng-Setup.exe"><strong>下载安装版</strong></a> ·
-    <a href="https://github.com/beizilaoshi/Buildingdreams/releases/download/v0.1.1/Zhumeng.exe"><strong>下载免安装版</strong></a> ·
-    <a href="https://github.com/beizilaoshi/Buildingdreams/releases/download/v0.1.1/Zhumeng-Portable.zip">解压即用 ZIP</a>
+    <a href="https://github.com/beizilaoshi/Buildingdreams/releases/download/v0.1.2/Zhumeng-Setup.exe"><strong>下载安装版</strong></a> ·
+    <a href="https://github.com/beizilaoshi/Buildingdreams/releases/download/v0.1.2/Zhumeng.exe"><strong>下载免安装版</strong></a> ·
+    <a href="https://github.com/beizilaoshi/Buildingdreams/releases/download/v0.1.2/Zhumeng-Portable.zip">解压即用 ZIP</a>
   </p>
 </div>
 
@@ -54,18 +54,18 @@
   </tr>
 </table>
 
-## 下载 0.1.1 正式版
+## 下载 0.1.2 正式版
 
 支持 **Windows 10 2004 / Windows 11 · x64**。
 
 | 版本 | 适合你，如果…… |
 | --- | --- |
-| [免安装 EXE](https://github.com/beizilaoshi/Buildingdreams/releases/download/v0.1.1/Zhumeng.exe) | 希望双击使用；首次准备运行缓存，后续启动直接复用 |
-| [解压即用 ZIP](https://github.com/beizilaoshi/Buildingdreams/releases/download/v0.1.1/Zhumeng-Portable.zip) | 希望自行选择程序目录，解压后运行 `筑梦启动器.exe` |
-| [安装版 EXE](https://github.com/beizilaoshi/Buildingdreams/releases/download/v0.1.1/Zhumeng-Setup.exe) | 希望按向导安装，并保留开始菜单与卸载入口 |
-| [SHA256SUMS](https://github.com/beizilaoshi/Buildingdreams/releases/download/v0.1.1/SHA256SUMS) | 需要核对下载完整性 |
+| [免安装 EXE](https://github.com/beizilaoshi/Buildingdreams/releases/download/v0.1.2/Zhumeng.exe) | 希望双击使用；首次准备运行缓存，后续启动直接复用 |
+| [解压即用 ZIP](https://github.com/beizilaoshi/Buildingdreams/releases/download/v0.1.2/Zhumeng-Portable.zip) | 希望自行选择程序目录，解压后运行 `筑梦启动器.exe` |
+| [安装版 EXE](https://github.com/beizilaoshi/Buildingdreams/releases/download/v0.1.2/Zhumeng-Setup.exe) | 希望按向导安装，并保留开始菜单与卸载入口 |
+| [SHA256SUMS](https://github.com/beizilaoshi/Buildingdreams/releases/download/v0.1.2/SHA256SUMS) | 需要核对下载完整性 |
 
-> 0.1.1 提供完整包。已安装的 0.1.0 可检测新版本；支持原地更新的解压版可在启动器内选择差异化更新。
+> 0.1.2 提供完整包。已安装的 0.1.0 可检测新版本；支持原地更新的解压版可在启动器内选择差异化更新。
 
 首次使用建议先阅读 [入门指南](docs/GETTING-STARTED.md)。免安装 EXE 会优先在 C 盘准备运行缓存，空间或权限不足时自动尝试其他固定磁盘；账号、设置与游戏数据不随 EXE 移动。程序目前未代码签名。
 
@@ -74,7 +74,7 @@
 - **微软正版登录**：当前通过本机 PCL 桥接完成授权，需要 .NET Framework 4.8 和用户另行提供的受支持 PCL 程序。PCL 不随包分发；外置登录不能替代正版授权。
 - **外置登录**：支持 Yggdrasil / LittleSkin，兼容标准 authlib-injector 登录卡片拖入配置；添加前显示服务器地址，密码仅用于向所选服务登录。
 - **内容来源**：支持 Modrinth 与 CurseForge 等来源。CurseForge 需要合法 API key；作者禁用分发、缺少下载链接或校验信息的内容保留官方页面和手动处理入口。
-- **更新**：提供稳定 / 预览渠道与新版本检测。0.1.1 附带差异化更新资源；单文件免安装版使用完整包升级。
+- **更新**：提供稳定 / 预览渠道与新版本检测。0.1.2 附带差异化更新资源；单文件免安装版使用完整包升级。
 - **数据**：切换加载器不转换已有 Mod。调整隔离目录不搬移旧文件。操作前可在内置存档管理中备份重要世界。
 
 ## 开发与贡献

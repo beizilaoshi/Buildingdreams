@@ -88,12 +88,12 @@ export class UpdateService {
                     continue;
                 const urls = Array.isArray(r.assets) ? r.assets.map(a => safeReleaseUrl(a?.browser_download_url, 'download')).filter((u): u is string => !!u && u.includes('/download/' + r.tag_name + '/')) : [];
                 const deltaUrl=Array.isArray(r.assets)?r.assets.map(a=>safeReleaseUrl(a?.browser_download_url,'manifest')).find(u=>u?.includes('/download/'+r.tag_name+'/')):undefined;
-                latest = { version: v, releaseUrl, downloadUrl: urls.find(u => u.endsWith('-portable.exe')) ?? urls[0], ...(deltaUrl?{deltaUrl}:{}) };
+                latest = { version: v, notes: typeof r.body === 'string' ? r.body.slice(0, 12000) : undefined, releaseUrl, downloadUrl: urls.find(u => u.endsWith('-portable.exe')) ?? urls[0], ...(deltaUrl?{deltaUrl}:{}) };
             }
             this.status = { currentVersion: this.currentVersion, channel, state: latest ? 'available' : 'current', latest, checkedAt: Date.now() };
         }
-        catch {
-            this.status = { currentVersion: this.currentVersion, channel, state: 'error', checkedAt: Date.now(), error: '无法检查更新，请稍后重试（网络或 GitHub 服务暂不可用）' };
+        catch (error) {
+            this.status = { currentVersion: this.currentVersion, channel, state: 'error', checkedAt: Date.now(), error: error instanceof Error && error.message.startsWith('GitHub') ? error.message : '无法检查更新，请检查系统代理是否可用后重试' };
         }
         finally {
             if (timer)
@@ -103,7 +103,7 @@ export class UpdateService {
         return this.read();
     }
     private async load(signal: AbortSignal): Promise<unknown[]> { const response = await this.fetcher(RELEASES_API, { signal, redirect: 'error', credentials: 'omit', headers: { Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' } }); if (!response.ok)
-        throw Error('更新服务不可用'); if (Number(response.headers.get('content-length')) > 1048576)
+        throw Error(response.status === 403 || response.status === 429 ? 'GitHub 请求受限，请稍后重试或切换代理节点' : 'GitHub 更新服务返回 HTTP ' + response.status); if (Number(response.headers.get('content-length')) > 1048576)
         throw Error('响应过大'); const reader = response.body?.getReader(); if (!reader)
         throw Error('空响应'); let size = 0; const chunks: Uint8Array[] = []; try {
         while (true) {

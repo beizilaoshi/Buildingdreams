@@ -1,3 +1,4 @@
+import { NetworkService } from './services/network';
 import { UpdateService } from './services/updates';
 import { registerUpdateCommands } from './update-router';
 import { DifferentialUpdater } from './services/differential-update';
@@ -34,6 +35,7 @@ import { registerModCommands } from "./mod-router";
 import { registerGameCommands } from "./game-router";
 import {
   app,
+  net,
   BrowserWindow,
   ipcMain,
   session,
@@ -190,8 +192,8 @@ async function createWindow(): Promise<void> {
   });
   configureDownloadPolicy(startupSettings);
   configureDownloadSource(startupSettings.downloadSource);
-  const updates = new UpdateService(app.getVersion(), async () => (await store.read()).updateChannel);
-  const differential=new DifferentialUpdater(dirname(process.execPath),join(app.getPath('userData'),'updates'),app.isPackaged&&process.platform==='win32'&&process.arch==='x64'&&!process.env.PORTABLE_EXECUTABLE_FILE);
+  const updates = new UpdateService(app.getVersion(), async () => (await store.read()).updateChannel, net.fetch.bind(net) as typeof fetch, 30000);
+  const differential=new DifferentialUpdater(dirname(process.execPath),join(app.getPath('userData'),'updates'),app.isPackaged&&process.platform==='win32'&&process.arch==='x64'&&!process.env.PORTABLE_EXECUTABLE_FILE, new NetworkService({fetch: net.fetch.bind(net) as typeof fetch, allowedHosts: ['github.com','release-assets.githubusercontent.com','objects.githubusercontent.com']}));
   let applyingUpdate=false;
   registerUpdateCommands(router, updates, url => shell.openExternal(url),{updater:differential,apply:async prepared=>{
     if(applyingUpdate)throw Error('正在准备重启更新');

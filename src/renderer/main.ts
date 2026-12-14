@@ -1,3 +1,4 @@
+import { checkUpdateReminder } from './components/update-reminder';
 import "./styles.css";
 import { api, state, refresh, e, button, go, notify } from "./ui";
 import { applySettings, installGlass } from "./components/glass";
@@ -297,6 +298,7 @@ async function init() {
     render(state.settings.startupPage);
     installGlass();
     await revealStartupWindow(state.settings);
+    void checkUpdateReminder();
     noticeReady = true;
     for (const notice of notices.splice(0)) noticeCard(notice);
     for (const query of [
