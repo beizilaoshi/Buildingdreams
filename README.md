@@ -17,9 +17,9 @@
     <a href="https://afdian.com/a/beilaishi">支持项目</a>
   </p>
   <p>
-    <a href="https://github.com/beizilaoshi/Buildingdreams/releases/download/v0.1.1/筑梦启动器-安装.exe"><strong>下载安装版</strong></a> ·
-    <a href="https://github.com/beizilaoshi/Buildingdreams/releases/download/v0.1.1/筑梦启动器.exe"><strong>下载免安装版</strong></a> ·
-    <a href="https://github.com/beizilaoshi/Buildingdreams/releases/download/v0.1.1/筑梦启动器-免安装.zip">解压即用 ZIP</a>
+    <a href="https://github.com/beizilaoshi/Buildingdreams/releases/download/v0.1.1/Zhumeng-Setup.exe"><strong>下载安装版</strong></a> ·
+    <a href="https://github.com/beizilaoshi/Buildingdreams/releases/download/v0.1.1/Zhumeng.exe"><strong>下载免安装版</strong></a> ·
+    <a href="https://github.com/beizilaoshi/Buildingdreams/releases/download/v0.1.1/Zhumeng-Portable.zip">解压即用 ZIP</a>
   </p>
 </div>
 
@@ -60,9 +60,9 @@
 
 | 版本 | 适合你，如果…… |
 | --- | --- |
-| [免安装 EXE](https://github.com/beizilaoshi/Buildingdreams/releases/download/v0.1.1/筑梦启动器.exe) | 希望双击使用；首次准备运行缓存，后续启动直接复用 |
-| [解压即用 ZIP](https://github.com/beizilaoshi/Buildingdreams/releases/download/v0.1.1/筑梦启动器-免安装.zip) | 希望自行选择程序目录，解压后运行 `筑梦启动器.exe` |
-| [安装版 EXE](https://github.com/beizilaoshi/Buildingdreams/releases/download/v0.1.1/筑梦启动器-安装.exe) | 希望按向导安装，并保留开始菜单与卸载入口 |
+| [免安装 EXE](https://github.com/beizilaoshi/Buildingdreams/releases/download/v0.1.1/Zhumeng.exe) | 希望双击使用；首次准备运行缓存，后续启动直接复用 |
+| [解压即用 ZIP](https://github.com/beizilaoshi/Buildingdreams/releases/download/v0.1.1/Zhumeng-Portable.zip) | 希望自行选择程序目录，解压后运行 `筑梦启动器.exe` |
+| [安装版 EXE](https://github.com/beizilaoshi/Buildingdreams/releases/download/v0.1.1/Zhumeng-Setup.exe) | 希望按向导安装，并保留开始菜单与卸载入口 |
 | [SHA256SUMS](https://github.com/beizilaoshi/Buildingdreams/releases/download/v0.1.1/SHA256SUMS) | 需要核对下载完整性 |
 
 > 0.1.1 提供完整包。已安装的 0.1.0 可检测新版本；支持原地更新的解压版可在启动器内选择差异化更新。
