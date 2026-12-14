@@ -25,6 +25,7 @@ import './appearance-runtime.css';
 import {linkRoom} from './components/link-room';
 import {helpCenter} from './components/help-center';
 import {toolbox} from './views/toolbox';
+import {servers} from './views/servers';
 import compassIcon from 'lucide-static/icons/compass.svg?raw';
 const views: Record<string, () => HTMLElement> = {
   link:linkRoom,
@@ -38,6 +39,7 @@ const views: Record<string, () => HTMLElement> = {
   settings,
   about,
   toolbox,
+  servers,
   instanceMods,
   instanceSaves,
   instanceManage,
@@ -45,7 +47,7 @@ const views: Record<string, () => HTMLElement> = {
 const navGroups = [
   ["启动", [["home", "⌂", "首页"], ["library", "▦", "游戏库"], ["download", "↓", "下载"]]],
   ["内容", [["mods", "◇", "模组"], ["packs", "▧", "整合包"]]],
-  ["综合", [["toolbox", "", "综合"]]],
+  ["综合", [["toolbox", "", "综合"], ["servers", "◇", "服务器"]]],
   ["偏好", [["personalize", "✧", "个性化"], ["settings", "⚙", "设置"], ["about", "ⓘ", "关于"]]],
 ] as const;
 const app = document.querySelector("#app")!;
@@ -106,7 +108,8 @@ nav.append(indicator);
 let revealNavigation=false;
 function updateNavigation(){
  if(!state.settings)return;
- for(const item of Array.from(nav.querySelectorAll<HTMLElement>('[data-page]'))){item.hidden=!revealNavigation&&state.settings.navigationHidden.includes(item.dataset.page as any);item.style.display=item.hidden?'none':'';}
+ for(const item of Array.from(nav.querySelectorAll<HTMLElement>('[data-page]'))){item.hidden=(item.dataset.page==='servers'&&!state.settings.showServerRecommendations)||(!revealNavigation&&state.settings.navigationHidden.includes(item.dataset.page as any));item.style.display=item.hidden?'none':'';}
+ if(state.page==='servers'&&!state.settings.showServerRecommendations) go('toolbox');
  for(const group of Array.from(nav.querySelectorAll<HTMLElement>('.nav-group')))group.hidden=!Array.from(group.querySelectorAll<HTMLElement>('[data-page]')).some(item=>!item.hidden);
  const brand=title.querySelector('.window-brand');if(brand)brand.textContent=state.settings.titleText||'筑梦 · ZHUMENG';
  const image=state.settings.titleImage;
@@ -202,6 +205,7 @@ async function init() {
     window.launcher.onLaunch(snapshot=>{
       if(snapshot.phase==='preparing')diagnosedLaunches.delete(snapshot.instanceId);
       const previous=launchPhases.get(snapshot.instanceId);launchPhases.set(snapshot.instanceId,snapshot.phase);
+      document.documentElement.classList.toggle('game-running',Array.from(launchPhases.values()).some(phase=>['preparing','running','stopping'].includes(phase)));
       if(previous!==snapshot.phase&&snapshot.phase==='exited'){
         notify(snapshot.code===0?'游戏正常退出':'游戏异常退出，正在检查日志…',{kind:snapshot.code===0?'success':'warning'});
         if(snapshot.code!==0&&!diagnosedLaunches.has(snapshot.instanceId)){

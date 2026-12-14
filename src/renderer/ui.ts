@@ -111,6 +111,7 @@ export async function refresh(includeTasks = true) {
     includeTasks ? api("tasks.list", undefined) : Promise.resolve(undefined),
   ]);
   state.instances = instances; state.accounts = accounts;
+  if (accounts.some(x => x.kind === 'microsoft' && x.status !== 'unlicensed')) localStorage.setItem('microsoft-login-seen', '1');
   state.favorites = new Set(instances.filter(x=>x.favorite).map(x=>x.id));
   localStorage.removeItem('favorites');
   account(); persistAccountSelection();

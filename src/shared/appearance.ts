@@ -3,7 +3,7 @@ import type { AppearanceProfile, Settings } from './types';
 export const APPEARANCE_GROUPS = {
   background: ['wallpaper','wallpaperFit','wallpaperBrightness','wallpaperBlur','backgroundStyle','backgroundColor','gradientColor','gradientAnimation','gradientSpeed','backgroundOverlay','backgroundVignette','wallpaperSaturation','wallpaperPositionX','wallpaperPositionY','wallpaperScale','backgroundAnimation','backgroundMotionIntensity','backgroundMotionSpeed','backgroundEffect','backgroundQuality'],
   material: ['theme','glassOpacity','glassBlur','glassRefraction','glassStyle','glassBorderOpacity','glassShadow','accentColor','cornerRadius'],
-  layout: ['density','navigationLabels','libraryView','fontFamily','fontScale','navWidth','contentWidth','cardSpacing'],
+  layout: ['density','navigationLabels','showServerRecommendations','libraryView','fontFamily','fontScale','navWidth','contentWidth','cardSpacing'],
   home: ['homeTitle','homeSubtitle','homeTitleSize','homeTextAlign','showHomeIntro','rainbowText'],
   motion: ['openingTheme','openingSpeed','openingEnabled','particles','parallax','animationSpeed','reducedMotion','pageTransition','notificationPosition'],
 } as const satisfies Record<string, readonly (keyof Settings)[]>;

@@ -172,7 +172,7 @@ export class LiveBackground {
     image.onerror = () => { if (generation === this.generation) { this.ready = false; this.sync(); } };
     image.src = source;
   }
-  private covered() { return document.documentElement.classList.contains('opening-active') || !!document.querySelector('.launch-snake[open]'); }
+  private covered() { return document.documentElement.classList.contains('opening-active') || document.documentElement.classList.contains('game-running') || !!document.querySelector('.launch-snake[open]'); }
   private sync = () => {
     const active = !!this.settings && this.ready && !this.lost && liveSceneEnabled(this.settings, this.media.matches, document.hidden, this.covered());
     if (!active) {
@@ -244,6 +244,7 @@ let scene: LiveBackground | undefined;
 export function applyLiveBackground(settings: Settings, source: string) {
   const host = document.querySelector<HTMLElement>('#wallpaper');
   if (!host) return;
+  if (/\.gif$/i.test(source)) { scene?.dispose(); scene = undefined; return; }
   if (!scene) scene = new LiveBackground(host);
   scene.configure(settings, source);
 }

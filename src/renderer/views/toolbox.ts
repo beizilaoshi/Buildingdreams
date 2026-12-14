@@ -16,7 +16,7 @@ export function toolbox(){
     status.textContent=result.lot?`${result.date} · 今日已抽取「${result.lot.title}」`:`${result.date} · 今日还未抽签`;
     action.textContent=result.lot?'查看本日签':'抽取今日签';action.disabled=false;
     action.onclick=()=>{if(busy)return;busy=true;action.disabled=true;
-      void (async()=>{const fresh=await api('toolbox.dailyLot',undefined);if(!page.isConnected)return;if(fresh.date!==result.date){paint(fresh);return;}if(fresh.lot){paint(fresh);showLot(fresh);return;}action.textContent='签文正在展开…';daily.classList.add('is-drawing');const saved=await api('toolbox.drawLot',undefined);await new Promise(resolve=>setTimeout(resolve,450));if(!page.isConnected)return;paint(saved);showLot(saved);})().catch(error=>{notify(error);if(page.isConnected)paint(result);}).finally(()=>{busy=false;daily.classList.remove('is-drawing');});
+      void (async()=>{const fresh=await api('toolbox.dailyLot',undefined);if(!page.isConnected)return;if(fresh.date!==result.date){paint(fresh);return;}if(fresh.lot){paint(fresh);showLot(fresh);return;}action.textContent='正在抽取…';daily.classList.add('is-drawing');const [saved]=await Promise.all([api('toolbox.drawLot',undefined),new Promise(resolve=>setTimeout(resolve,1400))]);if(!page.isConnected)return;paint(saved);showLot(saved);})().catch(error=>{notify(error);if(page.isConnected)paint(result);}).finally(()=>{busy=false;daily.classList.remove('is-drawing');});
     };
   };
   void api('toolbox.dailyLot',undefined).then(paint).catch(error=>{status.textContent=String(error).replace(/^Error:\s*/,'');action.textContent='重试';action.disabled=false;action.onclick=()=>{action.disabled=true;void api('toolbox.dailyLot',undefined).then(paint).catch(notify).finally(()=>{action.disabled=false;});};});

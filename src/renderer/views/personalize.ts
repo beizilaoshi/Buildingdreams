@@ -1,5 +1,6 @@
 import { wallpaperRotationPanel } from '../components/wallpaper-rotation-panel';
 import { musicPanel } from "../components/music-panel";
+import { getMusicController } from "../components/music";
 import { choice } from "../components/choice";
 import { api, state, e, button, heading, panel, field, input, notify, pendingAppearanceSettings as dirty } from "../ui";
 import { applySettings } from "../components/glass";
@@ -145,7 +146,7 @@ export function personalize() {
   for(const [id,title,file] of [["moon-lake","月映湖","moonlake"],["sakura-night","樱庭星夜","wallpapers/sakura-night"],["cloud-dawn","云海晨光","wallpapers/cloud-dawn"],["voxel-twilight","方块黄昏","wallpapers/voxel-twilight"],["voxel-dawn","方块晨曦","wallpapers/voxel-dawn"],["aurora","极光","aurora"],["garden","花园","garden"],["dunes","沙丘","dunes"],["bloom-light","晨光","bloom-light"],["bloom-dark","暮色","bloom-dark"]]) {
     const b=button(title,()=>save({wallpaper:`builtin:${id}`,backgroundStyle:"image"}),"wallpaper-choice"); b.dataset.wallpaper=`builtin:${id}`; b.style.backgroundImage=`linear-gradient(transparent,#101628cc),url("./assets/${file}.png")`; updates.push(()=>b.setAttribute("aria-pressed",String(state.settings.wallpaper===`builtin:${id}`))); gallery.append(b);
   }
-  background.append(gallery,button("选择本地图片",async()=>{const path=await api("dialog.choose","wallpaper"); if(path) await save({wallpaper:path,backgroundStyle:"image"});},"quiet"));
+  background.append(gallery,button("选择本地图片 / GIF",async()=>{const path=await api("dialog.choose","wallpaper"); if(path) await save({wallpaper:path,backgroundStyle:"image"});},"quiet"),button("添加 MP3 背景音乐",async()=>{await getMusicController().change('music.addFiles');node.querySelector<HTMLElement>('[data-music-panel]')?.scrollIntoView({behavior:'smooth',block:'center'});},"quiet"));
   background.append(wallpaperRotationPanel());
   const bgFine=grid(background); color(bgFine,"backgroundColor","底色 / 渐变起点"); color(bgFine,"gradientColor","渐变终点");
   check(bgFine,"gradientAnimation","动态渐变颜色"); range(bgFine,"gradientSpeed","渐变流动速度",.25,4,.25);
@@ -156,7 +157,7 @@ export function personalize() {
   const layout=grid(section("layout","04 · 排版与布局","layout"));
   choices(layout,"fontFamily","界面字体",[["system","系统字体"],["yahei","微软雅黑"],["segoe","Segoe UI"]]); choices(layout,"density","卡片密度",[["comfortable","舒适"],["compact","紧凑"]]);
   choices(layout,"libraryView","游戏库布局",[["cards","卡片"],["list","列表"]]);
-  range(layout,"fontScale","文字缩放",.85,1.2,.01); range(layout,"navWidth","导航宽度",72,128,1,"px"); range(layout,"contentWidth","内容最大宽度",960,1800,10,"px"); range(layout,"cardSpacing","卡片间距",12,32,1,"px"); check(layout,"navigationLabels","显示导航文字");
+  range(layout,"fontScale","文字缩放",.85,1.2,.01); range(layout,"navWidth","导航宽度",72,128,1,"px"); range(layout,"contentWidth","内容最大宽度",960,1800,10,"px"); range(layout,"cardSpacing","卡片间距",12,32,1,"px"); check(layout,"navigationLabels","显示导航文字"); check(layout,"showServerRecommendations","显示服务器推荐入口");
   const home=grid(section("home","05 · 首页文案","home"));
   check(home,"rainbowText","彩虹标题文字（标题与品牌）");
   for(const [key,label,max] of [["homeTitle","首页标题",80],["homeSubtitle","首页副标题",160]] as const) { const text=document.createElement("textarea");text.maxLength=max;text.value=state.settings[key];text.dataset.setting=key;text.oninput=()=>void save({[key]:text.value});updates.push(()=>{if(text.value!==state.settings[key])text.value=state.settings[key];}); home.append(field(`${label}（最多 ${max} 字）`,text)); }

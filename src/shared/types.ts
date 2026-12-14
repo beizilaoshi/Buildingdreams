@@ -76,6 +76,7 @@ export interface Settings {
   cornerRadius: number;
   density: "compact" | "comfortable";
   navigationLabels: boolean;
+  showServerRecommendations: boolean;
   libraryView: "cards" | "list";
   openingTheme: "dream" | "aurora" | "minimal";
   openingSpeed: number;
@@ -502,6 +503,7 @@ export interface TaskSnapshot {
   "settings.reset": { payload: undefined; result: Settings };
   "app.openDeveloper": { payload: undefined; result: void };
   "app.openCommunity": { payload: undefined; result: void };
+  "app.openMinecraftStore": { payload: undefined; result: void };
   "app.copyCommunityGroup": { payload: undefined; result: void };
 }
 export interface LauncherNotice {

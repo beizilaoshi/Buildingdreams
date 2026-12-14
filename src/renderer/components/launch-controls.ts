@@ -6,6 +6,20 @@ import { beginLaunchSnake, launchSnakeBusy } from './launch-snake';
 const labels: Record<LaunchState['phase'], string> = { idle: '未由当前启动器启动', preparing: '正在准备启动', running: '游戏运行中', stopping: '正在停止', exited: '游戏已退出', failed: '启动失败', cancelled: '启动已取消' };
 // Shared across mounted home/cards so rerenders cannot issue a second request.
 const pending = new Set<string>();
+function purchaseReminder(count: number): Promise<boolean> {
+    if (localStorage.getItem('microsoft-login-seen') === '1' || state.accounts.some(x => x.kind === 'microsoft' && x.status !== 'unlicensed') || count !== 1 && count % 10 !== 0) return Promise.resolve(true);
+    return new Promise(resolve => {
+        let proceed = true;
+        const body = e('div', 'purchase-reminder-body');
+        body.append(e('span', 'purchase-reminder-kicker', '给创造者的一点支持'), e('p', 'purchase-reminder-copy', count === 1 ? '这是你第一次从筑梦启动 Minecraft。喜欢这个世界的话，欢迎支持正版。' : `你已经是第 ${count} 次启动 Minecraft 了。喜欢这个世界的话，欢迎支持正版。`));
+        const actions = e('div', 'purchase-reminder-actions');
+        const modal = dialog('支持 Minecraft 正版', body);
+        modal.classList.add('purchase-reminder');
+        actions.append(button('下次一定', () => modal.close(), 'quiet'), button('前往正版页面', async () => { proceed = false; try { await api('app.openMinecraftStore', undefined); } catch (error) { notify(error); } finally { modal.close(); } }, 'primary'));
+        body.append(actions);
+        modal.addEventListener('close', () => resolve(proceed), { once: true });
+    });
+}
 function setPending(instanceId: string, value: boolean) {
     if (value) pending.add(instanceId);
     else pending.delete(instanceId);
@@ -42,10 +56,13 @@ export function launchControls(instanceId: string, primaryClass = 'primary', onS
         const identity = account();
         if (!identity) { notify('请先添加或登录账号'); onMissingAccount(); return; }
         const accountId = identity.id;
+        const previousStarts = Math.max(0, Number(localStorage.getItem('game-start-count') || 0) || 0);
+        if (identity.kind !== 'microsoft' && !await purchaseReminder(previousStarts + 1)) return;
         setPending(instanceId, true); revision++; paint();
         const transition = beginLaunchSnake(instanceId);
         try {
             await api('launch.start', { instanceId, accountId });
+            localStorage.setItem('game-start-count', String(previousStarts + 1));
         } catch (error) {
             await transition.reject();
             // Cancellation is reported by the lifecycle stream, not as a failed launch toast.

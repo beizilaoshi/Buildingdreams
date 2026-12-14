@@ -60,7 +60,7 @@ export function applySettings(s: Settings) {
   const selectedWallpaper = rotationWallpaper(s.wallpaper);
   const url = wallpapers[selectedWallpaper]
     ? `./assets/${wallpapers[selectedWallpaper]}.png`
-    : /^zhumeng-wallpaper:\/\/local\/[a-f0-9-]+\.(png|jpe?g|webp)$/i.test(
+    : /^zhumeng-wallpaper:\/\/local\/[a-f0-9-]+\.(png|jpe?g|webp|gif)$/i.test(
           selectedWallpaper,
         )
       ? selectedWallpaper

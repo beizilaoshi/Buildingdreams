@@ -649,17 +649,24 @@ html[data-customization="ready"] .instance-manage-page .instance-settings-panel 
 .instance-settings-panel .local-mod-actions {flex-wrap:wrap}
 @media(max-width:1050px){.instance-manage-page .instance-settings-layout{grid-template-columns:132px minmax(0,1fr);gap:12px}html[data-customization="ready"] .instance-manage-page .instance-settings-panel > .instance-workspace-card{padding:18px}}
 .toolbox-page {display:grid;gap:22px;width:100%;max-width:1080px;margin:0 auto;padding:8px 4px 30px;min-width:0}
+.servers-page .server-empty {display:grid;justify-items:start;gap:16px;max-width:660px;min-height:200px;align-content:center}
+.servers-page .server-section-note {margin:-8px 0 20px;color:var(--muted);font-size:12px;letter-spacing:.04em}
+.servers-page .server-empty .primary {border-radius:14px;min-height:42px;padding:10px 18px}
 .toolbox-page .page-heading {margin:0 0 4px}
 .toolbox-page .panel {margin:0;min-width:0;padding:24px;border-radius:24px}
 .toolbox-page .panel > h2 {font-size:18px;margin:0 0 6px}
 .toolbox-page .panel > p {font-size:12px;line-height:1.7}
-.daily-lot-card {display:grid;grid-template-columns:140px minmax(0,1fr);gap:8px 24px;align-items:center}
+.daily-lot-card {display:grid;grid-template-columns:94px minmax(0,1fr);gap:6px 18px;align-items:center}
+.toolbox-page .daily-lot-card {padding:16px 20px;gap:2px 14px}
+.daily-lot-card > p {margin:0}
+.daily-lot-card > p, .daily-lot-card .toolbox-kicker, .daily-lot-card .daily-lot-note {display:none}
 .daily-lot-card > :is(h2,p) {grid-column:1 / -1}
-.daily-lot-art {display:flex;justify-content:center;align-items:center;gap:10px;min-height:170px;position:relative;color:var(--accent)}
-.daily-lot-art::before {content:'';position:absolute;width:115px;height:115px;border-radius:50%;border:1px solid color-mix(in srgb,var(--accent) 30%,transparent);box-shadow:0 0 40px color-mix(in srgb,var(--accent) 12%,transparent),inset 0 0 30px color-mix(in srgb,var(--accent) 8%,transparent)}
-.daily-lot-art span {display:grid;place-items:center;width:36px;height:100px;border-radius:12px;border:1px solid color-mix(in srgb,var(--accent) 40%,transparent);background:rgba(var(--surface),.6);font-size:25px;transform:rotate(-8deg);box-shadow:0 8px 20px #0001}
+.daily-lot-art {display:flex;justify-content:center;align-items:center;gap:6px;min-height:90px;position:relative;color:var(--accent)}
+.daily-lot-art::before {content:'';position:absolute;width:76px;height:76px;border-radius:50%;border:1px solid color-mix(in srgb,var(--accent) 30%,transparent);box-shadow:0 0 30px color-mix(in srgb,var(--accent) 12%,transparent),inset 0 0 20px color-mix(in srgb,var(--accent) 8%,transparent)}
+.daily-lot-art span {display:grid;place-items:center;width:25px;height:66px;border-radius:9px;border:1px solid color-mix(in srgb,var(--accent) 40%,transparent);background:rgba(var(--surface),.6);font-size:18px;transform:rotate(-8deg);box-shadow:0 8px 20px #0001}
 .daily-lot-art span + span {transform:rotate(9deg) translateY(9px)}
-.daily-lot-copy {display:grid;gap:14px;min-width:0;padding-top:14px}
+.daily-lot-copy {display:grid;gap:8px;min-width:0;padding-top:4px}
+.daily-lot-copy > p {margin:0}
 .toolbox-kicker {font-size:10px;letter-spacing:.14em;color:var(--muted)}
 .daily-lot-copy .primary {justify-self:start;min-height:42px;padding:10px 24px;border-radius:22px}
 .daily-lot-note {font-size:11px;color:var(--muted);line-height:1.7}
@@ -679,7 +686,9 @@ html[data-customization="ready"] .instance-manage-page .instance-settings-panel 
 .daily-lot-seal {padding:5px 10px;border:1px solid color-mix(in srgb,var(--accent) 60%,transparent);border-radius:8px;font-size:12px;color:var(--accent)}
 .daily-lot-verse {font-size:16px;line-height:1.9;max-width:300px}
 .daily-lot-result > .muted {font-size:13px;line-height:1.8}
-.is-drawing .daily-lot-art span {animation:lot-sway .45s ease-in-out}
+.is-drawing .daily-lot-art span:first-child {animation:lot-draw 1.2s ease-in-out infinite alternate}
+.is-drawing .daily-lot-art span:last-child {animation:lot-draw 1.2s ease-in-out .25s infinite alternate-reverse}
+@keyframes lot-draw {0%{transform:translateY(9px) rotate(-22deg);opacity:.5;box-shadow:0 0 0 transparent}50%{transform:translateY(-9px) rotate(9deg);opacity:1;box-shadow:0 0 24px color-mix(in srgb,var(--accent) 55%,transparent)}100%{transform:translateY(5px) rotate(20deg);opacity:.72}}
 @keyframes lot-sway{0%,100%{translate:0}30%{translate:-4px}70%{translate:4px}}
 @media(max-width:850px){.toolbox-sites{grid-template-columns:minmax(0,1fr)}.daily-lot-card{grid-template-columns:90px minmax(0,1fr);gap:8px 18px}.daily-lot-art::before{width:90px;height:90px}.toolbox-page .panel{padding:20px}}
 @media(prefers-reduced-motion:reduce){.is-drawing .daily-lot-art span{animation:none}}

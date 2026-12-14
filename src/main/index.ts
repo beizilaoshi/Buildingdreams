@@ -146,8 +146,11 @@ async function createWindow(): Promise<void> {
   window = new BrowserWindow({
     width: 1280,
     height: 820,
-    minWidth: 960,
-    minHeight: 640,
+    minWidth: 760,
+    minHeight: 560,
+    resizable: true,
+    maximizable: true,
+    thickFrame: true,
     title: "筑梦启动器",
     icon: join(__dirname, "../renderer/assets/logos/zhumeng-taskbar.png"),
     show: false,

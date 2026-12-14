@@ -26,7 +26,12 @@
 body {
   margin: 0;
   overflow: hidden;
+  user-select: none;
 }
+input, textarea, [contenteditable="true"], .help-report-text { user-select: text; }
+html.game-running #wallpaper { background-image: none !important; }
+html.game-running #wallpaper > .live-background { display: none !important; }
+html.game-running #app *, html.game-running #wallpaper { animation-play-state: paused !important; }
 button,
 input,
 select,
@@ -1696,3 +1701,21 @@ html[data-theme="light"].opening-active { background-color: #edf0fa; }
 .mod-install-dialog::-webkit-scrollbar-thumb,.mod-install-dialog ::-webkit-scrollbar-thumb { background:color-mix(in srgb,var(--accent) 65%,transparent); border-radius:6px; }
 .mod-install-dialog::-webkit-scrollbar-track,.mod-install-dialog ::-webkit-scrollbar-track { background:transparent; }
 @media(max-width:720px) { .mod-install-columns { grid-template-columns:minmax(0,1fr); } .mod-install-step .choice-grid { max-height:180px; } .mod-install-footer { flex-wrap:wrap; } .mod-install-footer .primary { width:100%; } .dialog.mod-install-dialog { padding:18px; } }
+@media (max-width: 900px) {
+  .app-shell { gap: 10px; padding: 0 10px 10px; }
+  .navigation, html[data-labels="false"] .navigation, html[data-density="compact"] .navigation { width: 70px; min-width: 70px; padding: 10px 5px; }
+  .nav-logo { width: 34px; height: 34px; margin: 0 auto 6px; }
+  .nav-item, html[data-labels="false"] .nav-item, html[data-density="compact"] .nav-item { font-size: 10px; padding: 3px 1px; }
+  .nav-icon { font-size: 18px; line-height: 20px; }
+  .content { min-width: 0; padding: 10px 2px 8px 0; }
+  .home-page { height: auto; min-height: 100%; padding: 6px 0 14px; }
+  .home-intro { padding-left: 6px; }
+  .home-intro h1 { font-size: clamp(25px, 4vw, 35px); line-height: 1.25; margin-top: 8px; }
+  .home-caption { margin-top: 8px; }
+  .home-lower { grid-template-columns: minmax(0, 1fr); gap: 10px; padding-top: 18px; margin-top: 0; }
+  .launch-panel, .home-aside { padding: 16px 18px; }
+  .launch-panel h2 { font-size: 20px; margin: 7px 0; }
+  .launch-panel .row { margin-top: 12px; }
+  .home-aside .player-summary { margin-top: 8px; }
+  .account-actions { margin-top: 7px; }
+}

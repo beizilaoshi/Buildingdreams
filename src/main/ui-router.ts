@@ -114,7 +114,7 @@ export function registerUiCommands(
       }
       const filters =
         purpose === "wallpaper"
-          ? [{ name: "壁纸", extensions: ["png", "jpg", "jpeg", "webp"] }]
+          ? [{ name: "壁纸", extensions: ["png", "jpg", "jpeg", "webp", "gif"] }]
           : purpose === "java"
             ? [{ name: "Java", extensions: ["exe"] }]
             : purpose === "mod"
@@ -134,9 +134,9 @@ export function registerUiCommands(
       if (
         !info.isFile() ||
         info.size > 30 * 1024 * 1024 ||
-        !/^\.(png|jpe?g|webp)$/i.test(extname(file))
+        !/^\.(png|jpe?g|webp|gif)$/i.test(extname(file))
       )
-        throw new Error("请选择 30 MB 以内的图片");
+        throw new Error("请选择 30 MB 以内的图片或 GIF");
       const name = randomUUID() + extname(file).toLowerCase();
       const root = join(app.getPath("userData"), "wallpapers");
       await mkdir(root, { recursive: true });
@@ -176,6 +176,7 @@ export function registerUiCommands(
     return project.url;
   },async url=>{await shell.openExternal(url);});
   router.register('app.openSponsor',noPayload,async()=>{await shell.openExternal(sponsorUrl);});
+  router.register('app.openMinecraftStore',noPayload,async()=>{await shell.openExternal('https://www.minecraft.net/en-us/store/minecraft-java-bedrock-edition-pc');});
   router.register('toolbox.openSite',value=>{const site=minecraftSites.find(site=>site.id===value);if(!site)throw Error('未知网站');return site.id;},async id=>{await shell.openExternal(minecraftSites.find(site=>site.id===id)!.url);});
   const daily=new DailyLotService(join(app.getPath('userData'),'daily-lots.json'));
   router.register('toolbox.dailyLot',noPayload,()=>daily.get());
@@ -187,7 +188,7 @@ export function installWallpaperProtocol() {
     const name = url.pathname.slice(1);
     if (
       url.hostname !== "local" ||
-      !/^[0-9a-f-]{36}\.(png|jpe?g|webp)$/i.test(name)
+      !/^[0-9a-f-]{36}\.(png|jpe?g|webp|gif)$/i.test(name)
     )
       return new Response("", { status: 403 });
     return net.fetch(
