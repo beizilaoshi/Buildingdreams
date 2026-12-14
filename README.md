@@ -4,7 +4,7 @@
   <p><strong>让每一个世界，从梦开始。</strong></p>
   <p>面向 Windows 的 Minecraft Java 启动器<br />管理世界，也照顾每一次出发。</p>
   <p>
-    <a href="https://github.com/beizilaoshi/Buildingdreams/releases/tag/v0.1.2"><img alt="Release 0.1.2" src="https://img.shields.io/badge/release-0.1.2-8b9dff?style=flat-square" /></a>
+    <a href="https://github.com/beizilaoshi/Buildingdreams/releases/latest"><img alt="最新正式版本" src="https://img.shields.io/github/v/release/beizilaoshi/Buildingdreams?style=flat-square&amp;color=8b9dff&amp;label=version" /></a>
     <img alt="Windows x64" src="https://img.shields.io/badge/platform-Windows_x64-526483?style=flat-square" />
     <a href="LICENSE"><img alt="Code MIT" src="https://img.shields.io/badge/code-MIT-68b8a3?style=flat-square" /></a>
     <a href="LICENSE-SCOPE.md"><img alt="Artwork separately licensed" src="https://img.shields.io/badge/artwork-separate_license-baa0e7?style=flat-square" /></a>
@@ -12,7 +12,7 @@
   <p>
     <a href="https://github.com/beizilaoshi/Buildingdreams/releases/latest"><strong>下载正式版</strong></a> ·
     <a href="docs/GETTING-STARTED.md">开始使用</a> ·
-    <a href="docs/releases/0.1.2.md">更新内容</a> ·
+    <a href="https://github.com/beizilaoshi/Buildingdreams/releases/latest">版本信息与更新内容</a> ·
     <a href="https://github.com/beizilaoshi/Buildingdreams/issues">反馈问题</a> ·
     <a href="https://afdian.com/a/beilaishi">支持项目</a>
   </p>
