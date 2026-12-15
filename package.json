@@ -1,6 +1,6 @@
 {
   "name": "zhumeng-launcher",
-  "version": "0.1.2",
+  "version": "1.0.3",
   "private": true,
   "description": "筑梦启动器 · Windows Minecraft Java 启动器",
   "author": "杯艺宣",
@@ -32,10 +32,14 @@
     "vitest": "^4.0.0"
   },
   "dependencies": {
+    "@huggingface/tokenizers": "^0.2.0",
     "@xmcl/core": "2.15.1",
     "@xmcl/installer": "6.1.2",
     "@xmcl/unzip": "2.1.2",
+    "dompurify": "^3.5.1",
     "lucide-static": "^1.91.0",
+    "marked": "^18.4.2",
+    "onnxruntime-web": "^1.31.1",
     "piscina": "^5.4.0",
     "pngjs": "^7.0.0",
     "skinview3d": "^3.4.2",

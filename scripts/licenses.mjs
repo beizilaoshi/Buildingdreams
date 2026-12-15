@@ -23,7 +23,7 @@ async function visit(name, from) {
   visited.add(file);
   const pkg = JSON.parse(await readFile(file, 'utf8'));
   const licenses = (await readdir(dir)).filter(f => /^(licen[cs]e|copying|notice)(\.|$|-)/i.test(f));
-  const supplement = name === 'boolbase' ? 'notices/boolbase-LICENSE' : undefined;
+  const supplement = name === 'boolbase' ? 'notices/boolbase-LICENSE' : name === 'guid-typescript' ? 'notices/guid-typescript-LICENSE' : name.startsWith('onnxruntime-') ? 'vendor/translation-xs/ONNX-RUNTIME-LICENSE.txt' : undefined;
   if (!licenses.length && !supplement) throw new Error('License missing: ' + name);
   inventory.push({ name: pkg.name, version: pkg.version, license: pkg.license, repository: pkg.repository, packagePath: relative(root, dir).replaceAll('\\', '/'), licenseFiles: licenses });
   text += `\n===== ${pkg.name}@${pkg.version} (${pkg.license ?? 'see below'}) =====\n`;

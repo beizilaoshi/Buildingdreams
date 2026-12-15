@@ -1,11 +1,12 @@
-import { api, state, e, button } from '../ui';
+import { api, state, e, button, notify } from '../ui';
 import { dialog } from './dialog';
 import { updateCard } from './updates';
 import './update-reminder.css';
-export async function checkUpdateReminder() {
-  if (!state.settings.checkUpdatesOnStartup) return;
+export async function checkUpdateReminder(manual = false) {
+  if (!manual && !state.settings.checkUpdatesOnStartup) return;
   try {
     const offer = await api('updates.check', undefined);
+    if(manual && offer.state !== 'available'){notify(offer.state === 'error' ? offer.error || '检查更新失败' : '当前已是此渠道最新版本');return;}
     if (offer.state !== 'available' || !offer.latest || document.querySelector('.update-reminder')) return;
     const content = e('div', 'update-reminder-content');
     content.append(e('p', 'update-reminder-versions', `v${offer.currentVersion} → v${offer.latest.version}`));
@@ -15,5 +16,5 @@ export async function checkUpdateReminder() {
     node.classList.add('update-reminder');
     const later = button('稍后提醒', () => node.close(), 'quiet');
     content.append(later);
-  } catch { /* Background checks must not interrupt startup. */ }
+  } catch (error) { if(manual)notify(error); }
 }

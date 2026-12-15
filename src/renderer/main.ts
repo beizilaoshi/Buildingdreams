@@ -58,7 +58,11 @@ titleImage.className = 'window-title-image';
 titleImage.alt = '';
 titleImage.hidden = true;
 title.append(titleImage);
-title.append(e("span", "window-brand", "筑梦 · ZHUMENG"));
+const brandGroup=e('div','title-brand-group');
+const topVersion=button('版本…',async()=>{topVersion.disabled=true;try{await checkUpdateReminder(true);await updateFooter();}finally{topVersion.disabled=false;}},'feedback-toggle title-version');
+topVersion.title='点击检查更新';
+topVersion.setAttribute('aria-label','检查启动器更新');
+brandGroup.append(e('span','window-brand','筑梦 · ZHUMENG'),topVersion);title.append(brandGroup);
 const controls = e("div", "window-controls");
 for (const [action, label] of [
   ["minimize", "最小化"],
@@ -101,7 +105,13 @@ for (const [groupLabel, entries] of navGroups) {
 }
 const versionFooter = e('span', 'nav-footer', '筑梦');
 nav.append(versionFooter);
-const updateFooter = () => api('updates.status', undefined).then(s => { versionFooter.textContent = `筑梦 / ${s.currentVersion}${s.state === 'available' ? ' · 有更新' : ''}`; }).catch(() => {});
+const updateFooter = () => api('updates.status', undefined).then(s => {
+  const preview = s.currentVersion.includes('-');
+  topVersion.dataset.release = preview ? 'preview' : 'stable';
+  topVersion.replaceChildren(e('span','title-version-number','v'+s.currentVersion),e('span','title-version-kind',preview ? '先行测试版' : '正式版'));
+  if(s.state === 'available')topVersion.append(e('span','title-version-update','有更新'));
+  versionFooter.textContent = '筑梦 / '+s.currentVersion+(s.state === 'available' ? ' · 有更新' : '');
+}).catch(() => {});
 void updateFooter();
 setInterval(() => void updateFooter(), 5000);
 const indicator = e("div", "nav-indicator");

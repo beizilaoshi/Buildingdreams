@@ -28,3 +28,7 @@ Minecraft、加载器和 Mod 不包含在启动器安装包内，由用户按需
 构建工具（TypeScript、Vite、Vitest、Playwright、electron-builder）保留 npm 安装目录中的原始许可，不作为应用运行时分发。开发依赖的准确解析版本见 package-lock.json。
 
 PCL / MC百科中文名称快照与分类数据来源见 notices/pcl-content-data.txt；原始自定义权利指引全文原样保留于 notices/PCL-LICENCE，并并入应用第三方许可。快照无自动更新；不宣称其属于 MIT 许可。
+
+### NanoTranslator-XS 离线翻译
+
+本地离线英译中使用 [Mxode/NanoTranslator-XS](https://huggingface.co/Mxode/NanoTranslator-XS/tree/onnx) 的 ONNX 模型与分词文件，作者声明 GPL-3.0，模型素材不属于启动器代码的 MIT 授权范围。推理由 MIT 授权的 ONNX Runtime Web 执行；来源与校验信息见 `vendor/translation-xs/NOTICE.txt`。模型译文可能不准确，安装与备份要求请核对原文。

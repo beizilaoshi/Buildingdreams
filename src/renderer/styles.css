@@ -29,9 +29,9 @@ body {
   user-select: none;
 }
 input, textarea, [contenteditable="true"], .help-report-text { user-select: text; }
-html.game-running #wallpaper { background-image: none !important; }
-html.game-running #wallpaper > .live-background { display: none !important; }
-html.game-running #app *, html.game-running #wallpaper { animation-play-state: paused !important; }
+
+
+html.game-running #wallpaper, html.game-running #wallpaper * { animation-play-state: paused !important; }
 button,
 input,
 select,
@@ -1719,3 +1719,11 @@ html[data-theme="light"].opening-active { background-color: #edf0fa; }
   .home-aside .player-summary { margin-top: 8px; }
   .account-actions { margin-top: 7px; }
 }
+.title-brand-group { display:flex;align-items:center;gap:12px;min-width:0; }
+.title-version { -webkit-app-region:no-drag; white-space:nowrap; height:32px; gap:8px; font-size:12px; font-weight:500; box-shadow:none; letter-spacing:0; transition:background-color var(--duration),border-color var(--duration); }
+.title-version-number { font-variant-numeric:tabular-nums; font-weight:600; }
+.title-version-kind { padding-left:8px; border-left:1px solid var(--line); font-size:11px; font-weight:400; color:var(--muted); }
+.title-version[data-release="preview"] .title-version-kind { color:var(--accent); }
+.title-version-update { font-size:11px; color:var(--accent); }
+.title-version:hover { background:rgba(var(--surface),.98);border-color:color-mix(in srgb,var(--accent) 45%,var(--line)); }
+.title-version:focus-visible { outline:2px solid var(--accent);outline-offset:2px; }

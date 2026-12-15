@@ -1,3 +1,6 @@
+import { translationButton } from './translation';
+import { marked } from 'marked';
+import DOMPurify from 'dompurify';
 import type {
   ContentProject,
   ContentVersion,
@@ -591,6 +594,15 @@ export function projectDetail(
           throw new Error("项目类型与搜索结果不匹配");
         project = info;
         header.replaceChildren(projectRow(projectIdentity(info, hit.author)));
+        if (info.body) {
+          const introduction = e('details', 'project-introduction');
+          introduction.append(e('summary', '', '项目介绍'));
+          const article = e('article', 'project-introduction-body');
+          article.innerHTML = DOMPurify.sanitize(marked.parse(info.body, {async:false}), {FORBID_TAGS:['style','iframe','form','input','button'], FORBID_ATTR:['style','href']});
+          article.style.overflowWrap = 'anywhere';
+          for (const image of Array.from(article.querySelectorAll('img'))) {image.style.maxWidth='100%';image.style.height='auto';image.loading='lazy';}
+          introduction.append(article);header.append(introduction);
+        }
         status.replaceChildren();
         if (type === "shader")
           status.append(
@@ -622,6 +634,8 @@ export function projectDetail(
             "quiet",
           ),
         );
+        actions.append(button('用 Edge 阅读 / 翻译',()=>api('content.openProject',{projectId:info.id,link:'edge'}),'primary'),translationButton(header));
+        status.append(e('p','muted','Edge 阅读会在浏览器中打开原页，右键选择“翻译成中文”。需要联网；XS 离线翻译仅作备选。'));
         for (const [key, label] of [
           ["source_url", "源代码"],
           ["issues_url", "问题反馈"],

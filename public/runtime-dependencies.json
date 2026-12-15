@@ -1,5 +1,135 @@
 [
   {
+    "name": "@huggingface/tokenizers",
+    "version": "0.2.0",
+    "license": "Apache-2.0",
+    "repository": {
+      "type": "git",
+      "url": "git+https://github.com/huggingface/tokenizers.js.git"
+    },
+    "packagePath": "node_modules/@huggingface/tokenizers",
+    "licenseFiles": [
+      "LICENSE"
+    ]
+  },
+  {
+    "name": "@protobufjs/aspromise",
+    "version": "1.1.2",
+    "license": "BSD-3-Clause",
+    "repository": {
+      "type": "git",
+      "url": "https://github.com/dcodeIO/protobuf.js.git"
+    },
+    "packagePath": "node_modules/@protobufjs/aspromise",
+    "licenseFiles": [
+      "LICENSE"
+    ]
+  },
+  {
+    "name": "@protobufjs/base64",
+    "version": "1.1.2",
+    "license": "BSD-3-Clause",
+    "repository": {
+      "type": "git",
+      "url": "https://github.com/dcodeIO/protobuf.js.git"
+    },
+    "packagePath": "node_modules/@protobufjs/base64",
+    "licenseFiles": [
+      "LICENSE"
+    ]
+  },
+  {
+    "name": "@protobufjs/codegen",
+    "version": "2.0.5",
+    "license": "BSD-3-Clause",
+    "repository": {
+      "type": "git",
+      "url": "https://github.com/dcodeIO/protobuf.js.git"
+    },
+    "packagePath": "node_modules/@protobufjs/codegen",
+    "licenseFiles": [
+      "LICENSE"
+    ]
+  },
+  {
+    "name": "@protobufjs/eventemitter",
+    "version": "1.1.1",
+    "license": "BSD-3-Clause",
+    "repository": {
+      "type": "git",
+      "url": "https://github.com/dcodeIO/protobuf.js.git"
+    },
+    "packagePath": "node_modules/@protobufjs/eventemitter",
+    "licenseFiles": [
+      "LICENSE"
+    ]
+  },
+  {
+    "name": "@protobufjs/fetch",
+    "version": "1.1.1",
+    "license": "BSD-3-Clause",
+    "repository": {
+      "type": "git",
+      "url": "https://github.com/dcodeIO/protobuf.js.git"
+    },
+    "packagePath": "node_modules/@protobufjs/fetch",
+    "licenseFiles": [
+      "LICENSE"
+    ]
+  },
+  {
+    "name": "@protobufjs/float",
+    "version": "1.0.2",
+    "license": "BSD-3-Clause",
+    "repository": {
+      "type": "git",
+      "url": "https://github.com/dcodeIO/protobuf.js.git"
+    },
+    "packagePath": "node_modules/@protobufjs/float",
+    "licenseFiles": [
+      "LICENSE"
+    ]
+  },
+  {
+    "name": "@protobufjs/path",
+    "version": "1.1.2",
+    "license": "BSD-3-Clause",
+    "repository": {
+      "type": "git",
+      "url": "https://github.com/dcodeIO/protobuf.js.git"
+    },
+    "packagePath": "node_modules/@protobufjs/path",
+    "licenseFiles": [
+      "LICENSE"
+    ]
+  },
+  {
+    "name": "@protobufjs/pool",
+    "version": "1.1.0",
+    "license": "BSD-3-Clause",
+    "repository": {
+      "type": "git",
+      "url": "https://github.com/dcodeIO/protobuf.js.git"
+    },
+    "packagePath": "node_modules/@protobufjs/pool",
+    "licenseFiles": [
+      "LICENSE"
+    ]
+  },
+  {
+    "name": "@protobufjs/utf8",
+    "version": "1.1.2",
+    "license": "BSD-3-Clause",
+    "repository": {
+      "type": "git",
+      "url": "https://github.com/protobufjs/protobuf.js.git"
+    },
+    "packagePath": "node_modules/@protobufjs/utf8",
+    "licenseFiles": [
+      "LICENSE"
+    ]
+  },
+  {
     "name": "@types/http-cache-semantics",
     "version": "4.2.0",
     "license": "MIT",
@@ -277,6 +407,20 @@
     ]
   },
   {
+    "name": "dompurify",
+    "version": "3.5.1",
+    "license": "(MPL-2.0 OR Apache-2.0)",
+    "repository": {
+      "type": "git",
+      "url": "git://github.com/cure53/DOMPurify.git"
+    },
+    "packagePath": "node_modules/dompurify",
+    "licenseFiles": [
+      "LICENSE",
+      "LICENSE-MPL"
+    ]
+  },
+  {
     "name": "domutils",
     "version": "3.2.2",
     "license": "BSD-2-Clause",
@@ -336,6 +480,30 @@
     ]
   },
   {
+    "name": "flatbuffers",
+    "version": "25.9.23",
+    "license": "Apache-2.0",
+    "repository": {
+      "type": "git",
+      "url": "git+https://github.com/google/flatbuffers.git"
+    },
+    "packagePath": "node_modules/flatbuffers",
+    "licenseFiles": [
+      "LICENSE"
+    ]
+  },
+  {
+    "name": "guid-typescript",
+    "version": "1.0.9",
+    "license": "ISC",
+    "repository": {
+      "type": "git",
+      "url": "https://github.com/NicolasDeveloper/guid-typescript"
+    },
+    "packagePath": "node_modules/guid-typescript",
+    "licenseFiles": []
+  },
+  {
     "name": "he",
     "version": "1.2.0",
     "license": "MIT",
@@ -362,6 +530,19 @@
     ]
   },
   {
+    "name": "long",
+    "version": "5.3.2",
+    "license": "Apache-2.0",
+    "repository": {
+      "type": "git",
+      "url": "https://github.com/dcodeIO/long.js.git"
+    },
+    "packagePath": "node_modules/long",
+    "licenseFiles": [
+      "LICENSE"
+    ]
+  },
+  {
     "name": "lucide-static",
     "version": "1.91.0",
     "license": "ISC",
@@ -370,6 +551,19 @@
       "url": "https://github.com/lucide-icons/lucide.git"
     },
     "packagePath": "node_modules/lucide-static",
+    "licenseFiles": [
+      "LICENSE"
+    ]
+  },
+  {
+    "name": "marked",
+    "version": "18.4.2",
+    "license": "MIT",
+    "repository": {
+      "type": "git",
+      "url": "git+https://github.com/markedjs/marked.git"
+    },
+    "packagePath": "node_modules/marked",
     "licenseFiles": [
       "LICENSE"
     ]
@@ -414,6 +608,28 @@
     ]
   },
   {
+    "name": "onnxruntime-common",
+    "version": "1.31.1",
+    "license": "MIT",
+    "repository": {
+      "url": "https://github.com/Microsoft/onnxruntime.git",
+      "type": "git"
+    },
+    "packagePath": "node_modules/onnxruntime-common",
+    "licenseFiles": []
+  },
+  {
+    "name": "onnxruntime-web",
+    "version": "1.31.1",
+    "license": "MIT",
+    "repository": {
+      "url": "https://github.com/Microsoft/onnxruntime.git",
+      "type": "git"
+    },
+    "packagePath": "node_modules/onnxruntime-web",
+    "licenseFiles": []
+  },
+  {
     "name": "pend",
     "version": "1.2.0",
     "license": "MIT",
@@ -440,6 +656,16 @@
     ]
   },
   {
+    "name": "platform",
+    "version": "1.3.6",
+    "license": "MIT",
+    "repository": "bestiejs/platform.js",
+    "packagePath": "node_modules/platform",
+    "licenseFiles": [
+      "LICENSE"
+    ]
+  },
+  {
     "name": "pngjs",
     "version": "7.0.0",
     "license": "MIT",
@@ -448,6 +674,16 @@
       "url": "git://github.com/pngjs/pngjs.git"
     },
     "packagePath": "node_modules/pngjs",
+    "licenseFiles": [
+      "LICENSE"
+    ]
+  },
+  {
+    "name": "protobufjs",
+    "version": "7.6.6",
+    "license": "BSD-3-Clause",
+    "repository": "protobufjs/protobuf.js",
+    "packagePath": "node_modules/protobufjs",
     "licenseFiles": [
       "LICENSE"
     ]

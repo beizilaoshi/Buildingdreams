@@ -1,0 +1,5 @@
+import {it,expect,vi} from 'vitest';
+import {CommandRouter} from '../src/main/ipc';
+import {registerTranslation} from '../src/main/translation-router';
+it('translates locally, caches successful results and rejects excessive input',async()=>{const translate=vi.fn(async()=> '探索世界');const router=new CommandRouter();registerTranslation(router,translate);expect(await router.invoke('content.translate','Explore world')).toBe('探索世界');expect(await router.invoke('content.translate','Explore world')).toBe('探索世界');expect(translate).toHaveBeenCalledTimes(1);await expect(router.invoke('content.translate','x'.repeat(4001))).rejects.toThrow();});
+it('splits long passages into bounded chunks and reports worker failures',async()=>{const translate=vi.fn(async(t:string)=>t);const router=new CommandRouter();registerTranslation(router,translate);await router.invoke('content.translate','x'.repeat(1000));expect(translate.mock.calls.every(([t])=>t.length<=240)).toBe(true);const failed=new CommandRouter();registerTranslation(failed,async()=>{throw Error('模型未安装')});await expect(failed.invoke('content.translate','Hello')).rejects.toThrow('模型未安装');});

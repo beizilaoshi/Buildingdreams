@@ -76,8 +76,11 @@ function mavenLibraryPath(coordinate: string): string | undefined {
     return `${group.replaceAll('.', '/')}/${artifact}/${version}/${artifact}-${version}${classifier ? `-${classifier}` : ''}.jar`;
 }
 /** Internal build: the game window states it plainly and points testers at the community group. */
-const BETA_WINDOW_TITLE = "（内部测试版，可能有 BUG — 欢迎加入 QQ 群 638500178 反馈）";
+const COMMUNITY_WINDOW_TITLE = "（欢迎加入社区群 638500178 讨论）";
 /** The concrete cause is what users act on; keep it short and free of paths they cannot use. */
+// Reuse successful checks only while the file identity and timestamps are unchanged.
+// Bounded, process-local storage avoids trusting stale validation after a restart.
+const verifiedLaunchFiles = new Map<string, string>();
 function failure(error: unknown): string {
     const raw = (error instanceof Error ? error.message : String(error ?? "")).split(/[\r\n]+/)[0].trim();
     const cause = raw.length > 240 ? raw.slice(0, 240) + "…" : raw;
@@ -117,9 +120,20 @@ export async function missingFiles(item: {
             missing.push(file);
             return;
         }
+        const stamp = `${info.dev}:${info.ino}:${info.size}:${info.mtimeMs}:${info.ctimeMs}:${expected.sha1.toLowerCase()}`;
+        if (verifiedLaunchFiles.get(file) === stamp) return;
         const hash = createHash('sha1');
         for await (const chunk of createReadStream(file, { signal })) hash.update(chunk);
-        if (hash.digest('hex') !== expected.sha1.toLowerCase()) missing.push(file);
+        if (hash.digest('hex') !== expected.sha1.toLowerCase()) {
+            verifiedLaunchFiles.delete(file);
+            missing.push(file);
+        } else {
+            const after = await lstat(file);
+            if (after.dev === info.dev && after.ino === info.ino && after.size === info.size && after.mtimeMs === info.mtimeMs && after.ctimeMs === info.ctimeMs) {
+                if (verifiedLaunchFiles.size >= 50000) verifiedLaunchFiles.clear();
+                verifiedLaunchFiles.set(file, stamp);
+            }
+        }
     };
     const profile = version as ResolvedVersion & {
         jar?: string;
@@ -874,7 +888,7 @@ export class LaunchService {
             });
             // Internal build notice in the game window title; it cannot block the launch and does not override a user title.
             if (!entry.preferences.windowTitle)
-                void applyCosmetics(child, { ...entry.preferences, windowTitle: BETA_WINDOW_TITLE }, AbortSignal.any([signal, entry.helperController.signal]), own, () => this.owned.get(instanceId) === entry && entry.child === child && child.exitCode === null && child.signalCode === null).catch(() => { });
+                void applyCosmetics(child, { ...entry.preferences, windowTitle: COMMUNITY_WINDOW_TITLE }, AbortSignal.any([signal, entry.helperController.signal]), own, () => this.owned.get(instanceId) === entry && entry.child === child && child.exitCode === null && child.signalCode === null).catch(() => { });
         }
         return { pid: child.pid! };
     }

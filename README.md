@@ -17,9 +17,9 @@
     <a href="https://afdian.com/a/beilaishi">支持项目</a>
   </p>
   <p>
-    <a href="https://github.com/beizilaoshi/Buildingdreams/releases/download/v0.1.2/Zhumeng-Setup.exe"><strong>下载安装版</strong></a> ·
-    <a href="https://github.com/beizilaoshi/Buildingdreams/releases/download/v0.1.2/Zhumeng.exe"><strong>下载免安装版</strong></a> ·
-    <a href="https://github.com/beizilaoshi/Buildingdreams/releases/download/v0.1.2/Zhumeng-Portable.zip">解压即用 ZIP</a>
+    <a href="https://github.com/beizilaoshi/Buildingdreams/releases/download/v1.0.3/Zhumeng-Setup.exe"><strong>下载安装版</strong></a> ·
+    <a href="https://github.com/beizilaoshi/Buildingdreams/releases/download/v1.0.3/Zhumeng.exe"><strong>下载免安装版</strong></a> ·
+    <a href="https://github.com/beizilaoshi/Buildingdreams/releases/download/v1.0.3/Zhumeng-Portable.zip">解压即用 ZIP</a>
   </p>
 </div>
 
@@ -39,9 +39,11 @@
 | **轻一点，也快一点** | 可复用运行缓存的免安装版、后台元数据解析与图标缓存 |
 | **偶尔停下来** | 综合页网站导航、每日一签；当天结果保存，抽完只能查看本日签 |
 
+> **1.0.3 更新**：优化启动校验与 Java 探测，游戏运行时仅冻结背景；顶部版本号可检查更新，新增 Edge 阅读与 XS 离线翻译备选。[查看完整更新日志](docs/releases/1.0.3.md)。离线译文可能不准确，关键要求请核对原文。
+
 ## 界面预览
 
-<img src="docs/images/v0.1.0-home.png" alt="0.1.0 首页与皮肤预览" width="100%" />
+<img src="docs/images/v1.0.3-home.png" alt="1.0.3 首页与正式版标识" width="100%" />
 
 <table>
   <tr>
@@ -54,18 +56,18 @@
   </tr>
 </table>
 
-## 下载 0.1.2 正式版
+## 下载 1.0.3 正式版
 
 支持 **Windows 10 2004 / Windows 11 · x64**。
 
 | 版本 | 适合你，如果…… |
 | --- | --- |
-| [免安装 EXE](https://github.com/beizilaoshi/Buildingdreams/releases/download/v0.1.2/Zhumeng.exe) | 希望双击使用；首次准备运行缓存，后续启动直接复用 |
-| [解压即用 ZIP](https://github.com/beizilaoshi/Buildingdreams/releases/download/v0.1.2/Zhumeng-Portable.zip) | 希望自行选择程序目录，解压后运行 `筑梦启动器.exe` |
-| [安装版 EXE](https://github.com/beizilaoshi/Buildingdreams/releases/download/v0.1.2/Zhumeng-Setup.exe) | 希望按向导安装，并保留开始菜单与卸载入口 |
-| [SHA256SUMS](https://github.com/beizilaoshi/Buildingdreams/releases/download/v0.1.2/SHA256SUMS) | 需要核对下载完整性 |
+| [免安装 EXE](https://github.com/beizilaoshi/Buildingdreams/releases/download/v1.0.3/Zhumeng.exe) | 希望双击使用；首次准备运行缓存，后续启动直接复用 |
+| [解压即用 ZIP](https://github.com/beizilaoshi/Buildingdreams/releases/download/v1.0.3/Zhumeng-Portable.zip) | 希望自行选择程序目录，解压后运行 `筑梦启动器.exe` |
+| [安装版 EXE](https://github.com/beizilaoshi/Buildingdreams/releases/download/v1.0.3/Zhumeng-Setup.exe) | 希望按向导安装，并保留开始菜单与卸载入口 |
+| [SHA256SUMS](https://github.com/beizilaoshi/Buildingdreams/releases/download/v1.0.3/SHA256SUMS) | 需要核对下载完整性 |
 
-> 0.1.2 提供完整包。已安装的 0.1.0 可检测新版本；支持原地更新的解压版可在启动器内选择差异化更新。
+> 1.0.3 提供完整包。已安装的 0.1.0 可检测新版本；支持原地更新的解压版可在启动器内选择差异化更新。
 
 首次使用建议先阅读 [入门指南](docs/GETTING-STARTED.md)。免安装 EXE 会优先在 C 盘准备运行缓存，空间或权限不足时自动尝试其他固定磁盘；账号、设置与游戏数据不随 EXE 移动。程序目前未代码签名。
 
@@ -74,7 +76,7 @@
 - **微软正版登录**：当前通过本机 PCL 桥接完成授权，需要 .NET Framework 4.8 和用户另行提供的受支持 PCL 程序。PCL 不随包分发；外置登录不能替代正版授权。
 - **外置登录**：支持 Yggdrasil / LittleSkin，兼容标准 authlib-injector 登录卡片拖入配置；添加前显示服务器地址，密码仅用于向所选服务登录。
 - **内容来源**：支持 Modrinth 与 CurseForge 等来源。CurseForge 需要合法 API key；作者禁用分发、缺少下载链接或校验信息的内容保留官方页面和手动处理入口。
-- **更新**：提供稳定 / 预览渠道与新版本检测。0.1.2 附带差异化更新资源；单文件免安装版使用完整包升级。
+- **更新**：提供稳定 / 预览渠道与新版本检测。1.0.3 附带差异化更新资源；单文件免安装版使用完整包升级。
 - **数据**：切换加载器不转换已有 Mod。调整隔离目录不搬移旧文件。操作前可在内置存档管理中备份重要世界。
 
 ## 开发与贡献

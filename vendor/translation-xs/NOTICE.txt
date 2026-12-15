@@ -1,0 +1,12 @@
+NanoTranslator-XS offline translation assets
+Model and tokenizer: Mxode/NanoTranslator-XS, ONNX branch
+Source: https://huggingface.co/Mxode/NanoTranslator-XS/tree/onnx
+Model license declared by its author: GPL-3.0. These model assets are separate from the launcher's MIT code license.
+model.onnx SHA-256: 90fe15e9fed9c741b8a982d9797dd366b843a8c94405ae8ce9b34de168a497c1
+Only English-to-Chinese is supported. Machine translations can be incorrect.
+
+ONNX Runtime Web 1.31.1 WASM engine
+Source: https://github.com/microsoft/onnxruntime
+License: MIT. Copyright (c) Microsoft Corporation. All rights reserved.
+Runtime binaries copied unchanged from npm onnxruntime-web 1.31.1.
+The worker adapter is original launcher code. Python is not required.

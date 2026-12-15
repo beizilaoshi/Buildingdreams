@@ -354,6 +354,7 @@ export interface TaskSnapshot {
     payload: { query: string; filter: ContentFilter };
     result: SearchPage;
   };
+  "content.translate": { payload: string; result: string };
   "content.project": {
     payload: { projectId: string };
     result: import("./content").ContentProject;
@@ -366,7 +367,7 @@ export interface TaskSnapshot {
   "content.openProject": {
     payload: {
       projectId: string;
-      link: "website" | "source_url" | "issues_url" | "wiki_url";
+      link: "website" | "source_url" | "issues_url" | "wiki_url" | "edge";
     };
     result: void;
   };

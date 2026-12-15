@@ -1,3 +1,4 @@
+import { openEdgeReading } from './services/edge-reading';
 import { consumeModSelection } from "./services/mod-selection";
 import type { ModBatchItem, ModBatchAction } from "../shared/content";
 import { noPayload } from "./ipc";
@@ -259,20 +260,21 @@ export function registerModCommands(
     (v) => {
       const d = fields(v, ["projectId", "link"]);
       if (
-        !["website", "source_url", "issues_url", "wiki_url"].includes(
+        !["website", "source_url", "issues_url", "wiki_url", "edge"].includes(
           String(d.link),
         )
       )
         throw new Error("无效项目链接");
       return {
         projectId: text(d.projectId),
-        link: d.link as "website" | "source_url" | "issues_url" | "wiki_url",
+        link: d.link as "website" | "source_url" | "issues_url" | "wiki_url" | "edge",
       };
     },
     async (d) => {
       const project = await modrinth.project(d.projectId);
-      const url = project[d.link];
+      const url = project[d.link === "edge" ? "website" : d.link];
       if (!url) throw new Error("项目未提供此链接");
+      if(d.link === 'edge')return openEdgeReading(url);
       const { shell } = await import("electron");
       await shell.openExternal(url);
     },

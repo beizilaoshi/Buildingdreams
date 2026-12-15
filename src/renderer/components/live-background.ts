@@ -177,7 +177,9 @@ export class LiveBackground {
     const active = !!this.settings && this.ready && !this.lost && liveSceneEnabled(this.settings, this.media.matches, document.hidden, this.covered());
     if (!active) {
       if (this.frame) cancelAnimationFrame(this.frame);
-      this.frame = 0; this.renderedAt = 0; this.canvas.hidden = true;
+      this.frame = 0; this.renderedAt = 0;
+      // Keep the last rendered background frame while the game is running.
+      this.canvas.hidden = !(this.ready && !this.lost && document.documentElement.classList.contains('game-running'));
       this.canvas.dataset.state = this.lost ? 'context-lost' : 'static';
       return;
     }

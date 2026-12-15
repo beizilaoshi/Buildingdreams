@@ -1,3 +1,5 @@
+import { LocalTranslator } from './services/local-translation';
+import { registerTranslation } from './translation-router';
 import { NetworkService } from './services/network';
 import { UpdateService } from './services/updates';
 import { registerUpdateCommands } from './update-router';
@@ -169,6 +171,8 @@ async function createWindow(): Promise<void> {
   });
   window.on("closed", () => { window = null; });
   const router = new CommandRouter();
+  const localTranslator=new LocalTranslator(app.isPackaged?join(process.resourcesPath,'translation-xs'):join(app.getAppPath(),'vendor','translation-xs'));
+  registerTranslation(router,text=>localTranslator.translate(text));
   const contents = window.webContents;
   let markRouterReady!: () => void;
   const routerReady = new Promise<void>(resolve => { markRouterReady = resolve; });
@@ -365,21 +369,21 @@ async function createWindow(): Promise<void> {
   await mainLoad;
   const notices = join(app.getPath("userData"), "notices-seen.json");
   const seen = await readFile(notices, "utf8")
-    .then((raw) => Boolean(JSON.parse(raw).betaNotice))
+    .then((raw) => Boolean(JSON.parse(raw).communityWelcome))
     .catch(() => false);
   if (!seen) {
     // Renderer subscriptions attach during init; wait for the boot class to clear so the notice is not clipped by the opening.
     setTimeout(() => {
       if (!contents.isDestroyed())
         contents.send("launcher:notice", {
-          title: "内部测试版",
+          title: "欢迎加入社区群讨论",
           message:
-            "当前为内部测试版本，可能仍有 BUG，敬请见谅。欢迎加入 QQ 群 638500178 反馈问题。",
+            "欢迎加入 QQ 群 638500178，交流整合包与模组、分享游戏体验，也欢迎反馈问题和建议。",
           community: "https://qm.qq.com/q/C28ONm8EQa",
           group: "638500178",
         });
     }, 9000);
-    await writeFile(notices, JSON.stringify({ betaNotice: true })).catch(
+    await writeFile(notices, JSON.stringify({ communityWelcome: true })).catch(
       () => undefined,
     );
   }

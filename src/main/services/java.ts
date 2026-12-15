@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { discoverWindowsJava, javaPreferenceRoots, officialRuntimeCandidates } from './java-discovery';
 import { promisify } from "node:util";
-import { access, readdir, realpath } from "node:fs/promises";
+import { access, readdir, realpath, stat } from "node:fs/promises";
 import { join, delimiter, basename, dirname } from "node:path";
 import type { JavaRuntime, JavaPlan } from "../../shared/types";
 import { javaRequirement, selectJava, type JavaRequirementInput } from "../../shared/java-requirements";
@@ -30,12 +30,17 @@ export interface JavaResolveOptions {
 }
 /** Shared boundary used by launch, processors and the Java configuration panel. */
 export class JavaService {
+    private probes = new Map<string, { stamp: string; expires: number; runtime: JavaRuntime }>();
     private configuring = new Map<string, string>();
     constructor(private managed?: JavaRuntimeService, private tasks?: TaskService) { }
     async inspect(executable: string): Promise<JavaRuntime> {
         // javaw intentionally has no console output; probe the console binary from the SAME installation.
         const candidate = /^javaw\.exe$/i.test(basename(executable)) ? join(dirname(executable), "java.exe") : executable;
         const path = await realpath(candidate);
+        const info = await stat(path);
+        const stamp = `${info.dev}:${info.ino}:${info.size}:${info.mtimeMs}:${info.ctimeMs}`;
+        const cached = this.probes.get(path);
+        if (cached && cached.stamp === stamp && cached.expires > Date.now()) return { ...cached.runtime };
         const { stdout, stderr } = await exec(path, ["-XshowSettings:properties", "-version"], { timeout: 10000, maxBuffer: 131072, windowsHide: true, shell: false });
         const output = stdout + "\n" + stderr;
         const runtime = parseJavaOutput(path, output);
@@ -46,6 +51,8 @@ export class JavaService {
         catch (error) {
             runtime.image = (error as NodeJS.ErrnoException).code === "ENOENT" ? "jre" : undefined;
         }
+        if (this.probes.size >= 256) this.probes.clear();
+        this.probes.set(path, { stamp, expires: Date.now() + 30000, runtime: { ...runtime } });
         return runtime;
     }
     async detect(roots: string[] = [], instanceOnly = false): Promise<JavaRuntime[]> {
