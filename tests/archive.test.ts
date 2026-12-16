@@ -62,3 +62,24 @@ it("prevalidates real ZIP collision, symlink, traversal and declared bomb fixtur
     await rm(root, { recursive: true, force: true });
   }
 });
+it("reads a Modrinth manifest from a normal MRPack archive", async () => {
+  const root = await mkdtemp(join(tmpdir(), "archive-mrpack-"));
+  const path = join(root, "fixture.mrpack");
+  try {
+    const z = new ZipFile();
+    z.addBuffer(Buffer.from(JSON.stringify({ formatVersion: 1, name: "Fixture" })), "modrinth.index.json");
+    z.addBuffer(Buffer.from("override"), "overrides/config/example.txt", { compress: true });
+    z.end();
+    await pipeline(z.outputStream, createWriteStream(path));
+    const archive = await readArchive(path);
+    try {
+      const manifest = await archive.read("modrinth.index.json");
+      expect(JSON.parse(manifest.toString()).name).toBe("Fixture");
+      expect((await archive.read("overrides/config/example.txt")).toString()).toBe("override");
+    } finally {
+      archive.close();
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

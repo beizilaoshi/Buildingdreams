@@ -53,6 +53,7 @@ import { join } from "node:path";
 import { readFile, writeFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import { SettingsStore } from "./services/settings";
+import { chooseDefaultInstallRoot } from "./services/install-root";
 import { assertTrustedSender, CommandRouter, noPayload } from "./ipc";
 import { validateSettingsPatch } from "../shared/settings";
 
@@ -259,14 +260,14 @@ async function createWindow(): Promise<void> {
       break;
     }
   }
-  game.install.root = (await store.read()).gameDirectory || game.install.root;
+  const defaultInstallRoot = await chooseDefaultInstallRoot(app.getPath("userData"));
+  game.install.root = (await store.read()).gameDirectory || defaultInstallRoot;
   registerInstallComponentCommands(router,new InstallComponentService(game.install,game.java,async()=>{const s=await store.read();return {javaPath:s.javaPath,autoDownloadJava:s.autoDownloadJava};}),async query=>{
     if(!window||window.isDestroyed())return null;
     const prefix=query.kind==='server'?'minecraft-server':`${query.kind}-installer`;
     const result=await dialog.showSaveDialog(window,{title:'选择安装器保存位置',defaultPath:join(app.getPath('downloads'),`${prefix}-${query.minecraft}-${query.version}.jar`),filters:[{name:'Java 文件',extensions:['jar']}],properties:['showOverwriteConfirmation']});
     return result.canceled?null:result.filePath??null;
   });
-  const defaultInstallRoot = join(app.getPath("userData"), "installations");
   const providerSecrets = new ProviderSecrets(join(app.getPath("userData"), "providers.vault"), safeStorage);
   const content = registerModCommands(router, game, providerSecrets);
   registerPackCommands(router, game, content.modrinth, content.curseforge);

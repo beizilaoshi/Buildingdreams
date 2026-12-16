@@ -32,7 +32,6 @@ export function packs() {
   const optional = input();
   optional.type = "checkbox";
   optional.checked = true;
-  let droppedPackPath: string | undefined;
   const dropzone = e("div", "pack-dropzone");
   dropzone.setAttribute("role", "button");
   dropzone.tabIndex = 0;
@@ -42,8 +41,7 @@ export function packs() {
       "选择整合包文件",
       async () => {
         const selection = ++selectionGeneration;
-        const chosen = droppedPackPath ?? await api("dialog.choose", "pack");
-        droppedPackPath = undefined;
+        const chosen = await api("dialog.choose", "pack");
         if (!chosen || selection !== selectionGeneration) return;
         const generation = ++inspectionGeneration;
         const current = () => generation === inspectionGeneration;
@@ -205,6 +203,48 @@ export function packs() {
       },
       "primary",
     );
+  const installDroppedPack = async (file: string) => {
+    const selection = ++selectionGeneration;
+    const generation = ++inspectionGeneration;
+    const current = () => selection === selectionGeneration && generation === inspectionGeneration;
+    preview.replaceChildren(e("p", "muted", "正在检查整合包并准备下载…"));
+    try {
+      const info = await api("packs.inspect", file);
+      if (!current()) return;
+      const existing = await api("instances.list", undefined);
+      if (!current()) return;
+      const names = new Set(existing.map((item) => item.name.trim().toLocaleLowerCase()));
+      const baseName = info.name;
+      let installName = baseName;
+      for (let suffix = 2; names.has(installName.trim().toLocaleLowerCase()); suffix++)
+        installName = `${baseName} (${suffix})`;
+      const selectedVersionId = info.vanillaVersions?.at(-1)?.id;
+      if (info.format === "minecraft-zip" && !selectedVersionId)
+        throw new Error("ZIP 中没有可自动选择的游戏版本");
+      preview.replaceChildren(
+        e("h3", "", info.name),
+        e("p", "muted", "正在加入下载任务…"),
+      );
+      await api("packs.install", {
+        file,
+        name: installName,
+        options: info.format === "minecraft-zip"
+          ? { selectedVersionId }
+          : { includeOptional: true },
+      });
+      if (!current()) return;
+      preview.replaceChildren(
+        e("h3", "", info.name),
+        e("p", "success", `已开始下载并安装「${installName}」，可在顶部“任务”查看进度。`),
+      );
+      notify(`已开始下载整合包：${installName}`);
+    } catch (error) {
+      if (!current()) return;
+      const message = error instanceof Error ? error.message : String(error);
+      preview.replaceChildren(e("p", "error", `无法自动导入：${message}`));
+      notify(`整合包导入失败：${message}`);
+    }
+  };
   chooseButton.dataset.packImportTrigger = "true";
   const acceptDrop = (event: DragEvent) => {
     event.preventDefault();
@@ -216,8 +256,7 @@ export function packs() {
     if (!/\.(mrpack|zip)$/i.test(file.name)) { notify("请选择 .mrpack 或 .zip 整合包文件"); return; }
     const path = window.launcher.pathForFile(file);
     if (!path) { notify("无法读取拖入文件，请点击“选择整合包文件”重试"); return; }
-    droppedPackPath = path;
-    chooseButton.click();
+    void installDroppedPack(path);
   };
   for (const eventName of ["dragenter", "dragover"] as const) dropzone.addEventListener(eventName, (event) => { event.preventDefault(); event.stopPropagation(); dropzone.classList.add("is-dragging"); });
   dropzone.addEventListener("dragleave", (event) => { if (!dropzone.contains(event.relatedTarget as Node | null)) dropzone.classList.remove("is-dragging"); });
@@ -226,8 +265,7 @@ export function packs() {
   node.addEventListener("pack-file-drop", (event) => {
     const path = (event as CustomEvent<string>).detail;
     if (!path) return;
-    droppedPackPath = path;
-    chooseButton.click();
+    void installDroppedPack(path);
   });
   local.append(dropzone, chooseButton, preview);
   const exportPanel = panel(

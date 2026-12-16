@@ -88,12 +88,42 @@ export async function readArchive(file: string) {
       signal?.addEventListener("abort", abort, { once: true });
       try {
         signal?.throwIfAborted();
-        for await (const chunk of stream) {
-          size += chunk.length;
-          if (size > limit || size > entry.uncompressedSize)
-            throw new Error("ZIP 大小校验失败");
-          chunks.push(chunk);
-        }
+        // yauzl's entry stream can emit `end` without satisfying Node's async
+        // iterator on archives written by Modrinth/Prism on Windows. Consume
+        // the standard data/end events so manifest reads cannot hang forever.
+        await new Promise<void>((resolve, reject) => {
+          const cleanup = () => {
+            stream.removeListener("data", onData);
+            stream.removeListener("end", onEnd);
+            stream.removeListener("error", onError);
+            stream.removeListener("close", onClose);
+          };
+          const fail = (error: Error) => {
+            cleanup();
+            reject(error);
+          };
+          const onData = (chunk: Buffer) => {
+            size += chunk.length;
+            if (size > limit || size > entry.uncompressedSize) {
+              fail(new Error("ZIP 大小校验失败"));
+              stream.destroy();
+              return;
+            }
+            chunks.push(chunk);
+          };
+          const onEnd = () => {
+            cleanup();
+            resolve();
+          };
+          const onError = (error: Error) => fail(error);
+          const onClose = () => {
+            if (!stream.readableEnded) fail(new Error("ZIP 条目读取意外中断"));
+          };
+          stream.on("data", onData);
+          stream.once("end", onEnd);
+          stream.once("error", onError);
+          stream.once("close", onClose);
+        });
         if (size !== entry.uncompressedSize)
           throw new Error("ZIP 大小校验失败");
         return Buffer.concat(chunks);
