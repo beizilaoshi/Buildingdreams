@@ -4,6 +4,17 @@
 
 从 GitHub Releases 选择免安装 EXE、解压即用 ZIP 或安装版。免安装 EXE 首次需要展开运行缓存，默认优先 C 盘，空间或权限不足时顺延到其他固定盘。ZIP 解压后运行“筑梦启动器.exe”。用户数据默认保存在 Windows 应用数据目录；需要隔离时可设置 `ZHUMENG_DATA_DIR`。
 
+## 校验下载完整性
+
+在同一个 GitHub Release 中下载所选安装包和 `SHA256SUMS`，放到同一目录。在该目录打开 PowerShell，以免安装 EXE 为例：
+
+```powershell
+Get-FileHash -LiteralPath '.\Zhumeng.exe' -Algorithm SHA256
+Get-Content -LiteralPath '.\SHA256SUMS' | Select-String -SimpleMatch '  Zhumeng.exe'
+```
+
+将第一条命令的 `Hash` 与第二条命令所列的对应 SHA-256 值比较（字母大小写不影响结果）。若下载了安装版或 ZIP，将两条命令中的文件名分别替换为 `Zhumeng-Setup.exe` 或 `Zhumeng-Portable.zip`。数值不一致时不要运行或解压该文件，请从官方 Release 重新下载。哈希校验可检查文件完整性，但不能替代代码签名或验证发布者身份。
+
 ## 第一个世界
 
 1. 在首页添加本地身份，或选择微软正版 / 外置认证。
