@@ -1,3 +1,4 @@
+import {mcpCard} from '../components/mcp';
 import { homeContentSettingsCard } from '../components/home-content';
 import { updateCard } from '../components/updates';
 import { networkSettingsCard } from '../components/settings-network-card';
@@ -31,6 +32,7 @@ export function settings() {
   workbench.add("general", "常用", generalSettingsCard());
   workbench.add('navigation','导航与标题',navigationSettingsCard());
   workbench.add('network', '下载网络', networkSettingsCard());
+  workbench.add('mcp','MCP',mcpCard());
   const backup = panel('设置备份与恢复', '备份外观、内存和启动偏好；账号、密钥、本机路径、命令、参数与服务器信息不迁移。');
   const preview = e('div');
   backup.append(button('导出设置备份', async()=>{if(pendingAppearanceSettings.size)throw Error('外观尚未保存，请先在个性化中完成保存。');const path=await api('settings.export',undefined);if(path)notify('设置备份已导出');},'quiet'),button('选择备份并预览',async()=>{
@@ -378,7 +380,7 @@ export function settings() {
     ),
   );
   workbench.add("content", "内容与安装", source);
-  const client = input(state.settings.microsoftClientId);
+  const client = input(state.settings.microsoftClientId, "留空使用筑梦启动器内置的客户端 ID");
   workbench.add("accounts", "账号", accountManager((id) => {
     client.value = id;
   }));
@@ -386,7 +388,7 @@ export function settings() {
   advanced.className = "settings-advanced account-advanced";
   const accountSummary = document.createElement("summary");
   accountSummary.textContent = "Microsoft 登录高级配置";
-  advanced.append(accountSummary, e("p", "muted", "Microsoft 公共客户端 ID 需要允许个人账号设备授权并具有 Minecraft 服务权限。"));
+  advanced.append(accountSummary, e("p", "muted", "默认使用筑梦启动器的登录应用。自定义应用需支持个人账号设备授权并获准访问 Minecraft 服务。清空后保存即可恢复默认。"));
   advanced.append(
     field("Microsoft 客户端 ID", client),
     button(
@@ -395,16 +397,17 @@ export function settings() {
         state.settings = await api("settings.patch", {
           microsoftClientId: client.value.trim(),
         });
-        notify("客户端 ID 已保存");
+        client.value = state.settings.microsoftClientId;
+        notify(client.value ? "客户端 ID 已保存" : "已恢复默认登录应用");
       },
       "quiet",
     ),
   );
   workbench.add("accounts", "账号", advanced);
   const directory = input(state.settings.gameDirectory);
-  const installation = panel("游戏安装目录", "用于新安装的游戏；已有游戏保留原位置。");
+  const installation = panel("游戏安装目录", "自动选择时优先 D 盘，空间不足则从 E 盘依次顺延，最后尝试 C 盘。已有游戏保留原位置。");
   installation.append(
-    field("新游戏安装目录（留空使用应用数据目录）", directory),
+    field("新游戏安装目录（留空自动选择）", directory),
     button(
       "选择安装目录",
       async () => {

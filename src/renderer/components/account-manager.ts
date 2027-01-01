@@ -131,11 +131,11 @@ export function microsoftLogin(
     activeLogin.focus();
     return;
   }
-  const body = e("div");
-  const status = e("p", "muted", "正在准备 Microsoft 登录…");
+  const body = e("div", "microsoft-login");
+  const status = e("p", "", "正在准备 Microsoft 登录…");
   status.setAttribute("role", "status");
-  const content = e("div");
-  body.append(status, e("p", "muted", "PCL 提供正版认证 · 授权仅在 Microsoft 官方页面完成"), content);
+  const content = e("div", "microsoft-login-content");
+  body.append(status, content);
   const modal = (activeLogin = dialog("登录 Microsoft", body));
   let live = true,
     epoch = 0,
@@ -169,63 +169,64 @@ export function microsoftLogin(
   modal.querySelector("button")!.onclick = close;
   const retry = button("重试登录", () => begin(), "primary");
   retry.hidden = true;
-  body.append(retry, button("取消登录", close, "quiet"));
+  const actions = e("div", "microsoft-login-actions");
+  actions.append(retry, button("取消登录", close, "quiet"));
+  body.append(actions);
   const terminal: Record<string, string> = {
     expired: "设备代码已过期，请重试登录。",
     declined: "授权已拒绝，请重试登录。",
     cancelled: "登录已取消。",
     unlicensed: "此 Microsoft 账号没有 Minecraft Java 版授权，请换账号后重试。",
-    account_action_required: "此账号需要在 Microsoft 官方页面完成额外验证，请处理后重试。",
-    profile_required: "此账号尚未建立 Minecraft Java 版角色资料，请在官方账户页面完成后重试。",
+    xbox_profile: "请先使用此 Microsoft 账号登录 Xbox 官网，创建 Xbox 玩家档案后重试。",
+    xbox_family: "此账号受到 Xbox 家庭设置限制，请让家庭组织者检查账号权限后重试。",
+    xbox_region: "当前账号所在地区暂不支持 Xbox 登录，请查看 Xbox 官网的服务地区说明。",
+    access_restricted: "身份服务拒绝了本次请求。请根据下方失败环节核对账号和应用权限。",
+    app_registration: "Microsoft 和 Xbox 已授权，但 Minecraft 未认可当前登录应用。",
+    unexpected_page: "登录请求返回了网页，可能遇到网络拦截。请检查系统代理、VPN 或网络登录页，再重试。",
+    rate_limited: "登录请求过于频繁，请稍后再试。",
+    xbox_age: "请先在 Xbox 官网完成年龄验证，再重新登录。",
+    xbox_terms: "请先在 Xbox 官网确认最新服务条款，再重新登录。",
+    missing_profile: "此账号尚未创建 Minecraft Java 版角色，请在 Minecraft 官网设置玩家名后重试。",
     network_error: "认证网络请求失败，请检查网络后重试。",
-    unsupported: "不支持当前 PCL 文件，请选择受支持的版本后重试。",
-    dependency_error: "无法读取受支持的 PCL 文件，请选择文件后重试。",
-    worker_error: "认证服务异常，请重试登录。",
+    invalid_client: "Microsoft 登录应用配置无效，请检查设置中的客户端 ID 和设备授权配置。",
+    session_error: "登录会话无效，请重新获取代码并授权。",
   };
-  let shownCode = "";
   const showDevice = (session: DeviceLogin, generation: number) => {
-    if (!session.userCode || !session.verificationUri || shownCode === session.userCode) return;
-    shownCode = session.userCode;
-      const copied = e("p", "muted", "正在复制代码…"),
-        opened = e("p", "muted", "正在打开验证页面…");
-      const copy = async () => {
-        try {
-          await api("accounts.copyUserCode", session.userCode);
-          if (current(generation))
-            copied.textContent = "代码已复制，可粘贴到验证页面。";
-        } catch {
-          if (current(generation))
-            copied.textContent = "复制失败，请手动复制上方代码或重试。";
-        }
-      };
-      const open = async () => {
-        try {
-          await api("app.openVerification", session.verificationUri);
-          if (current(generation))
-            opened.textContent = "已打开 Microsoft 验证页面。";
-        } catch {
-          if (current(generation))
-            opened.textContent = "打开失败，请重新打开验证页面。";
-        }
-      };
-      status.textContent =
-        "在 Microsoft 页面粘贴代码并授权，正在等待登录完成。";
-      content.replaceChildren(
-        e("div", "device-code", session.userCode),
-        copied,
-        opened,
-        button("复制代码", copy, "quiet"),
-        button("重新打开验证页面", open, "quiet"),
-      );
-      void copy();
-      void open();
+    const copied = e("p", "muted", "正在复制代码…");
+    const opened = e("p", "muted", "正在打开 Microsoft 验证页面…");
+    const copy = async () => {
+      try {
+        await api("accounts.copyUserCode", session.userCode);
+        if (current(generation)) copied.textContent = "代码已复制，请粘贴到 Microsoft 验证页面。";
+      } catch {
+        if (current(generation)) copied.textContent = "复制失败，请手动复制上方代码或重试。";
+      }
+    };
+    const open = async () => {
+      try {
+        await api("app.openVerification", session.verificationUri);
+        if (current(generation)) opened.textContent = "已打开 Microsoft 验证页面。";
+      } catch {
+        if (current(generation))
+          opened.textContent = `打开失败，请在浏览器中访问 ${session.verificationUri}`;
+      }
+    };
+    status.textContent = "请在浏览器中登录拥有 Minecraft Java 版的 Microsoft 账号。授权后，筑梦会自动完成登录。";
+    const controls = e("div", "microsoft-login-actions");
+    controls.append(
+      button("复制代码", copy, "quiet"),
+      button("重新打开验证页面", open, "primary"),
+    );
+    content.replaceChildren(
+      e("div", "device-code", session.userCode),
+      copied,
+      opened,
+      controls,
+      e("p", "muted", "仅在 Microsoft 官方页面输入此代码，请勿分享给他人。"),
+    );
+    void copy();
+    void open();
   };
-  const choose = button("选择 PCL 文件", async () => {
-    try { if (await api("accounts.choosePcl", undefined)) await begin(); }
-    catch { status.textContent = "无法选择 PCL 文件，请重试。"; }
-  }, "quiet");
-  choose.hidden = true;
-  body.append(choose);
   const poll = async (generation: number) => {
     if (!current(generation) || !login) return;
     const session = login;
@@ -233,28 +234,50 @@ export function microsoftLogin(
       const result = await api("accounts.pollMicrosoftLogin", session.loginId);
       if (!current(generation)) return;
       if (result.status === "pending") {
-        if (result.device) showDevice(result.device, generation);
-        if (result.stage === "waiting") status.textContent = "加载可能需要时间，请耐心等待";
-        else if (result.stage === "reconnecting") status.textContent = "正在确认认证服务状态，请耐心等待…";
-        else if (result.stage === "authenticating" && !shownCode) status.textContent = "PCL 正在验证正版身份…";
         timer = setTimeout(() => void poll(generation), result.interval * 1000);
         return;
       }
+      content.replaceChildren();
+      login = undefined;
       if (result.status === "completed") {
         selectAccount(result.account);
         await refresh();
         if (!current(generation)) return;
-        login = undefined;
         close();
         done();
         return;
       }
       const reason = result.status === "failed" ? result.code : result.status;
       status.textContent = terminal[reason] ?? "登录未完成，请重试。";
-      choose.hidden = login?.provider !== "pcl" || !["unsupported", "dependency_error"].includes(reason);
+      if (result.status === "failed" && result.diagnostic) {
+        content.append(e("p", "login-diagnostic", result.diagnostic));
+      }
+      if (result.status === "failed" && result.code === "app_registration") {
+        const advice = result.clientMatch === "same"
+          ? "本次登录的客户端 ID 与筑梦内置 ID 一致。清空设置不会更换应用。请将脱敏信息交给开发者，核对 Mojang 允许列表中的客户端 ID。"
+          : result.clientMatch === "different"
+            ? "本次登录的客户端 ID 与内置 ID 不同。可在设置的「账号」中清空自定义客户端 ID 并保存，改用内置应用登录。"
+            : "未能比对内置 ID。请核对本次登录使用的客户端 ID 是否已获 Mojang 授权。";
+        const feedback = e("p", "muted");
+        feedback.setAttribute("aria-live", "polite");
+        const copy = button("复制脱敏信息", async () => {
+          try {
+            await api("accounts.copyRegistrationReport", session.loginId);
+            feedback.textContent = "已复制失败时间、接口和错误码，不含账号、应用 ID 或令牌。";
+          } catch (err) {
+            feedback.textContent = message(err);
+          }
+        }, "quiet");
+        feedback.hidden = true;
+        copy.addEventListener("click", () => { feedback.hidden = false; });
+        copy.classList.add("copy-login-report");
+        actions.prepend(copy);
+        content.append(e("p", "muted", "尚未检查游戏购买资格。" + advice), feedback);
+      }
       retry.hidden = false;
     } catch (err) {
       if (current(generation)) {
+        content.replaceChildren();
         status.textContent = "登录检查失败：" + message(err);
         retry.hidden = false;
       }
@@ -268,7 +291,7 @@ export function microsoftLogin(
       e(
         "p",
         "muted",
-        "需要你自己的有效 Microsoft 公共客户端 ID，支持个人账号设备授权及 Minecraft 服务。",
+        "此版本尚未配置有效的 Microsoft 应用。请填写已获 Minecraft 授权的公共客户端 ID，无需客户端密钥。",
       ),
       field("Microsoft 客户端 ID", client),
       error,
@@ -301,9 +324,8 @@ export function microsoftLogin(
     clearTimeout(timer);
     if (login) cancel(login.loginId);
     login = undefined;
-    shownCode = "";
-    choose.hidden = true;
     content.replaceChildren();
+    actions.querySelector(".copy-login-report")?.remove();
     retry.hidden = true;
     status.textContent = "正在准备 Microsoft 登录…";
     try {
@@ -314,14 +336,13 @@ export function microsoftLogin(
       }
       login = session;
       showDevice(session, generation);
-      if (session.provider === "pcl" && !session.userCode) status.textContent = "正在准备 PCL 正版认证…";
       timer = setTimeout(() => void poll(generation), session.interval * 1000);
     } catch (err) {
       if (current(generation)) {
         status.textContent = "无法开始登录：" + message(err);
-        retry.hidden = false;
         if (String(err).includes("请配置有效微软客户端 ID"))
           configure();
+        else retry.hidden = false;
       }
     } finally {
       busy = false;
@@ -333,7 +354,7 @@ export function microsoftLogin(
 export function accountManager(clientConfigured: (id: string) => void = () => {}) {
   const node = panel(
     "账号与身份",
-    "正版账号通过 Microsoft 设备授权；本地账号仅适用于本地测试与离线环境。",
+    "正版账号在 Microsoft 官方页面授权。本地账号仅适用于离线游戏。",
   );
   focusAccounts(node);
   const list = e("div");

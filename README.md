@@ -17,9 +17,9 @@
     <a href="https://afdian.com/a/beilaishi">支持项目</a>
   </p>
   <p>
-    <a href="https://github.com/beizilaoshi/Buildingdreams/releases/download/v0.1.4/Zhumeng-Setup.exe"><strong>下载安装版</strong></a> ·
-    <a href="https://github.com/beizilaoshi/Buildingdreams/releases/download/v0.1.4/Zhumeng.exe"><strong>下载免安装版</strong></a> ·
-    <a href="https://github.com/beizilaoshi/Buildingdreams/releases/download/v0.1.4/Zhumeng-Portable.zip">解压即用 ZIP</a>
+    <a href="https://github.com/beizilaoshi/Buildingdreams/releases/download/v0.1.5/Zhumeng-Setup.exe"><strong>下载安装版</strong></a> ·
+    <a href="https://github.com/beizilaoshi/Buildingdreams/releases/download/v0.1.5/Zhumeng.exe"><strong>下载免安装版</strong></a> ·
+    <a href="https://github.com/beizilaoshi/Buildingdreams/releases/download/v0.1.5/Zhumeng-Portable.zip">解压即用 ZIP</a>
   </p>
 </div>
 
@@ -34,12 +34,12 @@
 | **安装与启动** | 原版、Fabric、Quilt、Forge、NeoForge；实例隔离、Java 检测与按需下载、启动日志和问题排查 |
 | **模组与整合包** | 聚合来源、中文名称与标签、收藏、快速安装、版本选择与降级；窗口内拖入整合包 |
 | **管理每个世界** | 独立版本设置、加载器切换、Mod 启停、存档备份与恢复、截图与资源管理 |
-| **账号与皮肤** | 多个本地身份、微软授权桥接、Yggdrasil 外置登录；皮肤头像与可旋转 3D 预览 |
+| **账号与皮肤** | 多个本地身份、微软设备码登录、Yggdrasil 外置登录、皮肤头像与可旋转 3D 预览 |
 | **做成喜欢的样子** | 主题预设、动态背景、圆形调色盘、渐变与彩虹文字、字体缩放、布局和动效设置 |
 | **轻一点，也快一点** | 可复用运行缓存的免安装版、后台元数据解析与图标缓存 |
 | **偶尔停下来** | 综合页网站导航、每日一签；当天结果保存，抽完只能查看本日签 |
 
-> **0.1.4 更新**：修复整合包拖入读取卡住，改为拖入后直接下载并安装；系统盘空间不足时自动选择空间充足的游戏库磁盘。[查看完整更新日志](docs/releases/0.1.4.md)。
+> **0.1.5 正式版**　祝各位 2027 新年快乐！新增内置微软登录、基岩版多版本管理、存档与背包编辑、GitHub 公告和系统托盘。[查看完整更新日志](docs/releases/0.1.5.md)
 
 ## 界面预览
 
@@ -56,27 +56,27 @@
   </tr>
 </table>
 
-## 下载 0.1.4 正式版
+## 下载 0.1.5 正式版
 
 支持 **Windows 10 2004 / Windows 11 · x64**。
 
 | 版本 | 适合你，如果…… |
 | --- | --- |
-| [免安装 EXE](https://github.com/beizilaoshi/Buildingdreams/releases/download/v0.1.4/Zhumeng.exe) | 希望双击使用；首次准备运行缓存，后续启动直接复用 |
-| [解压即用 ZIP](https://github.com/beizilaoshi/Buildingdreams/releases/download/v0.1.4/Zhumeng-Portable.zip) | 希望自行选择程序目录，解压后运行 `筑梦启动器.exe` |
-| [安装版 EXE](https://github.com/beizilaoshi/Buildingdreams/releases/download/v0.1.4/Zhumeng-Setup.exe) | 希望按向导安装，并保留开始菜单与卸载入口 |
-| [SHA256SUMS](https://github.com/beizilaoshi/Buildingdreams/releases/download/v0.1.4/SHA256SUMS) | 需要核对下载完整性 |
+| [免安装 EXE](https://github.com/beizilaoshi/Buildingdreams/releases/download/v0.1.5/Zhumeng.exe) | 希望双击使用；首次准备运行缓存，后续启动直接复用 |
+| [解压即用 ZIP](https://github.com/beizilaoshi/Buildingdreams/releases/download/v0.1.5/Zhumeng-Portable.zip) | 希望自行选择程序目录，解压后运行 `筑梦启动器.exe` |
+| [安装版 EXE](https://github.com/beizilaoshi/Buildingdreams/releases/download/v0.1.5/Zhumeng-Setup.exe) | 希望按向导安装，并保留开始菜单与卸载入口 |
+| [SHA256SUMS](https://github.com/beizilaoshi/Buildingdreams/releases/download/v0.1.5/SHA256SUMS) | 需要核对下载完整性 |
 
-> 0.1.4 提供完整包。已安装的 0.1.0 可检测新版本；支持原地更新的解压版可在启动器内选择差异化更新。
+> 本次移除了旧登录组件，请使用完整包升级。ZIP 用户请解压到新目录，旧版通过 PCL 添加的账号需重新授权。
 
 首次使用建议先阅读 [入门指南](docs/GETTING-STARTED.md)。免安装 EXE 会优先在 C 盘准备运行缓存，空间或权限不足时自动尝试其他固定磁盘；账号、设置与游戏数据不随 EXE 移动。程序目前未代码签名。
 
 ## 账号、内容与更新
 
-- **微软正版登录**：当前通过本机 PCL 桥接完成授权，需要 .NET Framework 4.8 和用户另行提供的受支持 PCL 程序。PCL 不随包分发；外置登录不能替代正版授权。
+- **微软正版登录**　选择“微软正版”，按提示在微软官方网页输入设备码并授权。筑梦直接验证 Xbox 和 Minecraft 身份，无需安装 PCL。旧版通过 PCL 添加的账号需要重新授权。
 - **外置登录**：支持 Yggdrasil / LittleSkin，兼容标准 authlib-injector 登录卡片拖入配置；添加前显示服务器地址，密码仅用于向所选服务登录。
 - **内容来源**：支持 Modrinth 与 CurseForge 等来源。CurseForge 需要合法 API key；作者禁用分发、缺少下载链接或校验信息的内容保留官方页面和手动处理入口。
-- **更新**：提供稳定 / 预览渠道与新版本检测。0.1.4 附带差异化更新资源；单文件免安装版使用完整包升级。
+- **更新**：提供稳定 / 预览渠道与新版本检测。0.1.5 使用完整包升级。
 - **数据**：切换加载器不转换已有 Mod。调整隔离目录不搬移旧文件。操作前可在内置存档管理中备份重要世界。
 
 ## 开发与贡献
@@ -91,12 +91,11 @@ npm run build
 npm run dev
 ```
 
-需要从源码构建微软授权桥接时，还需 Visual Studio Build Tools / MSBuild 和 .NET Framework 4.8 开发工具：
+使用 `npm run dist` 构建 Windows 发行包。免安装版引导程序使用 Windows 自带的 .NET Framework C# 编译器。微软登录无需额外编译组件。
 
-```powershell
-powershell -ExecutionPolicy Bypass -File tools/pcl-bridge/build.ps1
-npm run dist
-```
+构建时可通过环境变量 `ZHUMENG_MICROSOFT_CLIENT_ID` 提供自己的 Microsoft 公共客户端 ID。若未指定，Windows 构建会尝试读取当前用户的 DPAPI 加密配置 `%LOCALAPPDATA%\ZhumengLauncher\build\microsoft-client.dpapi`。两者均未配置时仍可构建，用户可在设置中填写自己的 ID。配置损坏时构建会停止。
+
+发行包将 ID 按 16 字节存入 `app.asar`。这能避免在仓库里提交 ID 明文，无法阻止他人从客户端提取公开标识。请勿在桌面应用中嵌入客户端密钥。参阅 [Microsoft 公共客户端说明](https://learn.microsoft.com/en-us/entra/identity-platform/msal-client-applications)。
 
 构建安装版还需 Inno Setup，可通过 `ISCC_PATH` 指定编译器。欢迎阅读 [贡献指南](CONTRIBUTING.md)，提交带复现步骤的 Issue 或范围明确的 Pull Request。安全问题见 [安全反馈](SECURITY.md)。
 

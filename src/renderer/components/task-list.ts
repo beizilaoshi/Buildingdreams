@@ -3,7 +3,7 @@ import { displayMessage } from "./feedback-store";
 import type { TaskSnapshot } from "../../shared/types";
 const labels: Record<TaskSnapshot["status"], string> = { queued: "等待中", running: "运行中", completed: "已完成", failed: "失败", cancelled: "已取消" };
 const pending = new Set<string>();
-interface Row { node: HTMLElement; title: HTMLElement; status: HTMLElement; progress: HTMLProgressElement; details: HTMLElement; error: HTMLElement; action: HTMLButtonElement }
+interface Row { node: HTMLElement; title: HTMLElement; status: HTMLElement; details: HTMLElement; error: HTMLElement; action: HTMLButtonElement }
 const rows = new WeakMap<HTMLElement, Map<string, Row>>();
 
 export function taskCards() {
@@ -19,7 +19,6 @@ function updateList(list: HTMLElement) {
     if (!row) {
       const node = e("article", "glass task-card"); node.dataset.taskId = task.id;
       const top = e("div", "task-top"), title = e("strong"), status = e("span", "badge"); top.append(title, status);
-      const progress = document.createElement("progress"); progress.max = 1;
       const details = e("p", "muted task-details"), error = e("p", "error task-error");
       const action = button("", async () => {
         if (pending.has(task.id)) return;
@@ -30,13 +29,18 @@ function updateList(list: HTMLElement) {
         catch (cause) { notify(cause instanceof Error ? cause : new Error("任务操作未完成，请重试。")); }
         finally { pending.delete(task.id); updateTaskCards(); }
       }, "quiet task-action");
-      node.append(top, progress, details, error, action); row = { node, title, status, progress, details, error, action }; cache.set(task.id, row);
+      node.append(top, details, error, action); row = { node, title, status, details, error, action }; cache.set(task.id, row);
     }
     row.title.textContent = displayMessage(task.label); row.status.textContent = labels[task.status]; row.node.dataset.status = task.status;
     const progress = Number.isFinite(task.progress) ? Math.max(0, Math.min(1, task.progress)) : 0;
-    row.progress.value = progress; row.progress.setAttribute("aria-label", `${displayMessage(task.label)}进度`);
     const rate = Number.isFinite(task.bytesPerSecond) ? Math.max(0, task.bytesPerSecond) : 0;
     row.details.textContent = `${Math.round(progress * 100)}%${task.status === "running" && rate > 0 ? ` · ${(rate / 1048576).toFixed(2)} MB/s` : ""}`;
+    if(task.transfer && task.status==='running'){
+      const {phase,bytes,total}=task.transfer;
+      const label={connecting:'正在连接下载源',downloading:'正在下载',waiting:'等待数据，若长时间无响应可取消后续传',verifying:'正在校验安装包',installing:'正在安装'}[phase];
+      const volume=(n:number)=>(n/1048576).toFixed(1)+' MB';
+      row.details.textContent=[label,total?(progress*100).toFixed(1)+'%':'',bytes?volume(bytes)+(total?' / '+volume(total):''):'',rate?(rate/1048576).toFixed(2)+' MB/s':''].filter(Boolean).join(' · ');
+    }
     row.error.textContent = task.status === "failed" && task.error ? displayMessage(task.error) : ""; row.error.hidden = !row.error.textContent;
     const busy = pending.has(task.id); row.action.hidden = task.status === "completed";
     row.action.disabled = busy; row.action.textContent = busy ? "处理中…" : task.status === "queued" || task.status === "running" ? "取消任务" : "重试";

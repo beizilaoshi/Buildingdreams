@@ -14,13 +14,12 @@ function text(value: unknown): string {
 export function registerAccountCommands(
   router: CommandRouter,
   accounts: AccountService,
-  copyCode: (code: string) => Promise<void> = async (code) => {
+  copyText: (code: string) => Promise<void> = async (code) => {
     const { clipboard } = await import("electron");
     await clipboard.writeText(code);
   },
   external?: ExternalAccountService,
 ): void {
-  router.register("accounts.choosePcl", noPayload, () => accounts.choosePcl());
   router.register("accounts.list", noPayload, async () => [...await accounts.list(), ...await external?.list() ?? []]);
   router.register("accounts.appearance", text, (id) => external?.owns(id) ? external.appearance(id) : accounts.appearance(id));
   router.register("accounts.addLocal", text, (name) => accounts.addLocal(name));
@@ -47,7 +46,10 @@ export function registerAccountCommands(
         throw new Error("无效设备代码");
       return value;
     },
-    copyCode,
+    copyText,
+  );
+  router.register("accounts.copyRegistrationReport", text, (id) =>
+    copyText(accounts.registrationReport(id)),
   );
   router.register("accounts.beginMicrosoftLogin", noPayload, () =>
     accounts.beginMicrosoftLogin(),

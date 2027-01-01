@@ -1,4 +1,5 @@
 import type { LaunchSettings } from "./launch-settings";
+import type { BedrockContentCommands } from './bedrock-content';
 import type { MusicCommandMap } from './music';
 import type { InstallComponentCommandMap } from './install-components';
 import type { LinkCommandMap } from './link';
@@ -14,7 +15,7 @@ import type {
   ModBatchAction, ModBatchItem, ModBatchResult, ModUpdateCheck,
 } from "./content";
 export type UpdateChannel = 'preview' | 'stable';
-export interface UpdateStatus { currentVersion:string; channel:UpdateChannel; state:'idle'|'checking'|'current'|'available'|'error'; latest?:{version:string;releaseUrl:string;downloadUrl?:string;deltaUrl?:string;notes?:string}; checkedAt?:number; error?:string; }
+export interface UpdateStatus { announcement?: { title:string; body:string }; currentVersion:string; channel:UpdateChannel; state:'idle'|'checking'|'current'|'available'|'error'; latest?:{version:string;releaseUrl:string;downloadUrl?:string;deltaUrl?:string;notes?:string}; checkedAt?:number; error?:string; }
 export interface DifferentialUpdateStatus { supported:boolean;state:'idle'|'planning'|'downloading'|'ready'|'error';version?:string;downloadedBytes:number;reusedBytes:number;totalBytes:number;error?:string }
 export interface Settings {
   navigationHidden: import('./navigation').NavigationPage[];
@@ -54,12 +55,14 @@ export interface Settings {
   homeTitle: string;
   homeSubtitle: string;
   homeTitleSize: number;
+  homeIdleMinutes: number;
   homeTextAlign: "left" | "center";
   showHomeIntro: boolean;
   pageTransition: "slide" | "fade" | "none";
   notificationPosition: "top-right" | "bottom-right";
   startupPage: "home" | "library" | "download";
   startMaximized: boolean;
+  closeToTray: boolean;
   notifyTaskCompletion: boolean;
   notifyTaskFailure: boolean;
   appearanceProfiles: AppearanceProfile[];
@@ -184,23 +187,27 @@ export interface AccountSummary {
 export type AccountAppearance =
   | {accountId:string;source:'external';png:string;model:'classic'|'slim'}
   | {accountId:string;source:'custom';png:string;model:'classic'|'slim'}
-  | { accountId: string; source: "official"; png: string }
+  | { accountId: string; source: "official"; png: string; capePng?:string; model?: 'slim'|'classic' }
   | {
       accountId: string;
       source: "default";
       reason: "local" | "missing" | "unavailable";
     };
 export interface DeviceLogin {
-  provider?: "pcl";
   loginId: string;
   userCode: string;
   verificationUri: string;
   expiresAt: number;
   interval: number;
 }
+export type LoginFailureCode =
+  | "xbox_profile" | "xbox_family" | "xbox_region" | "xbox_terms" | "xbox_age"
+  | "access_restricted" | "missing_profile" | "network_error" | "invalid_client"
+  | "session_error" | "app_registration" | "unexpected_page" | "rate_limited";
+export type MicrosoftClientMatch = "same" | "different" | "unavailable";
 export type DevicePoll =
-  | { status: "pending"; interval: number; stage?: "preparing" | "authenticating" | "waiting" | "reconnecting"; device?: DeviceLogin }
-  | { status: "failed"; code: string }
+  | { status: "pending"; interval: number }
+  | { status: "failed"; code: LoginFailureCode; diagnostic?: string; clientMatch?: MicrosoftClientMatch }
   | { status: "completed"; account: AccountSummary }
   | { status: "expired" | "cancelled" | "declined" | "unlicensed" };
 export interface TaskSnapshot {
@@ -209,10 +216,31 @@ export interface TaskSnapshot {
   status: "queued" | "running" | "completed" | "failed" | "cancelled";
   progress: number;
   bytesPerSecond: number;
+  transfer?: { bytes: number; total?: number; phase: 'connecting'|'downloading'|'waiting'|'verifying'|'installing' };
   error?: string;
 }
+export type BedrockChannel = 'release' | 'preview';
+export interface BedrockPackage {
+  channel: BedrockChannel;
+  version: string;
+  ready: boolean;
+}
+export interface BedrockBuild { channel: BedrockChannel | 'beta'; version: string; type: 'gdk' | 'uwp' }
+export interface BedrockInstance extends BedrockBuild { isolated: boolean; running: boolean }
 /** Extend this map and register a runtime validator when adding a capability. */
-  export interface CommandMap extends MusicCommandMap, InstallComponentCommandMap, LinkCommandMap, ExternalAuthCommandMap, WallpaperCommandMap {
+  export interface CommandMap extends MusicCommandMap, InstallComponentCommandMap, LinkCommandMap, ExternalAuthCommandMap, WallpaperCommandMap, BedrockContentCommands {
+    "bedrock.installed": {payload:undefined;result:BedrockPackage[]};
+    "bedrock.store": {payload:BedrockChannel;result:'store'|'web'};
+    "bedrock.launch": {payload:BedrockChannel;result:void};
+    "bedrock.prepare": {payload:undefined;result:void};
+    "bedrock.fixed": {payload:undefined;result:BedrockInstance[]|null};
+    "bedrock.catalog": {payload:undefined;result:BedrockBuild[]};
+    "bedrock.login": {payload:undefined;result:boolean};
+    "bedrock.signedIn": {payload:undefined;result:boolean};
+    "bedrock.cached": {payload:undefined;result:BedrockBuild[]};
+    "bedrock.download": {payload:BedrockBuild;result:string};
+    "bedrock.install": {payload:BedrockBuild;result:string};
+    "bedrock.play": {payload:BedrockBuild;result:boolean};
     "instances.authentication":{payload:{id:string;authentication:import('./external-auth').ExternalAuthPolicy};result:Instance};
     "mods.identify":{payload:{id:string;items:{fileName:string;sha1:string}[]};result:{scope:string;results:import('./mod-identification').ModIdentificationResult[]}};
     "homeContent.read":{payload:undefined;result:import('./home-content').HomeContentState};
@@ -244,6 +272,7 @@ export interface TaskSnapshot {
     "settings.importApply": {payload:string;result:Settings};
   "appearance.export": { payload: undefined; result: string | null };
   "appearance.import": { payload: undefined; result: Partial<Settings> | null };
+  "window.tray": { payload: undefined; result: void };
   "window.action": { payload: "minimize" | "maximize" | "close"; result: void };
     "window.ready": { payload: boolean; result: void };
   "dialog.choose": {
@@ -262,10 +291,12 @@ export interface TaskSnapshot {
   "app.licenses": { payload: undefined; result: string };
   "app.openProject": { payload: string; result: void };
   "app.openSponsor": {payload:undefined;result:void};
-  "toolbox.openSite": {payload:string;result:void};
+  "mcp.status": {payload:undefined;result:import('./mcp').McpStatus};
+  "mcp.enable": {payload:boolean;result:import('./mcp').McpStatus};
+  "mcp.copy": {payload:'json'|'toml'|'url'|'token';result:void};
+  "toolbox.openSite": {payload:{id:string;mode:"floating"|"browser"};result:void};
   "toolbox.dailyLot": {payload:undefined;result:import('./toolbox').DailyLotState};
   "toolbox.drawLot": {payload:undefined;result:import('./toolbox').DailyLotState};
-  "accounts.choosePcl": { payload: undefined; result: boolean };
   "accounts.list": { payload: undefined; result: AccountSummary[] };
   "accounts.appearance": { payload: string; result: AccountAppearance };
   "accounts.addLocal": { payload: string; result: AccountSummary };
@@ -273,6 +304,7 @@ export interface TaskSnapshot {
   "accounts.renameLocal": { payload: { id: string; name: string }; result: AccountSummary };
   "accounts.copyUserCode": { payload: string; result: void };
   "accounts.beginMicrosoftLogin": { payload: undefined; result: DeviceLogin };
+  "accounts.copyRegistrationReport": { payload: string; result: void };
   "accounts.pollMicrosoftLogin": { payload: string; result: DevicePoll };
   "accounts.cancelMicrosoftLogin": { payload: string; result: void };
   "accounts.remove": { payload: string; result: void };
@@ -461,6 +493,11 @@ export interface TaskSnapshot {
   "instances.browseFolder": {payload:{id:string;folder:InstanceFolder;relativePath?:string;offset?:number};result:InstanceFolderListing};
   "instances.openFolder": {payload:{id:string;folder:InstanceFolder};result:void};
   "worlds.list": {payload:string;result:string[]};
+  "worlds.items": {payload:string;result:import('./world').CatalogItem[]};
+  "worlds.icons": {payload:{id:string;ids:string[]};result:Record<string,string>};
+  "worlds.gallery": {payload:string;result:{name:string;version:string;worlds:import('./world').WorldSummary[]}};
+  "worlds.detail": {payload:{id:string;world:string;playerId?:string};result:import('./world').WorldDetail};
+  "worlds.edit": {payload:import('./world').WorldChange;result:void};
   "worldBackups.list": {payload:{id:string;world:string};result:WorldBackup[]};
   "worldBackups.usage": {payload:string;result:{backups:number;bytes:number}};
   "worldBackups.create": {payload:{id:string;world:string;retentionCount?:number};result:WorldBackup};
@@ -521,6 +558,7 @@ export interface LauncherBridge {
   ): Promise<CommandMap[K]["result"]>;
   onLaunch(callback: (state: LaunchState) => void): () => void;
   onTask(callback: (task: TaskSnapshot) => void): () => void;
+  onMcpPage?(callback:(page:import('./mcp').McpPage)=>void):()=>void;
   onNotice(callback: (notice: LauncherNotice) => void): () => void;
 }
 declare global {

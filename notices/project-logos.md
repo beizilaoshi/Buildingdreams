@@ -11,6 +11,5 @@ Logo 用于标识使用或借鉴的项目，相关权利归原项目所有。
 - Electron：electron/website，static/assets/img/logo.svg。
 - TypeScript：https://www.typescriptlang.org/icons/icon-96x96.png。
 - Vite：vitejs/vite，docs/public/logo.svg。
-- Harmony：pardeike/Harmony，HarmonyLogo.png。
 
 资源内置于 public/assets/projects。完整依赖及许可由 public/runtime-dependencies.json 与 public/licenses.txt 记录。

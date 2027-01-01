@@ -3,6 +3,7 @@ import { installComponentsCard } from "../components/install-components";
 import { installTarget } from "../components/install-target";
 import { versionBrowser } from "../components/version-browser";
 import { choice } from "../components/choice";
+import { bedrockPanel } from "../components/bedrock";
 import {
   api,
   state,
@@ -35,7 +36,12 @@ export function download() {
   let constructing = true;
   const restored = draft;
   const node = e("div",'download-page');
-  node.append(heading("下载与安装", "选择游戏与加载器版本，查看安装任务。"));
+  const edition = choice([["java","Java 版"],["bedrock","基岩版"]],localStorage.getItem('home-edition')==='bedrock'?'bedrock':'java');
+  edition.classList.add("download-edition");
+  edition.setAttribute("aria-label","游戏版本类型");
+  const header=e("div","download-header");
+  header.append(heading("下载与安装","选择版本，或导入本地游戏。"),edition);
+  node.append(header);
   const form = panel("安装 Minecraft", "所有文件经过校验后才会加入游戏库。");
   form.classList.add("version-install-detail");
   const name = input("", "游戏名称");
@@ -192,6 +198,7 @@ export function download() {
       () => {
         form.hidden = true;
         browser.node.hidden = false;
+        draft = undefined;
         browser.focusSelection();
       },
       "quiet",
@@ -208,7 +215,7 @@ export function download() {
     advancedLoaded=true;
     const content=e('div','download-advanced-content');content.append(installComponentsCard(),installerFilesCard(),fabricExtrasCard());advanced.append(content);
   });
-  const importPanel=panel("添加或导入","添加已有 Minecraft 游戏目录，或导入整合包创建新实例。");
+  const importPanel=panel("添加或导入");
   importPanel.classList.add("download-import-panel");
   const addFolder=button("添加已有文件夹",async()=>{
     if(importing)return;
@@ -229,12 +236,26 @@ export function download() {
   },"quiet download-import-action");
   importPack.prepend(icon(packageOpenIcon));
   importPanel.append(addFolder,importPack);
-  node.append(importPanel,browser.node,form,advanced);
+  const java = e('div','download-java');
+  java.append(importPanel,browser.node,form,advanced);
+  const bedrock = bedrockPanel();
+  bedrock.root.hidden = true;
+  node.append(java,bedrock.root);
+  edition.onchange = () => {
+    const isBedrock = edition.value === 'bedrock';
+    java.hidden = isBedrock;
+    bedrock.root.hidden = !isBedrock;
+    if (isBedrock) void bedrock.scan();
+  };
+  if(edition.value==='bedrock')queueMicrotask(()=>edition.dispatchEvent(new Event('change')));
   void api("install.catalog", undefined)
     .then((catalog) => browser.setCatalog(catalog))
     .catch((error) => {
+      form.hidden = true;
+      browser.node.hidden = false;
+      if (ownsDraft()) draft = undefined;
       browser.error();
-      notify(error);
+      if (ownsDraft() && !java.hidden) notify(error);
     });
   constructing = false;
   return node;

@@ -27,6 +27,8 @@ import { contained, safeDestination } from "./network";
 import { InstallService, instanceName, versionSegment } from "./install";
 import { newPackName } from "../../shared/content";
 import type { LoaderService } from "./loaders";
+import { downloadBatch, stage } from "./download-batch";
+import { globalDownloadScheduler } from "./download-scheduler";
 import type { TaskContext } from "./tasks";
 import type { ContentSource } from "./content-provider";
 const kinds: Record<string, LoaderKind> = {
@@ -331,10 +333,11 @@ export class PackService {
     options: PackInstallOptions,
     context: TaskContext,
   ) {
+    context.report(0.01);
     const preview = await this.inspect(file),
       service = this.installService,
       id = randomUUID(),
-      root = contained(service.root, id),
+      root = contained(await service.resolveRoot(), id),
       gameDir = join(root, "game");
     if (preview.format !== "minecraft-zip" && options.selectedVersionId !== undefined)
       throw new Error("版本选择参数仅适用于普通 Minecraft ZIP");
@@ -349,7 +352,8 @@ export class PackService {
         if (options.suppliedFiles?.length || options.curseForgeKey || options.includeOptional !== undefined)
           throw new Error("原版 ZIP 导入不接受整合包补齐参数");
         await mkdir(gameDir, { recursive: true });
-        await service.installInto(root, selectedId, context);
+        await service.installInto(root, selectedId, stage(context,.03,.95));
+        context.report(.95);
         const allowedUserDirs = ["mods", "config", "resourcepacks", "shaderpacks", "kubejs", "scripts", "defaultconfigs"];
         for (const dir of allowedUserDirs) {
           context.signal.throwIfAborted();
@@ -365,7 +369,7 @@ export class PackService {
       }
       const downloads: PackFile[] = [...preview.files];
       const localFiles: { source: string; path: string; sha1: string }[] = [];
-      for (const missing of preview.missingFiles) {
+      await downloadBatch(preview.missingFiles,stage(context,.02,.08),Math.min(4,globalDownloadScheduler.concurrency),async(missing,context)=>{
         context.signal.throwIfAborted();
         const supplied = options.suppliedFiles?.find(
           (f) =>
@@ -388,7 +392,7 @@ export class PackService {
             path: target + "/" + basename(supplied.path),
             sha1: supplied.sha1,
           });
-          continue;
+          return;
         }
         const key = options.curseForgeKey ?? (await this.secret());
         if (!key && !this.curseforge)
@@ -459,7 +463,7 @@ export class PackService {
           hashes: { sha1: file.hashes.sha1 },
           fileSize: file.size,
         });
-      }
+      });
       const destinations = new Set<string>();
       for (const entry of [...downloads, ...localFiles]) {
         archivePath(entry.path);
@@ -476,7 +480,8 @@ export class PackService {
           file.sha1,
           context,
         );
-      await service.installInto(root, preview.minecraft, context);
+      await service.installInto(root, preview.minecraft, stage(context,.08,.45));
+      context.report(.45);
       let item: Instance = await service.instances.applyNewDefaults({
         id,
         name: instanceName(name),
@@ -496,18 +501,14 @@ export class PackService {
             item,
             preview.loader.kind,
             preview.loader.version,
-            context,
+            stage(context,.45,.55),
           ),
           loader: preview.loader,
         };
-      for (const f of downloads) {
+      const files=downloads.filter(f=>f.env?.client!=="unsupported" &&
+        (f.env?.client!=="optional" || options.includeOptional));
+      await downloadBatch(files,stage(context,preview.loader ? .55 : .45,.95),globalDownloadScheduler.concurrency,async(f,context)=>{
         context.signal.throwIfAborted();
-        archivePath(f.path);
-        if (
-          f.env?.client === "unsupported" ||
-          (f.env?.client === "optional" && !options.includeOptional)
-        )
-          continue;
         let error: unknown;
         for (const url of f.downloads) {
           try {
@@ -524,7 +525,7 @@ export class PackService {
           }
         }
         if (error) throw error;
-      }
+      },f=>f.fileSize);
       await zip.extract(
         gameDir,
         preview.overrides.replace(/\/$/, "") + "/",
@@ -532,6 +533,7 @@ export class PackService {
       );
       if (preview.format === "modrinth")
         await zip.extract(gameDir, (preview.archivePrefix ?? "") + "client-overrides/", context.signal);
+      context.report(.99);
       await writeFile(
         join(root, "pack-source.json"),
         JSON.stringify({
@@ -617,7 +619,7 @@ export class PackService {
             (!file.hashes.sha1 && !file.hashes.sha256)
           )
             throw new Error("整合包缺少校验文件");
-          const root = contained(this.installService.root, randomUUID());
+          const root = contained(await this.installService.resolveRoot(), randomUUID());
           try {
             const path = await this.installService.network.download(
               root,
@@ -627,9 +629,9 @@ export class PackService {
                 size: file.size,
                 ...file.hashes,
               },
-              c,
+              stage(c,0,.1),
             );
-            return await this.installFile(path, name, options, c);
+            return await this.installFile(path, name, options, stage(c,.1,1));
           } finally {
             await rm(root, { recursive: true, force: true });
           }

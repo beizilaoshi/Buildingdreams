@@ -11,7 +11,7 @@ export function gameVersionNotice() {
   const card = e("section", "glass panel game-version-notice");
   card.append(
     e("h2", "", "Minecraft 正式版动态"),
-    e("p", "muted", "手动检查已安装版本与最新正式版。检查只读取版本清单，不会改动现有游戏。"),
+    e("p", "muted", "仅检查 Java 版的正式版更新，不会改动现有游戏。基岩版固定实例不会自动升级。"),
   );
 
   const status = e("p", "muted", "尚未检查。" );

@@ -1,10 +1,13 @@
+import { SiteWindows } from './site-window';
 import type { LaunchService } from "./services/launch";
+import { deviceVerificationUri } from "./services/microsoft-auth";
 import { copyInstanceIcon, instanceIcon } from './services/instance-icons';
 import { copyInstanceCover, instanceCover } from './services/instance-covers';
 import { publishLaunchScript } from "./services/launch-export";
 import { rememberModSelection } from "./services/mod-selection";
 import { InstanceFiles } from "./services/instance-files";
 import { WorldBackupService } from "./services/world-backups";
+import { WorldItems } from './services/world-items';
 import { app, BrowserWindow, dialog, shell, protocol, net } from "electron";
 import { copyFile, mkdir, stat, readFile } from "node:fs/promises";
 import { join, extname } from "node:path";
@@ -59,8 +62,27 @@ export function registerUiCommands(
     return {id:instanceId(d.id),folder:d.folder as import('../shared/types').InstanceFolder};
   },async d=>{const path=await instanceFiles.openFolder(d.id,d.folder);const error=await shell.openPath(path);if(error)throw Error(`无法打开目录：${error}`);});
   router.register('worlds.list',instanceId,id=>worldBackups.worlds(id));
+  const items=new WorldItems();
+  getWindow()?.once('closed',()=>items.dispose());
+  router.register('worlds.items',instanceId,async id=>items.list(await instances.get(id)));
+  router.register('worlds.icons',v=>{
+    const {id,ids}=v as {id:unknown;ids:unknown};
+    if(!Array.isArray(ids)||ids.length>80||ids.some(x=>typeof x!=='string'||x.length>200||!/^[a-z0-9_.-]+:[a-z0-9_./-]+$/.test(x)))throw Error('无效物品列表');
+    return {id:instanceId(id),ids};
+  },async d=>items.icons(await instances.get(d.id),d.ids));
   const worldPayload=(value:unknown)=>{if(!value||typeof value!=='object'||Array.isArray(value))throw Error('无效存档参数');const d=value as Record<string,unknown>;if(Object.keys(d).some(k=>!['id','world','retentionCount'].includes(k))||typeof d.id!=='string'||!d.id||d.id.length>200||typeof d.world!=='string'||!d.world||d.world.length>200||(d.retentionCount!==undefined&&(!Number.isSafeInteger(d.retentionCount)||Number(d.retentionCount)<0||Number(d.retentionCount)>100)))throw Error('无效存档参数');return {id:d.id,world:d.world,retentionCount:d.retentionCount as number|undefined};};
   const backupPayload=(value:unknown)=>{if(!value||typeof value!=='object'||Array.isArray(value))throw Error('无效存档参数');const d=value as Record<string,unknown>;if(Object.keys(d).some(k=>!['id','world','backupId','retentionCount'].includes(k))||typeof d.id!=='string'||!d.id||d.id.length>200||typeof d.world!=='string'||!d.world||d.world.length>200||typeof d.backupId!=='string'||d.backupId.length>64||(d.retentionCount!==undefined&&(!Number.isSafeInteger(d.retentionCount)||Number(d.retentionCount)<0||Number(d.retentionCount)>100)))throw Error('无效存档参数');return {id:d.id,world:d.world,backupId:d.backupId,retentionCount:d.retentionCount as number|undefined};};
+  router.register('worlds.gallery',instanceId,id=>worldBackups.gallery(id));
+  router.register('worlds.detail',v=>{
+    const {playerId,...rest}=(v??{}) as Record<string,unknown>;
+    if(playerId!==undefined&&typeof playerId!=='string')throw Error('无效玩家');
+    return {...worldPayload(rest),playerId};
+  },d=>worldBackups.detail(d.id,d.world,d.playerId));
+  router.register('worlds.edit',v=>{
+    const d=v as import('../shared/world').WorldChange;
+    worldPayload({id:d?.id,world:d?.world});
+    return d;
+  },d=>worldBackups.edit(d));
   router.register('worldBackups.list',worldPayload,d=>worldBackups.list(d.id,d.world));
   router.register('worldBackups.usage',instanceId,id=>worldBackups.usage(id));
   router.register('worldBackups.create',worldPayload,d=>worldBackups.create(d.id,d.world,d.retentionCount));
@@ -146,22 +168,7 @@ export function registerUiCommands(
   );
   router.register(
     "app.openVerification",
-    (value) => {
-      if (typeof value !== "string") throw new Error("无效网址");
-      const url = new URL(value);
-      if (
-        url.protocol !== "https:" ||
-        ![
-          "www.microsoft.com",
-          "microsoft.com",
-          "login.microsoftonline.com",
-        ].includes(url.hostname) ||
-        url.username ||
-        url.password
-      )
-        throw new Error("不允许的验证网址");
-      return url.href;
-    },
+    deviceVerificationUri,
     async (url) => {
       await shell.openExternal(url);
     },
@@ -177,7 +184,17 @@ export function registerUiCommands(
   },async url=>{await shell.openExternal(url);});
   router.register('app.openSponsor',noPayload,async()=>{await shell.openExternal(sponsorUrl);});
   router.register('app.openMinecraftStore',noPayload,async()=>{await shell.openExternal('https://www.minecraft.net/en-us/store/minecraft-java-bedrock-edition-pc');});
-  router.register('toolbox.openSite',value=>{const site=minecraftSites.find(site=>site.id===value);if(!site)throw Error('未知网站');return site.id;},async id=>{await shell.openExternal(minecraftSites.find(site=>site.id===id)!.url);});
+  const siteWindows=new SiteWindows();
+  router.register('toolbox.openSite',value=>{
+    if(!value||typeof value!=='object'||!('id' in value)||!('mode' in value)||
+      !minecraftSites.some(site=>site.id===value.id)||(value.mode!=='floating'&&value.mode!=='browser'))throw Error('无效网站或打开方式');
+    return {id:String(value.id),mode:value.mode};
+  },async ({id,mode})=>{
+    const site=minecraftSites.find(site=>site.id===id)!;
+    if(mode==='browser'){await shell.openExternal(site.url);return;}
+    const owner=getWindow();
+    if(owner&&!owner.isDestroyed())siteWindows.open(site,owner);
+  });
   const daily=new DailyLotService(join(app.getPath('userData'),'daily-lots.json'));
   router.register('toolbox.dailyLot',noPayload,()=>daily.get());
   router.register('toolbox.drawLot',noPayload,()=>daily.draw());

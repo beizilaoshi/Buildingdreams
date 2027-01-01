@@ -1,5 +1,7 @@
 export const sponsorUrl='https://afdian.com/a/beilaishi?utm_source=copylink&utm_medium=link';
 export const minecraftSites=[
+  {id:'chumeng',name:'初梦论坛',description:'筑梦世界玩家交流与分享',url:'https://bbs.gongzhushe.cn/',logo:'chumeng.png',category:'玩家社区'},
+  {id:'minebbs',name:'MineBBS',description:'我的世界玩家论坛、插件资源与开服教程',url:'https://www.minebbs.com/',logo:'minebbs.png',category:'玩家社区'},
   {id:'mcmod',name:'MC 百科',description:'中文模组资料、物品合成与教程',url:'https://www.mcmod.cn/',logo:'mcmod.ico',category:'资料百科'},
   {id:'wiki',name:'Minecraft Wiki',description:'原版机制、方块与生物资料',url:'https://zh.minecraft.wiki/',logo:'wiki.png',category:'资料百科'},
   {id:'modrinth',name:'Modrinth',description:'模组、整合包、资源包与光影',url:'https://modrinth.com/',logo:'modrinth.png',category:'模组资源'},
@@ -7,6 +9,7 @@ export const minecraftSites=[
   {id:'namemc',name:'NameMC',description:'搜索玩家、皮肤和披风',url:'https://namemc.com/',logo:'namemc.ico',category:'角色皮肤'},
   {id:'littleskin',name:'LittleSkin',description:'皮肤分享、角色管理与外置认证',url:'https://littleskin.cn/',logo:'littleskin.png',category:'角色皮肤'},
   {id:'planetminecraft',name:'Planet Minecraft',description:'建筑地图、材质、皮肤和创作社区',url:'https://www.planetminecraft.com/',logo:'planetminecraft.png',category:'建筑地图'},
+  {id:'mcg',name:'文字渐变色',description:'生成 Minecraft 渐变文本与颜色代码',url:'https://mcg.tuanzi.ink/',logo:'mcg.png',category:'实用工具'},
   {id:'chunkbase',name:'Chunk Base',description:'种子地图、生物群系与结构查询',url:'https://www.chunkbase.com/',logo:'chunkbase.png',category:'实用工具'},
   {id:'misode',name:'Misode',description:'数据包、配方和世界生成配置工具',url:'https://misode.github.io/',logo:'misode.png',category:'实用工具'},
   {id:'minecraft',name:'Minecraft 官网',description:'官方新闻、游戏介绍与购买入口',url:'https://www.minecraft.net/',logo:'minecraft.png',category:'官方资讯'},

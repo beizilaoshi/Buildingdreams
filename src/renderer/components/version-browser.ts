@@ -68,7 +68,7 @@ export function versionBrowser(select: (version: MinecraftVersion) => void) {
       e("strong", "", item.id),
       e("span", "muted", `${prefix ? prefix + " · " : ""}${date}`),
     );
-    result.append(icon, copy);
+    result.append(icon, copy, e("span","version-arrow",""));
     return result;
   };
   const render = () => {
@@ -78,9 +78,11 @@ export function versionBrowser(select: (version: MinecraftVersion) => void) {
       const latest = e("section", "glass version-latest");
       latest.append(e("h3", "", "最新版本"));
       for (const kind of ["release", "snapshot"] as const) {
-        const item = catalog.versions.find(
+        let item = catalog.versions.find(
           (x) => x.id === catalog.latest[kind],
         );
+        if (kind === "snapshot" && item && minecraftGroup(item) !== "snapshot")
+          item = catalog.versions.find(x=>minecraftGroup(x)==="snapshot");
         if (item)
           latest.append(
             row(item, kind === "release" ? "最新正式版" : "最新预览版"),
@@ -94,6 +96,7 @@ export function versionBrowser(select: (version: MinecraftVersion) => void) {
       const matches = catalog.versions.filter(
         (x) => minecraftGroup(x) === key && x.id.toLowerCase().includes(query),
       );
+      if(query && !matches.length) continue;
       const section = e("section", "glass version-group");
       const open = query
         ? (searchExpanded.get(key) ?? matches.length > 0)
@@ -112,6 +115,11 @@ export function versionBrowser(select: (version: MinecraftVersion) => void) {
         },
         "version-group-toggle",
       );
+      const mark=document.createElement("img");
+      mark.src=groups.find(x=>x[0]===key)![2];
+      mark.alt="";
+      toggle.prepend(mark);
+      toggle.append(e("span","muted",String(matches.length)));
       toggle.setAttribute("aria-expanded", String(open));
       toggle.setAttribute("aria-label", label);
       const rows = e("div", "version-group-rows");

@@ -141,7 +141,7 @@ export function personalize() {
   range(bg,"backgroundMotionIntensity","动态强度",0,1,.01);
   range(bg,"backgroundMotionSpeed","动态速度",.25,2,.05);
   choices(bg,"backgroundQuality","动态画质",[["low","节能 · 24 帧"],["balanced","均衡 · 30 帧"],["high","细腻 · 45 帧"]]);
-  background.append(e("p","muted","让天空、湖面与前景轻轻流动；交互动态会跟随鼠标。减少动态效果、窗口隐藏或纯色/渐变背景时自动静止。设备不支持时保留静态风景。"));
+  background.append(e("p","muted","动态特效仅用于「月映湖」。选择「随风景」可同时看到星光与落樱，交互模式下云雾和花瓣随鼠标轻动。游戏运行、窗口隐藏或开启减少动态效果时暂停。"));
   const gallery=e("div","wallpaper-gallery");
   for(const [id,title,file] of [["moon-lake","月映湖","moonlake"],["sakura-night","樱庭星夜","wallpapers/sakura-night"],["cloud-dawn","云海晨光","wallpapers/cloud-dawn"],["voxel-twilight","方块黄昏","wallpapers/voxel-twilight"],["voxel-dawn","方块晨曦","wallpapers/voxel-dawn"],["aurora","极光","aurora"],["garden","花园","garden"],["dunes","沙丘","dunes"],["bloom-light","晨光","bloom-light"],["bloom-dark","暮色","bloom-dark"]]) {
     const b=button(title,()=>save({wallpaper:`builtin:${id}`,backgroundStyle:"image"}),"wallpaper-choice"); b.dataset.wallpaper=`builtin:${id}`; b.style.backgroundImage=`linear-gradient(transparent,#101628cc),url("./assets/${file}.png")`; updates.push(()=>b.setAttribute("aria-pressed",String(state.settings.wallpaper===`builtin:${id}`))); gallery.append(b);
@@ -162,6 +162,7 @@ export function personalize() {
   check(home,"rainbowText","彩虹标题文字（标题与品牌）");
   for(const [key,label,max] of [["homeTitle","首页标题",80],["homeSubtitle","首页副标题",160]] as const) { const text=document.createElement("textarea");text.maxLength=max;text.value=state.settings[key];text.dataset.setting=key;text.oninput=()=>void save({[key]:text.value});updates.push(()=>{if(text.value!==state.settings[key])text.value=state.settings[key];}); home.append(field(`${label}（最多 ${max} 字）`,text)); }
   range(home,"homeTitleSize","标题字号",32,76,1,"px"); choices(home,"homeTextAlign","标题对齐",[["left","左对齐"],["center","居中"]]); check(home,"showHomeIntro","显示首页引言");
+  range(home,"homeIdleMinutes","首页闲置后隐藏界面（0 关闭）",0,30,1,"分钟");
   const motionCard=section("motion","06 · 动效与通知","motion"),motion=grid(motionCard);
   choices(motion,"pageTransition","页面切换",[["slide","滑入"],["fade","淡入"],["none","无动画"]]); choices(motion,"notificationPosition","通知位置",[["top-right","右上角"],["bottom-right","右下角"]]); choices(motion,"openingTheme","开场主题",[["dream","月光凝梦"],["aurora","流光极夜"],["minimal","极简"]]); range(motion,"openingSpeed","开场速度",.25,4,.25); range(motion,"animationSpeed","界面动画速度",.25,4,.25); check(motion,"openingEnabled","启用开场"); check(motion,"particles","粒子效果"); check(motion,"parallax","鼠标光影"); check(motion,"reducedMotion","减少动态效果"); motionCard.append(button("预览开场",()=>playOpening({...state.settings,openingEnabled:true}),"quiet"));
   const profiles=section("profiles","07 · 我的方案与备份");

@@ -1,4 +1,5 @@
 import type { Settings } from '../../shared/types';
+import { moonLakeMask, moonLakeNoise, moonLakeShader, moonLakeVertices, moonLakeVertexShader } from './moon-lake';
 
 export const SCENE_QUALITY = {
   low: { fps: 24, dpr: 1, pixels: 1_000_000 },
@@ -18,60 +19,24 @@ export function imageRectangle(width: number, height: number, imageWidth: number
   return [(1 - w) * x / 100, (1 - h) * y / 100, w, h] as const;
 }
 export function liveSceneEnabled(settings: Settings, reduced: boolean, hidden: boolean, covered: boolean) {
-  return settings.backgroundStyle === 'image' && settings.backgroundAnimation !== 'off' && settings.backgroundMotionIntensity > 0 && !settings.reducedMotion && !reduced && !hidden && !covered;
+  return settings.wallpaper === 'builtin:moon-lake' && settings.backgroundStyle === 'image' && settings.backgroundAnimation !== 'off' && settings.backgroundMotionIntensity > 0 && !settings.reducedMotion && !reduced && !hidden && !covered;
 }
-export function sceneEffect(settings: Settings): 0 | 1 | 2 {
-  if(!settings.particles)return 0;
-  const effect = settings.backgroundEffect === 'auto'
-    ? settings.wallpaper === 'builtin:cloud-dawn' || settings.wallpaper === 'builtin:sakura-night' ? 'petals'
-    : settings.wallpaper === 'builtin:moon-lake' || settings.wallpaper === 'builtin:aurora' ? 'stars' : 'none'
-    : settings.backgroundEffect;
-  return effect === 'stars' ? 1 : effect === 'petals' ? 2 : 0;
+/** Bit flags shared with the Moon Lake shader. */
+export function sceneEffect(settings: Settings): 0 | 1 | 2 | 3 {
+  if (!settings.particles || settings.wallpaper !== 'builtin:moon-lake') return 0;
+  return ({ none: 0, stars: 1, petals: 2, auto: 3 } as const)[settings.backgroundEffect];
 }
-
-const vertexSource = `attribute vec2 position; varying vec2 screenUV;
-void main(){ screenUV=vec2(position.x*.5+.5,.5-position.y*.5);gl_Position=vec4(position,0.,1.); }`;
-const fragmentSource = `precision mediump float;
-varying vec2 screenUV; uniform sampler2D picture; uniform vec4 imageRect;
-uniform float time, intensity, painterly, effect; uniform vec2 pointer; uniform vec3 backdrop;
-float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
-void main(){
- vec2 uv=(screenUV-imageRect.xy)/imageRect.zw;
- if(uv.x<0.||uv.y<0.||uv.x>1.||uv.y>1.){gl_FragColor=vec4(backdrop,1.);return;}
- // Image-space masks keep the horizon and the architecture on the right stable.
- float left=1.-smoothstep(.62,.87,uv.x);
- float sky=(1.-smoothstep(.32,.53,uv.y))*left;
- float near=smoothstep(.55,1.,uv.y);
- float water=smoothstep(.55,.61,uv.y)*(1.-smoothstep(.82,.91,uv.y))*left*painterly;
- float depth=mix(.12,.95,near)*mix(.4,1.,left);
- vec2 displacement=pointer*.009*depth;
- displacement.x+=sin(time*.22+uv.y*4.)*sky*.0025;
- displacement.y+=cos(time*.17+uv.x*3.)*sky*.0008;
- displacement.x+=sin(uv.y*170.+time*1.7)*water*.0023;
- displacement.y+=sin(uv.x*85.+time*.8)*water*.00065;
- vec3 color=texture2D(picture,clamp(uv+displacement*intensity,vec2(.001),vec2(.999))).rgb;
- if(effect>.5&&effect<1.5&&uv.y<.48){
-  vec2 grid=vec2(36.,18.);vec2 cell=floor(uv*grid);float seed=hash(cell);
-  vec2 center=vec2(hash(cell+1.),hash(cell+2.))*.7+.15;
-  float star=(1.-smoothstep(.008,.045,length((fract(uv*grid)-center)*vec2(1.,.7))))*step(.92,seed);
-  color+=vec3(.65,.72,1.)*star*(.3+.7*pow(sin(time*.9+seed*30.)*.5+.5,3.))*intensity;
- }
- if(effect>1.5){
-  vec2 flow=uv+vec2(sin(time*.25)*.025,-time*.018);vec2 grid=vec2(10.,7.);vec2 cell=floor(flow*grid);
-  float seed=hash(cell);vec2 p=fract(flow*grid)-vec2(.25+seed*.5,.5);
-  float petal=(1.-smoothstep(.025,.065,length(p*vec2(1.,1.8))))*step(.83,seed);
-  color=mix(color,vec3(1.,.76,.86),petal*.55*intensity);
- }
- gl_FragColor=vec4(color,1.);
-}`;
 
 /** One application-owned controller. All scene resources/listeners are released on page exit. */
 export class LiveBackground {
   readonly canvas = document.createElement('canvas');
+  private petals = document.createElement('canvas');
   private gl: WebGLRenderingContext | null = null;
   private program: WebGLProgram | null = null;
   private buffer: WebGLBuffer | null = null;
   private texture: WebGLTexture | null = null;
+  private artwork: WebGLTexture | null = null;
+  private noise: WebGLTexture | null = null;
   private uniforms = new Map<string, WebGLUniformLocation | null>();
   private settings: Settings | null = null;
   private source = '';
@@ -82,6 +47,7 @@ export class LiveBackground {
   private lost = false;
   private frame = 0;
   private renderedAt = 0;
+  private nextFrameAt = 0;
   private elapsed = 0;
   private drawn = 0;
   private pointer = [0, 0];
@@ -90,6 +56,8 @@ export class LiveBackground {
   private observer: MutationObserver;
   constructor(private host: HTMLElement) {
     this.canvas.className = 'live-background';
+    this.petals.className = 'home-petals';
+    this.petals.setAttribute('aria-hidden', 'true');
     this.canvas.setAttribute('aria-hidden', 'true');
     this.canvas.dataset.state = 'static';
     this.host.append(this.canvas);
@@ -104,13 +72,22 @@ export class LiveBackground {
     // Opening and the game-ready overlay cover the background; pause work behind them.
     this.observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
     this.observer.observe(document.body, { childList: true });
-    this.initialize();
   }
+  private get isMoonLake() { return this.settings?.wallpaper === 'builtin:moon-lake'; }
   configure(settings: Settings, source: string) {
     if (this.disposed) return;
     this.settings = settings;
-    if (source !== this.source) {
+    if (!this.isMoonLake) {
+      if (this.source) {
+        ++this.generation;
+        this.source = '';
+        delete this.canvas.dataset.source;
+        this.ready = false;
+        this.releaseGL();
+      }
+    } else if (source !== this.source) {
       this.source = source;
+      if (!this.lost && !this.gl) this.initialize();
       this.load(source);
     }
     this.resize();
@@ -118,7 +95,7 @@ export class LiveBackground {
   }
   private initialize() {
     try {
-      const gl = this.canvas.getContext('webgl', { alpha: false, antialias: false, depth: false, stencil: false, preserveDrawingBuffer: false });
+      const gl = this.canvas.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false, preserveDrawingBuffer: false });
       if (!gl) return;
       this.gl = gl;
       const compile = (type: number, source: string) => {
@@ -127,17 +104,25 @@ export class LiveBackground {
         if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) { gl.deleteShader(shader); throw Error('shader compile'); }
         return shader;
       };
-      const vertex = compile(gl.VERTEX_SHADER, vertexSource), fragment = compile(gl.FRAGMENT_SHADER, fragmentSource);
+      const vertex = compile(gl.VERTEX_SHADER, moonLakeVertexShader);
+      const fragment = compile(gl.FRAGMENT_SHADER, moonLakeShader);
       const program = gl.createProgram(); if (!program) throw Error('program');
       gl.attachShader(program, vertex); gl.attachShader(program, fragment); gl.linkProgram(program);
       gl.deleteShader(vertex); gl.deleteShader(fragment);
       if (!gl.getProgramParameter(program, gl.LINK_STATUS)) { gl.deleteProgram(program); throw Error('shader link'); }
       this.program = program; gl.useProgram(program);
       this.buffer = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer);
-      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, -1,1, 1,-1, 1,1]), gl.STATIC_DRAW);
-      const position = gl.getAttribLocation(program, 'position'); gl.enableVertexAttribArray(position); gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
+      gl.bufferData(gl.ARRAY_BUFFER, moonLakeVertices, gl.STATIC_DRAW);
+      const position = gl.getAttribLocation(program, 'position'); gl.enableVertexAttribArray(position); gl.vertexAttribPointer(position, 3, gl.FLOAT, false, 0, 0);
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       this.uniforms.clear();
-      for (const name of ['picture','imageRect','time','intensity','painterly','effect','pointer','backdrop']) this.uniforms.set(name, gl.getUniformLocation(program, name));
+      for (const name of ['picture','imageRect','time','intensity','effect','pointer','petalOpacity']) this.uniforms.set(name, gl.getUniformLocation(program, name));
+      gl.uniform1i(gl.getUniformLocation(program, 'artwork'), 2);
+      gl.activeTexture(gl.TEXTURE1);
+      this.noise = moonLakeNoise(gl);
+      gl.uniform1i(gl.getUniformLocation(program, 'noiseMap'), 1);
+      gl.activeTexture(gl.TEXTURE0);
     } catch { this.releaseGL(); }
   }
   private load(source: string) {
@@ -148,26 +133,32 @@ export class LiveBackground {
     image.onload = () => {
       if (this.disposed || generation !== this.generation || this.lost || !this.gl) return;
       const gl = this.gl;
-      let pendingTexture: WebGLTexture | null = null;
+      const pending: WebGLTexture[] = [];
       try {
-        const max = Math.min(4096, gl.getParameter(gl.MAX_TEXTURE_SIZE));
-        let upload: HTMLImageElement | HTMLCanvasElement = image;
-        if (Math.max(image.width, image.height) > max) {
-          const scaled = document.createElement('canvas'), ratio = max / Math.max(image.width, image.height);
-          scaled.width = Math.max(1, Math.round(image.width * ratio)); scaled.height = Math.max(1, Math.round(image.height * ratio));
-          scaled.getContext('2d')!.drawImage(image, 0, 0, scaled.width, scaled.height); upload = scaled;
-        }
-        const texture = gl.createTexture(); if (!texture) return;
-        pendingTexture = texture;
-        gl.bindTexture(gl.TEXTURE_2D, texture);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, upload);
-        if (gl.getError() !== gl.NO_ERROR) { gl.deleteTexture(texture); return; }
+        const mask = moonLakeMask();
+        const allocate = (unit:number) => {
+          const tex = gl.createTexture(); if (!tex) throw Error('texture');
+          pending.push(tex);
+          gl.activeTexture(unit);
+          gl.bindTexture(gl.TEXTURE_2D, tex);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+          return tex;
+        };
+        const texture = allocate(gl.TEXTURE0);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, mask.width, mask.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(mask.data.buffer));
+        const artwork = allocate(gl.TEXTURE2);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
+        if (gl.getError() !== gl.NO_ERROR) throw Error('scene upload');
         if (this.texture) gl.deleteTexture(this.texture);
-        this.texture = texture; pendingTexture = null; this.imageSize = [image.width, image.height]; this.ready = true;
+        if (this.artwork) gl.deleteTexture(this.artwork);
+        this.texture = texture; this.artwork = artwork; pending.length = 0;
+        gl.activeTexture(gl.TEXTURE0);
+        this.imageSize = [image.width, image.height]; this.ready = true;
         this.canvas.dataset.source = source; this.resize(); this.sync();
-      } catch { if (pendingTexture) gl.deleteTexture(pendingTexture); this.ready = false; this.sync(); }
+      } catch { pending.forEach(tex=>gl.deleteTexture(tex)); gl.activeTexture(gl.TEXTURE0); this.ready = false; this.sync(); }
     };
     image.onerror = () => { if (generation === this.generation) { this.ready = false; this.sync(); } };
     image.src = source;
@@ -177,9 +168,10 @@ export class LiveBackground {
     const active = !!this.settings && this.ready && !this.lost && liveSceneEnabled(this.settings, this.media.matches, document.hidden, this.covered());
     if (!active) {
       if (this.frame) cancelAnimationFrame(this.frame);
-      this.frame = 0; this.renderedAt = 0;
-      // Keep the last rendered background frame while the game is running.
-      this.canvas.hidden = !(this.ready && !this.lost && document.documentElement.classList.contains('game-running'));
+      this.frame = 0; this.renderedAt = 0; this.nextFrameAt = 0;
+      // CSS retains the original wallpaper even if a resize clears the frozen buffer.
+      this.canvas.hidden = true;
+      this.petals.remove();
       this.canvas.dataset.state = this.lost ? 'context-lost' : 'static';
       return;
     }
@@ -198,7 +190,11 @@ export class LiveBackground {
     this.frame = 0;
     if (!this.settings || this.canvas.hidden || !this.ready || !this.gl || !this.program) return;
     const interval = 1000 / SCENE_QUALITY[this.settings.backgroundQuality].fps;
-    if (!this.renderedAt || now - this.renderedAt >= interval - .5) {
+    if (now >= this.nextFrameAt - .5) {
+      // Preserve the fractional interval on e.g. a 60 Hz panel at 24 or 45 fps.
+      // Drop missed frames entirely on a stall instead of rendering a burst.
+      if (!this.nextFrameAt || now - this.nextFrameAt >= interval) this.nextFrameAt = now;
+      this.nextFrameAt += interval;
       const delta = this.renderedAt ? Math.min(.1, (now - this.renderedAt) / 1000) : 0;
       this.elapsed += delta * this.settings.backgroundMotionSpeed; this.renderedAt = now;
       const follow = 1 - Math.exp(-delta * 5);
@@ -214,23 +210,47 @@ export class LiveBackground {
     gl.uniform1i(uniform('picture'), 0);
     gl.uniform4fv(uniform('imageRect'), [...imageRectangle(this.host.clientWidth, this.host.clientHeight, ...this.imageSize, s.wallpaperFit, s.wallpaperPositionX, s.wallpaperPositionY)]);
     gl.uniform1f(uniform('time'), this.elapsed); gl.uniform1f(uniform('intensity'), s.backgroundMotionIntensity);
-    gl.uniform1f(uniform('painterly'), ['builtin:moon-lake','builtin:sakura-night','builtin:cloud-dawn'].includes(s.wallpaper) ? 1 : 0);
-    gl.uniform1f(uniform('effect'), sceneEffect(s)); gl.uniform2f(uniform('pointer'), this.pointer[0], this.pointer[1]);
-    gl.uniform3fv(uniform('backdrop'), s.backgroundColor.slice(1).match(/../g)!.map(v=>parseInt(v,16)/255));
-    gl.drawArrays(gl.TRIANGLES, 0, 6);
+    const effect = sceneEffect(s);
+    gl.uniform1f(uniform('effect'), effect); gl.uniform2f(uniform('pointer'), this.pointer[0], this.pointer[1]);
+    const count = moonLakeVertices.length / 3;
+    const home = document.querySelector<HTMLElement>('.home-page');
+    // Match the UI fade, including a wake-up halfway through entering idle.
+    const uiOpacity = home && (effect & 2) ? Number(getComputedStyle(document.getElementById('app')!).opacity) : 0;
+    const intro = uiOpacity > 0 ? home?.querySelector<HTMLElement>('.home-intro') : null;
+    if (intro && intro.clientWidth) {
+      // Reuse the same petal vertices and clock. Copy just the title region
+      // before painting the sky, so the transparent pixels reveal the text.
+      if (this.petals.parentElement !== intro) intro.append(this.petals);
+      const box = this.petals.getBoundingClientRect(), wall = this.host.getBoundingClientRect();
+      const x = this.canvas.width / wall.width, y = this.canvas.height / wall.height;
+      const w = Math.max(1,Math.round(box.width*x)), h = Math.max(1,Math.round(box.height*y));
+      if (this.petals.width !== w) this.petals.width = w;
+      if (this.petals.height !== h) this.petals.height = h;
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.uniform1f(uniform('petalOpacity'), 1);
+      gl.drawArrays(gl.TRIANGLES, 6, count-6);
+      const ctx = this.petals.getContext('2d')!;
+      ctx.globalCompositeOperation = 'copy';
+      ctx.drawImage(this.canvas,(box.left-wall.left)*x,(box.top-wall.top)*y,w,h,0,0,w,h);
+    } else this.petals.remove();
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.uniform1f(uniform('petalOpacity'), 1-uiOpacity);
+    gl.drawArrays(gl.TRIANGLES, 0, uiOpacity < 1 && (effect & 2) ? count : 6);
     this.canvas.dataset.frames = String(++this.drawn);
     this.canvas.dataset.pointer = this.pointer.join(',');
   }
   private contextLost = (event: Event) => {
     event.preventDefault(); this.lost = true; ++this.generation; this.ready = false;
     // Context loss invalidates every handle; deleting old handles after restoration contaminates its error state.
-    this.gl = null; this.program = null; this.buffer = null; this.texture = null; this.uniforms.clear();
+    this.gl = null; this.program = null; this.buffer = null; this.texture = null; this.artwork = null; this.noise = null; this.uniforms.clear();
     this.sync();
   };
-  private contextRestored = () => { if (this.disposed) return; this.lost = false; this.releaseGL(); this.initialize(); this.load(this.source); };
+  private contextRestored = () => { if (this.disposed) return; this.lost = false; if (this.isMoonLake) { this.initialize(); this.load(this.source); } };
   private releaseGL() {
     if (this.gl) { if(this.texture)this.gl.deleteTexture(this.texture);if(this.buffer)this.gl.deleteBuffer(this.buffer);if(this.program)this.gl.deleteProgram(this.program); }
-    this.texture = null; this.buffer = null; this.program = null; this.gl = null;
+    if (this.gl && this.noise) this.gl.deleteTexture(this.noise);
+    if (this.gl && this.artwork) this.gl.deleteTexture(this.artwork);
+    this.artwork = null; this.noise = null; this.texture = null; this.buffer = null; this.program = null; this.gl = null;
   }
   dispose = () => {
     this.disposed = true; ++this.generation;
@@ -239,7 +259,7 @@ export class LiveBackground {
     window.removeEventListener('resize', this.resize); window.removeEventListener('pagehide', this.dispose);
     this.media.removeEventListener('change', this.sync); this.observer.disconnect();
     this.canvas.removeEventListener('webglcontextlost', this.contextLost); this.canvas.removeEventListener('webglcontextrestored', this.contextRestored);
-    this.releaseGL(); this.canvas.remove();
+    this.releaseGL(); this.canvas.remove(); this.petals.remove();
   };
 }
 let scene: LiveBackground | undefined;

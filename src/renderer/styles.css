@@ -323,6 +323,7 @@ body:after {
   border-radius: 0;
   font-size: 18px;
 }
+.window-control svg { width: 16px; height: 16px; vertical-align: middle; }
 .window-control:last-child:hover {
   background: #c84b62;
 }
@@ -897,8 +898,19 @@ html[data-theme="light"] {
   --line: rgba(57, 77, 118, 0.17);
 }
 html[data-theme="light"] #wallpaper {
-  background-image:
-    linear-gradient(90deg, #e8efff25, #edf0ff08), var(--wallpaper);
+  --daylight: linear-gradient(90deg, #e8efff25, #edf0ff08);
+  background-image: var(--daylight), var(--wallpaper);
+}
+/* Apply the same colour wash to the still shore and the moving lake. */
+html[data-theme="light"][data-background="image"] #wallpaper:has(> .live-background:not([hidden])[data-source]) {
+  background-image: var(--wallpaper);
+}
+html[data-theme="light"][data-background="image"] #wallpaper:has(> .live-background:not([hidden])[data-source])::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: var(--daylight);
 }
 html[data-theme="light"] .window-brand {
   color: #e6edff;
@@ -1644,18 +1656,14 @@ button.content-project-row:hover { background: var(--surface-hover, #758eab26); 
 .content-search-results .content-summary { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
 .content-search-results .content-author { display: inline; }
 .content-search-results .content-project-row { margin: 6px 0; }
-.mod-download-item { position:relative; }
-.mod-download-item > .content-project-row { padding-right: 220px; }
-.mod-download-actions { position:absolute; right:14px; top:50%; display:flex; align-items:center; gap:8px; transform:translateY(-50%); }
-.mod-download-actions .mod-favorite-star { min-width:42px; font-size:20px; color:var(--accent); }
-.mod-favorites-open { margin:8px 0 12px; }
+.mod-download-actions { display:flex; align-items:center; gap:8px; }
 .mod-favorites-list { display:grid; gap:8px; min-width:min(620px,76vw); }
 .mod-favorite-item { display:flex; align-items:center; gap:8px; padding:10px 12px; border:1px solid var(--line); border-radius:10px; background:color-mix(in srgb,var(--surface),transparent 15%); }
 .mod-favorite-copy { display:grid; flex:1; min-width:0; gap:3px; }
 .mod-favorite-copy > * { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .mod-quick-install { display:grid; gap:12px; min-width:min(520px,76vw); }
 .local-mod-downgrade-button { flex:none; min-width:64px; }
-@media(max-width:700px) { .mod-download-item > .content-project-row { padding-right:12px; padding-bottom:56px; } .mod-download-actions { right:12px; bottom:8px; top:auto; transform:none; } .mod-favorite-item { flex-wrap:wrap; } .mod-favorite-copy { flex-basis:100%; } }
+@media(max-width:700px) { .mod-favorite-item { flex-wrap:wrap; } .mod-favorite-copy { flex-basis:100%; } }
 .content-browser > .panel > .field { flex-direction: row; }
 .content-search-results .content-project-copy h3 { line-height: 1.2; }
 .content-search-results .content-author,.content-search-results .content-project-meta { line-height: 1.2; }

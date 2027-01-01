@@ -92,6 +92,33 @@ async function screenshots(name: string, locator?: ReturnType<Page['locator']>) 
   }
 }
 
+test('mods separates editions, favorites and installation at small window sizes', async () => {
+  await page.locator('[data-page="mods"]').click();
+  await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].setSize(760, 560));
+  await search('Fabric', '1.21.1');
+  const item = page.locator('.mod-download-item').first();
+  const star = item.locator('.mod-favorite-star');
+  await star.click();
+  await expect(star).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.content-detail')).toHaveCount(0);
+  expect(await item.evaluate(row => {
+    const info = row.querySelector('.content-project-row')!.getBoundingClientRect();
+    const actions = row.querySelector('.mod-download-actions')!.getBoundingClientRect();
+    return info.right <= actions.left && actions.right <= row.getBoundingClientRect().right + 1;
+  })).toBe(true);
+  await radio('游戏版本类型', '基岩版');
+  await expect(page.locator('.be-content')).toBeVisible();
+  await expect(page.locator('.catalog-filters')).toHaveCount(0);
+  await radio('游戏版本类型', 'Java 版');
+  await expect(page.getByLabel('搜索 Mod', { exact: true })).toHaveValue('Fabric');
+  await control({searchFailures: 1});
+  await page.locator('.catalog-reset').click();
+  await expect(page.getByLabel('兼容版本', { exact: true })).toHaveValue('');
+  await expect(page.locator('.content-search-results')).toContainText('搜索失败');
+  await page.locator('.mod-favorites-open').click();
+  await expect(page.locator('.mod-favorite-item')).toContainText('Fabric');
+});
+
 test('draft filters never relabel committed results or their detail context; dirty pagination starts at zero', async () => {
   await page.getByRole('button', { name: '模组', exact: true }).click();
   await radio('兼容加载器', 'Fabric'); await search('A', '1.20.1');

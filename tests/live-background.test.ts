@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { DEFAULT_SETTINGS, validateSettingsPatch } from '../src/shared/settings';
-import { appearancePatch, parseAppearance, resetAppearanceGroup, serializeAppearance, validateAppearanceProfiles } from '../src/shared/appearance';
+import { parseAppearance, resetAppearanceGroup, serializeAppearance, validateAppearanceProfiles } from '../src/shared/appearance';
 import { imageRectangle, liveSceneEnabled, sceneEffect, sceneResolution, SCENE_QUALITY } from '../src/renderer/components/live-background';
 
 test('live background contract defaults and strict validation survive appearance persistence',()=>{
@@ -35,9 +35,24 @@ test('image-space crop preserves cover contain stretch and endpoint positioning'
  expect(imageRectangle(100,100,200,100,'contain',50,100)).toEqual([0,.5,1,.5]);
  expect(imageRectangle(100,100,200,100,'stretch',0,0)).toEqual([0,0,1,1]);
 });
-test('automatic point effects follow painterly scene; arbitrary local photos stay conservative',()=>{
- expect(sceneEffect({...DEFAULT_SETTINGS,wallpaper:'builtin:sakura-night'})).toBe(2);
- expect(sceneEffect({...DEFAULT_SETTINGS,wallpaper:'builtin:moon-lake'})).toBe(1);
- expect(sceneEffect({...DEFAULT_SETTINGS,wallpaper:'zhumeng-wallpaper://local/photo.png'})).toBe(0);
- expect(sceneEffect({...DEFAULT_SETTINGS,backgroundEffect:'none'})).toBe(0);
+test('Moon Lake combines starlight and petals by default and honors manual choices',()=>{
+ for(const [backgroundEffect,expected] of [['auto',3],['stars',1],['petals',2],['none',0]] as const){
+  const settings={...DEFAULT_SETTINGS,wallpaper:'builtin:moon-lake',backgroundEffect};
+  expect(sceneEffect(settings)).toBe(expected);
+  expect(sceneEffect({...settings,particles:false})).toBe(0);
+  expect(liveSceneEnabled({...settings,particles:false},false,false,false)).toBe(true);
+ }
+});
+test('other scenes and local files never start the Moon Lake renderer or its particles',()=>{
+ for(const wallpaper of [
+  'builtin:sakura-night','builtin:cloud-dawn','builtin:voxel-twilight','builtin:voxel-dawn',
+  'builtin:aurora','builtin:garden','builtin:dunes','builtin:bloom-light','builtin:bloom-dark',
+  'zhumeng-wallpaper://local/photo.png','zhumeng-wallpaper://local/animated.gif',
+ ]){
+  for(const backgroundEffect of ['auto','stars','petals','none'] as const){
+   const settings={...DEFAULT_SETTINGS,wallpaper,backgroundEffect};
+   expect(liveSceneEnabled(settings,false,false,false),wallpaper).toBe(false);
+   expect(sceneEffect(settings),wallpaper).toBe(0);
+  }
+ }
 });

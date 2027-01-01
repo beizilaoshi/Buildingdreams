@@ -23,7 +23,7 @@ export function projectIdentity(
     categories: project.categories,
   };
 }
-export function projectRow(hit: ProjectIdentity, open?: () => void) {
+export function projectRow(hit: ProjectIdentity, open?: () => void, compact = false) {
   const row = open
     ? button("", open, "content-project-row")
     : e("div", "content-project-row content-project-header");
@@ -47,6 +47,29 @@ export function projectRow(hit: ProjectIdentity, open?: () => void) {
     icon.append(image);
   }
   const copy = e("span", "content-project-copy");
+  if (compact) {
+    const title = e("span", "catalog-title");
+    const name = hit.chineseTitle || hit.title;
+    title.append(e("h3", "", name));
+    if (hit.chineseTitle && !name.toLowerCase().includes(hit.title.toLowerCase()))
+      title.append(e("span", "muted content-original-title", hit.title));
+    if (hit.author) title.append(e("span", "muted content-author", "by " + hit.author));
+    const meta = e("span", "muted content-project-meta");
+    const provider = e("span", "catalog-source", hit.provider === "curseforge" ? "CurseForge" : "Modrinth");
+    provider.dataset.source = hit.provider;
+    meta.append(provider, e("span", "", hit.downloads.toLocaleString() + " 次下载"));
+    if (hit.date_modified) meta.append(e("span", "catalog-date", "更新于 " + new Date(hit.date_modified).toLocaleDateString("zh-CN")));
+    const tags = hit.categoryLabels ?? hit.categories;
+    if (tags?.length) meta.append(e("span", "content-tags", tags.slice(0, 4).join(" · ")));
+    const summary = e("span", "content-summary", hit.description);
+    summary.title = hit.description;
+    title.title = [name, hit.title !== name ? hit.title : "", hit.author].filter(Boolean).join(" · ");
+    if (hit.versions?.length) meta.title = "Minecraft " + hit.versions.join(" / ");
+    copy.append(title, summary, meta);
+    row.title = "查看「" + name + "」的详情和版本";
+    row.append(icon, copy, e("span", "content-row-arrow", "›"));
+    return row;
+  }
   copy.append(
     e(open ? "h3" : "h2", "", hit.chineseTitle || hit.title),
     ...(hit.chineseTitle && hit.chineseTitle !== hit.title

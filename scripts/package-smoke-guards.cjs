@@ -14,6 +14,14 @@ function assertArtifacts(names, pkg) {
   assert.deepEqual(names.filter(n => /-(portable|nsis)\.exe$/.test(n)).sort(), wanted, 'Expected exactly current-version x64 portable and NSIS artifacts');
   return wanted;
 }
+function assertNoRetiredLoginBridge(paths) {
+  for (const path of paths) {
+    const normalized = path.replaceAll('\\', '/');
+    if (/(?:^|\/)(?:pcl-bridge(?:\/|$)|PclBridge\.exe$|0Harmony\.dll$|dist\/main\/services\/pcl-(?:bridge|product|protocol|registry)\.)/i.test(normalized)) {
+      throw new Error('Retired login bridge packaged: ' + path);
+    }
+  }
+}
 function assertAlive(child) {
   assert(child.pid && child.exitCode === null && child.signalCode === null, 'Portable bootstrap exited before verification');
 }
@@ -56,4 +64,4 @@ async function ownedEndpoint({ child, data, nonce, read = readFile, commandLine 
   }
   throw new Error('Portable did not create its isolated DevToolsActivePort');
 }
-module.exports = { requirePredicates, assertArtifacts, expectedArtifacts, ownedEndpoint };
+module.exports = { requirePredicates, assertArtifacts, assertNoRetiredLoginBridge, expectedArtifacts, ownedEndpoint };

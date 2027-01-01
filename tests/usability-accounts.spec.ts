@@ -132,16 +132,18 @@ async function fixture() {
       calls: [],
       mode: "pending",
       hold: false,
+      generation: 0,
     });
     Router.prototype.invoke = async function (command: string, payload: any) {
       f.calls.push({ command, payload });
       if (command === "accounts.beginMicrosoftLogin") {
+        if (f.beginError) throw Error(f.beginError);
         if (f.missingClient) throw Error("请配置有效微软客户端 ID");
         if (f.hold) await new Promise((r) => (f.release = r));
         return {
-          loginId: "fixture-session",
+          loginId: "fixture-session-" + ++f.generation,
           userCode: "ABCD-EFGH",
-          verificationUri: "https://www.microsoft.com/link",
+          verificationUri: "https://www.microsoft.com/devicelogin",
           expiresAt: Date.now() + 900000,
           interval: 0.02,
         };
@@ -149,17 +151,25 @@ async function fixture() {
       if (command === "accounts.pollMicrosoftLogin") {
         if (f.holdPoll) await new Promise((r) => (f.releasePoll = r));
         if (f.mode === "completed") {
-          const account = await original.call(
-            this,
-            "accounts.addLocal",
-            "MicrosoftFixture",
-          );
-          return { status: "completed", account };
+          f.account = {
+            id: "microsoft:" + "a".repeat(32),
+            uuid: "a".repeat(32),
+            name: "MicrosoftFixture",
+            kind: "microsoft",
+            status: "ready",
+          };
+          return { status: "completed", account: f.account };
         }
+        if (f.mode === "failed") return { status: "failed", code: f.code, diagnostic:f.diagnostic, clientMatch:f.clientMatch };
         return f.mode === "pending"
           ? { status: "pending", interval: 0.02 }
           : { status: f.mode };
       }
+      if (command === "accounts.list" && f.account)
+        return [...await original.call(this, command, payload), f.account];
+      if (command === "accounts.appearance" && payload === f.account?.id)
+        return { accountId: payload, source: "default", reason: "missing" };
+      if (command === "accounts.copyRegistrationReport") return;
       if (command === "accounts.copyUserCode") {
         if (f.copyFail) throw Error("clipboard fixture failure");
         return;
@@ -198,6 +208,93 @@ test("unreadable account vault offers an explicit backup and resumes local accou
   expect(await app.evaluate(() => (globalThis as any).accountsFixture.calls.some((c: any) => c.command === "accounts.recoverUnreadableVault"))).toBe(true);
   await expect.poll(() => page.evaluate(async () => (await window.launcher.invoke("accounts.list", undefined)).some(account => account.name === "beizi"))).toBe(true);
 });
+test("home Microsoft login opens one verification page per attempt and cancels the pending session", async () => {
+  await fixture();
+  await page.getByRole("radio", { name: "微软正版", exact: true }).click();
+  await page.getByRole("button", { name: "登录 Microsoft", exact: true }).click();
+  const modal = page.getByRole("dialog", { name: "登录 Microsoft", exact: true });
+  await expect(modal.locator(".device-code")).toHaveText("ABCD-EFGH");
+  await expect(modal.getByLabel("Microsoft 客户端 ID")).toHaveCount(0);
+  await expect(modal).not.toContainText("PCL");
+  await expect.poll(() => app.evaluate(() =>
+    (globalThis as any).accountsFixture.calls.filter((c: any) => c.command === "accounts.pollMicrosoftLogin").length,
+  )).toBeGreaterThanOrEqual(2);
+  const calls = await app.evaluate(() => (globalThis as any).accountsFixture.calls);
+  expect(calls.filter((c: any) => c.command === "app.openVerification")).toEqual([
+    { command: "app.openVerification", payload: "https://www.microsoft.com/devicelogin" },
+  ]);
+  expect(calls.filter((c: any) => c.command === "accounts.copyUserCode")).toEqual([
+    { command: "accounts.copyUserCode", payload: "ABCD-EFGH" },
+  ]);
+  await modal.getByRole("button", { name: "取消登录", exact: true }).click();
+  await expect(modal).toHaveCount(0);
+  await expect.poll(() => app.evaluate(() =>
+    (globalThis as any).accountsFixture.calls.filter((c: any) => c.command === "accounts.cancelMicrosoftLogin"),
+  )).toEqual([{ command: "accounts.cancelMicrosoftLogin", payload: "fixture-session-1" }]);
+  expect(await page.evaluate(() => localStorage.getItem("account"))).toBeNull();
+});
+test("Microsoft error reasons are actionable and retry starts a fresh session", async () => {
+  await fixture();
+  await page.getByRole("radio", { name: "微软正版", exact: true }).click();
+  const modal = page.getByRole("dialog", { name: "登录 Microsoft", exact: true });
+  let action = page.getByRole("button", { name: "登录 Microsoft", exact: true });
+  const cases = [
+    ["xbox_profile", "创建 Xbox 玩家档案"],
+    ["xbox_family", "Xbox 家庭设置"],
+    ["xbox_region", "地区暂不支持"],
+    ["access_restricted", "身份服务拒绝"],
+    ["app_registration", "Minecraft 未认可"],
+    ["unexpected_page", "网络拦截"],
+    ["rate_limited", "过于频繁"],
+    ["xbox_terms", "最新服务条款"],
+    ["xbox_age", "年龄验证"],
+    ["missing_profile", "尚未创建 Minecraft Java 版角色"],
+    ["network_error", "认证网络请求失败"],
+    ["invalid_client", "登录应用配置无效"],
+    ["session_error", "登录会话无效"],
+  ] as const;
+  for (const [code, text] of cases) {
+    await app.evaluate((_e, reason) => {
+      const f = (globalThis as any).accountsFixture;
+      f.mode = "failed";
+      f.code = reason;
+      f.clientMatch = reason === "app_registration" ? "same" : undefined;
+      f.diagnostic = reason === "app_registration" ? "Minecraft 登录 · HTTP 403 · Invalid app registration" : undefined;
+    }, code);
+    await action.click();
+    await expect(modal.getByRole("status")).toContainText(text);
+    if (code === "app_registration") {
+      await expect(modal).toContainText("Minecraft 登录 · HTTP 403 · Invalid app registration");
+      await expect(modal).toContainText("清空设置不会更换应用");
+      await expect(modal).not.toContainText("清空自定义客户端 ID");
+      await modal.getByRole("button",{name:"复制脱敏信息"}).click();
+      await expect(modal).toContainText("已复制失败时间");
+    } else {
+      await expect(modal.locator(".login-diagnostic")).toHaveCount(0);
+      await expect(modal.locator(".copy-login-report")).toHaveCount(0);
+    }
+    await expect(modal.locator(".device-code")).toHaveCount(0);
+    await expect(modal).not.toContainText("PCL");
+    action = modal.getByRole("button", { name: "重试登录", exact: true });
+    await expect(action).toBeVisible();
+  }
+  expect(await app.evaluate(() => (globalThis as any).accountsFixture.generation)).toBe(cases.length);
+  await page.keyboard.press("Escape");
+  await expect(modal).toHaveCount(0);
+});
+test("Microsoft begin error does not ask for a client ID when the failure is unrelated", async () => {
+  await fixture();
+  await app.evaluate(() => ((globalThis as any).accountsFixture.beginError = "系统凭据加密不可用"));
+  await page.getByRole("radio", { name: "微软正版", exact: true }).click();
+  await page.getByRole("button", { name: "登录 Microsoft", exact: true }).click();
+  const modal = page.getByRole("dialog", { name: "登录 Microsoft", exact: true });
+  await expect(modal).toContainText("系统凭据加密不可用");
+  await expect(modal.getByLabel("Microsoft 客户端 ID")).toHaveCount(0);
+  await expect(modal.getByRole("button", { name: "重试登录", exact: true })).toBeVisible();
+  expect(await app.evaluate(() => (globalThis as any).accountsFixture.calls.some(
+    (c: any) => c.command === "app.openVerification" || c.command === "accounts.copyUserCode",
+  ))).toBe(false);
+});
 test("Microsoft immediate pending, automatic copy/open, failures, retry and persisted success", async () => {
   await fixture();
   await page
@@ -217,6 +314,7 @@ test("Microsoft immediate pending, automatic copy/open, failures, retry and pers
     exact: true,
   });
   await expect(modal).toContainText("正在");
+  await expect.poll(() => app.evaluate(() => typeof (globalThis as any).accountsFixture.release)).toBe("function");
   await app.evaluate(() => {
     const f = (globalThis as any).accountsFixture;
     f.hold = false;
@@ -241,7 +339,12 @@ test("Microsoft immediate pending, automatic copy/open, failures, retry and pers
     () => ((globalThis as any).accountsFixture.mode = "declined"),
   );
   await expect(modal).toContainText("已拒绝");
+  await expect(modal.locator(".device-code")).toHaveCount(0);
+  await app.evaluate(
+    () => ((globalThis as any).accountsFixture.mode = "pending"),
+  );
   await modal.getByRole("button", { name: "重试登录", exact: true }).click();
+  await expect(modal.locator(".device-code")).toHaveText("ABCD-EFGH");
   await app.evaluate(
     () => ((globalThis as any).accountsFixture.mode = "completed"),
   );
@@ -250,11 +353,15 @@ test("Microsoft immediate pending, automatic copy/open, failures, retry and pers
   const accounts = await page.evaluate(() =>
     window.launcher.invoke("accounts.list", undefined),
   );
-  expect(accounts.find((a) => a.id === selected)?.name).toBe(
-    "MicrosoftFixture",
-  );
+  expect(accounts.find((a) => a.id === selected)).toMatchObject({
+    kind: "microsoft",
+    name: "MicrosoftFixture",
+  });
+  await page.reload();
+  await expect(page.locator(".player-summary")).toContainText("MicrosoftFixture");
+  await expect(page.getByRole("radio", { name: "微软正版", exact: true })).toHaveAttribute("aria-checked", "true");
 });
-test("legacy client fixture and late closed begin never opens browser or selects", async () => {
+test("missing client can be configured and late closed begin never opens browser or selects", async () => {
   await fixture();
   await app.evaluate(() => ((globalThis as any).accountsFixture.missingClient = true));
   await page
@@ -263,14 +370,18 @@ test("legacy client fixture and late closed begin never opens browser or selects
   await page
     .getByRole("button", { name: "登录 Microsoft", exact: true })
     .click();
-  let modal = page.getByRole("dialog", { name: "登录 Microsoft", exact: true });
+  const modal = page.getByRole("dialog", { name: "登录 Microsoft", exact: true });
   await expect(modal.getByLabel("Microsoft 客户端 ID")).toBeVisible();
-  await fixture();
-  await app.evaluate(() => ((globalThis as any).accountsFixture.hold = true));
+  await app.evaluate(() => {
+    const f = (globalThis as any).accountsFixture;
+    f.missingClient = false;
+    f.hold = true;
+  });
   await modal
     .getByLabel("Microsoft 客户端 ID")
     .fill("12345678-1234-1234-1234-123456789abc");
   await modal.getByRole("button", { name: "保存并重试", exact: true }).click();
+  await expect.poll(() => app.evaluate(() => typeof (globalThis as any).accountsFixture.release)).toBe("function");
   await modal.getByRole("button", { name: "关闭", exact: true }).click();
   await app.evaluate(() => (globalThis as any).accountsFixture.release());
   await expect
@@ -340,8 +451,8 @@ test("duplicate Microsoft action creates one pending session and navigation canc
   await expect(
     page.getByRole("dialog", { name: "登录 Microsoft", exact: true }),
   ).toBeVisible();
-  expect(
-    await app.evaluate(
+  await expect.poll(
+    () => app.evaluate(
       () =>
         (globalThis as any).accountsFixture.calls.filter(
           (c: any) => c.command === "accounts.beginMicrosoftLogin",
@@ -485,7 +596,8 @@ test('inline client configuration synchronizes advanced save without losing dire
   await app.evaluate(() => ((globalThis as any).accountsFixture.missingClient = true));
   const clientId = '12345678-1234-1234-1234-123456789abc';
   await page.getByRole('button', { name: '登录 / 添加账号 →', exact: true }).click();
-  const advanced = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Microsoft 登录配置', exact: true }) });
+  const advanced = page.locator('details.account-advanced');
+  await advanced.locator('summary').click();
   const installation = page.locator('section').filter({ has: page.getByRole('heading', { name: '游戏安装目录', exact: true }) });
   await expect(advanced.getByLabel('Microsoft 客户端 ID', { exact: true })).toHaveValue('');
   const directoryDraft = 'E:\\UnsavedAccountRegressionDraft';
@@ -493,7 +605,7 @@ test('inline client configuration synchronizes advanced save without losing dire
   await page.getByRole('button', { name: '登录 Microsoft', exact: true }).click();
   const modal = page.getByRole('dialog', { name: '登录 Microsoft', exact: true });
   await expect(modal.getByLabel('Microsoft 客户端 ID', { exact: true })).toBeVisible();
-  await fixture();
+  await app.evaluate(() => ((globalThis as any).accountsFixture.missingClient = false));
   await modal.getByLabel('Microsoft 客户端 ID', { exact: true }).fill(clientId);
   await modal.getByRole('button', { name: '保存并重试', exact: true }).click();
   await expect(modal).toContainText('ABCD-EFGH');
@@ -505,6 +617,10 @@ test('inline client configuration synchronizes advanced save without losing dire
   const saved = await page.evaluate(() => window.launcher.invoke('settings.read', undefined));
   expect(saved.microsoftClientId).toBe(clientId);
   expect(saved.gameDirectory).toBe('');
+  await advanced.getByLabel('Microsoft 客户端 ID', { exact: true }).fill('');
+  await advanced.getByRole('button', { name: '保存客户端 ID', exact: true }).click();
+  await expect.poll(() => page.evaluate(async () => (await window.launcher.invoke('settings.read', undefined)).microsoftClientId)).toBe('');
+  await expect(installation.getByLabel('新游戏安装目录（留空使用应用数据目录）')).toHaveValue(directoryDraft);
 });
 test('skin workbench labels local customization honestly and offers model selection',async()=>{
  await page.getByRole('button',{name:'登录 / 添加账号 →',exact:true}).click();

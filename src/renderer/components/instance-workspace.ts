@@ -1,3 +1,4 @@
+import { openWorlds } from '../worlds';
 import { choice } from './choice';
 import type { Instance } from '../../shared/types';
 import { api, state, e, button, field, input, refresh, notify, persistFavorite, go } from '../ui';
@@ -26,7 +27,7 @@ export function instanceWorkspace(item: Instance, changed: () => void): HTMLElem
   const clearCover=button('恢复默认封面',async()=>{const updated=await api('instances.clearCover',item.id);item.cover=undefined;state.instances=state.instances.map(x=>x.id===item.id?updated:x);await refresh();changed();paintCover(null);clearCover.hidden=true;notify('已恢复默认封面');},'quiet');
   clearCover.hidden=!item.cover;
   cover.append(coverPreview,button('选择封面图片',async()=>{const updated=await api('instances.chooseCover',item.id);if(!updated)return;item.cover=updated.cover;clearCover.hidden=false;state.instances=state.instances.map(x=>x.id===item.id?updated:x);await refresh();changed();paintCover(await api('instances.cover',item.id));notify('版本封面已更新');},'primary'),clearCover);
-  const folders=e('section','instance-workspace-card');folders.append(e('h3','','游戏文件'),button('打开存档管理页面',()=>{body.closest('dialog')?.close();state.instanceId=item.id;localStorage.setItem('instance',item.id);go('instanceSaves');},'primary'));
+  const folders=e('section','instance-workspace-card');folders.append(e('h3','','游戏文件'),button('存档管理',()=>openWorlds(item.id,'instanceManage'),'primary'));
   const links=e('div','row');
   for(const [folder,label] of [['version','版本文件夹'],['root','游戏数据目录'],['saves','存档'],['mods','Mod 文件夹'],['resourcepacks','资源包'],['screenshots','截图']] as const)
     links.append(button(label,()=>api('instances.openFolder',{id:item.id,folder}).catch(error=>notify(`打开目录失败：${String(error)}`)),'quiet'));
@@ -97,7 +98,15 @@ export function instanceWorkspace(item: Instance, changed: () => void): HTMLElem
     item.versionId=updated.versionId;delete item.loader;await refresh();changed();notify('已切换到原版，加载器与 Mod 文件仍保留');
   }),'quiet'));
   const modManagement=e('section','instance-workspace-card instance-mods-workspace');modManagement.append(e('h3','','Mod 管理'),e('p','muted','自动显示此版本的本地 Mod；禁用时添加 .zhumeng 后缀。'),localMods(item));
-  const exportPack=e('section','instance-workspace-card');exportPack.append(e('h3','','导出'),e('p','muted','导出整合包时可以选择本地覆盖文件；存档、日志默认排除。'),button('整合包导出选项',()=>{const owner=body.closest('dialog');owner?.close();state.instanceId=item.id;localStorage.setItem('instance',item.id);go('packs');},'quiet'),exportLaunchButton(item.id));
+  const exportPack=e('section','instance-workspace-card');
+  const options=button('整合包导出选项',async()=>{
+    options.disabled=true;
+    try{
+      const {packExport}=await import('./pack-export');
+      if(options.isConnected)options.replaceWith(packExport(item));
+    }finally{options.disabled=false;}
+  },'quiet');
+  exportPack.append(e('h3','','导出'),exportLaunchButton(item.id),options);
   const repair=e('section','instance-workspace-card');
   repair.append(e('h3','','检查与修复'),e('p','muted',item.loader?'完整修复暂不支持加载器实例；导出的日志可用于手动排查。':'从官方来源校验并补全原版必需资源，进度显示在任务面板。'),button('修复游戏文件',async()=>{await api('instances.repair',item.id);notify('修复任务已创建，请查看任务面板');},'quiet'));
   const components=e('p','muted','读取游戏组件…');repair.append(components);

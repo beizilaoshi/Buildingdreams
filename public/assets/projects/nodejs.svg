@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
+  <path fill="#438b3d" d="M24 1 44 12.5v23L24 47 4 35.5v-23z"/>
+  <path fill="#67a951" d="m24 1 20 11.5L24 47z"/>
+  <path fill="#87bd65" d="M4 12.5 24 1v46z"/>
+  <text x="24" y="31" text-anchor="middle" fill="white" font-family="Arial,sans-serif" font-size="21" font-weight="bold">JS</text>
+</svg>

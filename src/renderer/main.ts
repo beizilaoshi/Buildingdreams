@@ -1,3 +1,6 @@
+import trayIcon from 'lucide-static/icons/panel-bottom-close.svg?raw';
+import {installScrollTop} from './components/scroll-top';
+import {bindMcp} from './components/mcp';
 import { checkUpdateReminder } from './components/update-reminder';
 import "./styles.css";
 import { api, state, refresh, e, button, go, notify } from "./ui";
@@ -28,6 +31,7 @@ import {helpCenter} from './components/help-center';
 import {toolbox} from './views/toolbox';
 import {servers} from './views/servers';
 import compassIcon from 'lucide-static/icons/compass.svg?raw';
+import { installHomeIdle } from './components/home-idle';
 const views: Record<string, () => HTMLElement> = {
   link:linkRoom,
   help:helpCenter,
@@ -64,6 +68,12 @@ topVersion.title='点击检查更新';
 topVersion.setAttribute('aria-label','检查启动器更新');
 brandGroup.append(e('span','window-brand','筑梦 · ZHUMENG'),topVersion);title.append(brandGroup);
 const controls = e("div", "window-controls");
+const hideToTray = () => api("window.tray", undefined);
+const trayButton = button("", hideToTray, "window-control");
+trayButton.innerHTML = trayIcon;
+trayButton.title = "隐藏到托盘";
+trayButton.setAttribute("aria-label", trayButton.title);
+controls.append(trayButton);
 for (const [action, label] of [
   ["minimize", "最小化"],
   ["maximize", "最大化"],
@@ -71,7 +81,11 @@ for (const [action, label] of [
 ] as const) {
   const control = button(
     action === "minimize" ? "−" : action === "maximize" ? "□" : "×",
-    () => api("window.action", action),
+    () => {
+      if(action==="close" && state.settings?.closeToTray) return hideToTray();
+      if(action==="close" && main.firstElementChild && !main.firstElementChild.dispatchEvent(new Event("page-close",{cancelable:true})))return;
+      return api("window.action", action);
+    },
     "window-control",
   );
   control.setAttribute("aria-label", label);
@@ -133,6 +147,7 @@ window.addEventListener('launcher-settings',updateNavigation);
 window.addEventListener('keydown',event=>{if(event.key==='F12'){event.preventDefault();revealNavigation=!revealNavigation;updateNavigation();}});
 const main = e("main", "content");
 shell.append(nav, main);
+const updateScrollTop=installScrollTop(main);
 app.append(shell);
 const packDropOverlay = e("div", "global-pack-drop-overlay");
 packDropOverlay.setAttribute("aria-hidden", "true");
@@ -182,11 +197,11 @@ document.addEventListener("drop", (event) => {
   if (!/\.(mrpack|zip)$/i.test(file.name)) { notify("请选择 .mrpack 或 .zip 整合包文件"); return; }
   const path = window.launcher.pathForFile(file);
   if (!path) { notify("无法读取拖入文件，请重新拖入或使用整合包页的选择按钮"); return; }
-  render("packs");
-  main.firstElementChild?.dispatchEvent(new CustomEvent("pack-file-drop", { detail: path }));
+  render("packs", () => main.firstElementChild?.dispatchEvent(new CustomEvent("pack-file-drop", { detail: path })));
 });
-function render(page: string) {
+function render(page: string, after?:()=>void) {
   if (!views[page]) return;
+  if (main.firstElementChild && !main.firstElementChild.dispatchEvent(new CustomEvent('page-leave',{cancelable:true,detail:()=>render(page,after)}))) return;
   state.page = page;
   const navigationPage = page === 'link' || page === 'help' ? 'about' : page === 'instanceMods' || page === 'instanceSaves' || page === 'instanceManage' ? 'library' : page;
   for (const item of Array.from(
@@ -201,11 +216,14 @@ function render(page: string) {
       indicator.style.top = `${item.offsetTop + (item.offsetHeight - 23) / 2}px`;
   }
   main.replaceChildren(views[page]());
-  main.scrollTop = 0;
+  main.scrollTo({top:0,behavior:'instant'});
+  updateScrollTop();
   main.classList.remove("enter");
   updateNavigation();
   requestAnimationFrame(() => main.classList.add("enter"));
+  after?.();
 }
+window.addEventListener('focus', () => main.querySelector('.bedrock-panel')?.dispatchEvent(new Event('bedrock-focus')));
 window.addEventListener("navigate", (event) =>
   render((event as CustomEvent<string>).detail),
 );
@@ -243,6 +261,8 @@ async function init() {
       const index = state.tasks.findIndex((x) => x.id === task.id);
       if (index < 0) state.tasks.push(task); else state.tasks[index] = task;
       const terminal = transitions.accept(task);
+      if (terminal && task.status==='completed' && task.label.startsWith('基岩版模组 · ')) main.querySelector('.be-content')?.dispatchEvent(new Event('bedrock-pack-change'));
+      if (terminal && /^(安装|下载)基岩版 /.test(task.label)) main.querySelector('.bedrock-panel')?.dispatchEvent(new Event('bedrock-finished'));
       if (terminal) {
         javaRefreshPending = true;
         if ((task.status !== "completed" || state.settings.notifyTaskCompletion) &&
@@ -251,6 +271,7 @@ async function init() {
       }
       if (!progressTimer) progressTimer = setTimeout(() => {
         progressTimer = undefined; feedbackUi.update();
+        main.querySelector(".bedrock-history")?.dispatchEvent(new Event("bedrock-progress"));
         main.querySelector(".java-task-summary")?.dispatchEvent(new Event("java-task"));
         if (javaRefreshPending) { javaRefreshPending = false; main.querySelector(".java-plan-status")?.dispatchEvent(new Event("java-refresh")); }
       }, 100);
@@ -260,7 +281,7 @@ async function init() {
       }).catch(notify);
     };
     const unsubscribe = window.launcher.onTask(handleTask);
-    window.addEventListener("beforeunload", () => { unsubscribe(); clearTimeout(progressTimer); feedbackUi.dispose(); }, { once: true });
+    window.addEventListener("unload", () => { unsubscribe(); clearTimeout(progressTimer); feedbackUi.dispose(); }, { once: true });
     const notices: LauncherNotice[] = [];
     let noticeReady = false;
     const noticeCard = (notice: LauncherNotice) => {
@@ -293,8 +314,10 @@ async function init() {
       if (!noticeReady) { notices.push(notice); return; }
       noticeCard(notice);
     };
+    const unbindMcp=bindMcp();
+    window.addEventListener('unload',()=>unbindMcp?.(),{once:true});
     const noticeSubscription = window.launcher.onNotice(showNotice);
-    window.addEventListener("beforeunload", () => noticeSubscription(), { once: true });
+    window.addEventListener("unload", () => noticeSubscription(), { once: true });
     state.settings = await api("settings.read", undefined);
     applySettings(state.settings);
     await refresh();
@@ -308,6 +331,7 @@ async function init() {
     render(state.settings.startupPage);
     installGlass();
     await revealStartupWindow(state.settings);
+    installHomeIdle(() => state.page === 'home' ? state.settings.homeIdleMinutes : 0);
     void checkUpdateReminder();
     noticeReady = true;
     for (const notice of notices.splice(0)) noticeCard(notice);

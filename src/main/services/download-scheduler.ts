@@ -9,6 +9,7 @@ export class DownloadScheduler {
   private bandwidthTail: Promise<void> = Promise.resolve();
   constructor(policy: DownloadPolicy = DEFAULT_DOWNLOAD_POLICY) { validateDownloadPolicy(policy); this.policy = { ...policy }; }
   configure(policy: DownloadPolicy): void { validateDownloadPolicy(policy); this.policy = { ...policy }; this.drain(); }
+  get concurrency():number { return this.policy.downloadConcurrency; }
   get unlimited(): boolean { return this.policy.downloadSpeedLimitKib === 0; }
   private drain(): void { while (this.active < this.policy.downloadConcurrency && this.queue.length) this.queue.shift()!.start(); }
   acquire(signal: AbortSignal): Promise<() => void> {

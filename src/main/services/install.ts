@@ -10,6 +10,8 @@ import { Version, type ResolvedVersion } from "@xmcl/core";
 import type { Instance } from "../../shared/types";
 import { InstanceService } from "./instances";
 import { NetworkService, contained, type DownloadSpec } from "./network";
+import { downloadBatch, stage } from "./download-batch";
+import { globalDownloadScheduler } from "./download-scheduler";
 import { TaskService, type TaskContext } from "./tasks";
 
 export function versionSegment(value: string): string {
@@ -48,14 +50,15 @@ interface AssetIndex {
   objects: Record<string, { hash: string; size: number }>;
 }
 export class InstallService {
+  resolveRoot = async () => this.root;
   private active = new Map<string, { fingerprint: string; taskId: string }>();
   preview(name: string, root = this.root): InstallLocation & { activeTaskId?: string } {
     const location = installationLocation(root, instanceName(name));
     const activeTaskId = this.active.get(location.resourceDir.toLowerCase())?.taskId;
     return { ...location, ...(activeTaskId ? { activeTaskId } : {}) };
   }
-  async previewForUi(name: string, root = this.root): Promise<InstallLocation & { activeTaskId?: string; existingDirectory?: string; recoverableDirectory?: string }> {
-    const location = this.preview(name, root);
+  async previewForUi(name: string, root?: string): Promise<InstallLocation & { activeTaskId?: string; existingDirectory?: string; recoverableDirectory?: string }> {
+    const location = this.preview(name, root ?? await this.resolveRoot());
     const existing = await inspectExistingInstall(location, instanceName(name));
     if (existing.recoverableDirectory && (await this.instances.list()).some(x => x.resourceDir.toLowerCase() === location.resourceDir.toLowerCase())) delete existing.recoverableDirectory;
     return { ...location, ...existing };
@@ -352,30 +355,9 @@ export class InstallService {
         });
       }
     }
-    // Settle every active worker before the caller removes a failed staging directory.
-    let next = 0,
-      completed = 0,
-      failed: unknown;
-    await Promise.all(
-      Array.from({ length: Math.min(8, specs.length) }, async () => {
-        while (next < specs.length && !failed) {
-          const spec = specs[next++];
-          try {
-            await this.network.download(root, spec, {
-              signal: context.signal,
-              report: (_p, rate) =>
-                context.report(indexShare + (1 - indexShare) * completed / specs.length, rate),
-            });
-            completed++;
-            context.report(indexShare + (1 - indexShare) * completed / specs.length);
-          } catch (error) {
-            failed ??= error;
-          }
-        }
-      }),
-    );
-    if (failed) throw failed;
-    context.signal.throwIfAborted();
+    await downloadBatch(specs,stage(context,indexShare,1),globalDownloadScheduler.concurrency,
+      async (spec,worker)=>{await this.network.download(root,spec,worker);},
+      spec=>spec.size ?? 65536);
   }
 }
 export function secureLibraryUrl(value: string): string {

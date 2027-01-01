@@ -5,6 +5,9 @@ import { basename, join } from 'node:path';
 import { canonicalRoot } from './instance-maintenance';
 import { safeDestination } from './network';
 import type { InstanceService } from './instances';
+import { readWorld, summarize, updateWorld } from './world-editor';
+import type { WorldChange, WorldSummary } from '../../shared/world';
+import { previewFor } from './world-cover';
 
 export interface WorldBackup { id:string; world:string; createdAt:number; bytes:number; files:number; sha256:string }
 export interface WorldBackupUsage { backups:number; bytes:number }
@@ -40,10 +43,41 @@ async function copyTree(source:string,target:string):Promise<{files:number;bytes
 }
 export class WorldBackupService {
  constructor(private instances:InstanceService,private root:string){}
+ private async worldPath(gameDir:string,world:string){
+  return safeDestination(await canonicalRoot(gameDir),'saves/'+validateWorldName(world));
+ }
+ async gallery(id:string){
+  const item=await this.instances.get(id),names=await this.worlds(id),worlds:WorldSummary[]=[];
+  for(const world of names){
+   try{
+    const path=await this.worldPath(item.gameDir,world),summary=await summarize(path,world);
+    if(!summary.error)summary.cover=await previewFor(join(this.root,'covers'),path,summary.last);
+    worlds.push(summary);
+   }
+   catch{worlds.push({world,name:world,last:0,error:'无法读取此目录'});}
+  }
+  return {name:item.name,version:item.minecraft,worlds:worlds.sort((a,b)=>b.last-a.last)};
+ }
+ async detail(id:string,world:string,playerId?:string){
+  const item=await this.instances.get(id);
+  return readWorld(await this.worldPath(item.gameDir,world),playerId,item.gameDir);
+ }
+ async edit(change:WorldChange){
+  return this.locked(change.id,async gameDir=>{
+   const dir=await this.worldPath(gameDir,change.world);
+   await updateWorld(dir,change,()=>this.snapshot(change.id,change.world,dir));
+  });
+ }
  private async locked<T>(id:string,job:(gameDir:string)=>Promise<T>):Promise<T>{
-  const token=randomUUID();await this.instances.transaction(d=>{this.instances.assertIdle(d,id);d.maintenance[id]={kind:'backup',token};});
+  const token=randomUUID();await this.instances.transaction(d=>{
+   this.instances.assertIdle(d,id);
+   const dir=d.instances.find(item=>item.id===id)?.gameDir.toLowerCase();
+   for(const item of d.instances)if(item.gameDir.toLowerCase()===dir){
+    this.instances.assertIdle(d,item.id);d.maintenance[item.id]={kind:'backup',token};
+   }
+  });
   try{const item=await this.instances.get(id);return await job(await canonicalRoot(item.gameDir));}
-  finally{await this.instances.transaction(d=>{if(d.maintenance[id]?.token===token)delete d.maintenance[id];});}
+  finally{await this.instances.transaction(d=>{for(const [other,lock] of Object.entries(d.maintenance))if(lock.token===token)delete d.maintenance[other];});}
  }
  private async saves(gameDir:string){const root=await safeDestination(gameDir,'saves');try{await mkdir(root,{recursive:true});}catch{}return await canonicalRoot(root);}
  private async backupWorldRoot(id:string,world:string){const root=await safeDestination(this.root,key(id));await mkdir(root,{recursive:true});return safeDestination(root,encodeURIComponent(validateWorldName(world)));}

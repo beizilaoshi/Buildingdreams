@@ -3305,7 +3305,8 @@ SOFTWARE.
 | 杯艺宣编写、且未另行标注的启动器代码与配套开发文档 | [MIT License](LICENSE) |
 | 梦喵角色形象、相关插画、品牌 Logo、404 占位图及其衍生图标 | 梦喵作品归档仓库的独立版权协议，**不适用 MIT** |
 | PCL 来源代码、规则、中文数据与图标 | 保留原始声明与适用授权，见 [第三方说明](THIRD-PARTY-NOTICES.md) 和 [来源记录](docs/pcl-source-references.md) |
-| npm 依赖、Electron、Chromium、aria2、Harmony 等 | 各自原始许可；随发行包保留完整通知 |
+| npm 依赖、Electron、Chromium、aria2 等 | 各自原始许可，随发行包保留完整通知 |
+| 基岩版独立登录工具 | 使用 LeviLauncher v1.1.0 的 Windows 账号模块，见 [源码和构建方式](tools/bedrock-login/README.md) 与 [GPLv3](tools/bedrock-login/COPYING) |
 | 其他背景、美术、网站 Logo、Minecraft 内容与商标 | 见 [素材清单](ASSET-SOURCES.md)；归原权利人，不因本项目代码采用 MIT 而重新授权 |
 
 ## 梦喵素材

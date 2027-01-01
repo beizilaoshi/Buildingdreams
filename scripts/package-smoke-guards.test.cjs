@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { requirePredicates, assertArtifacts, ownedEndpoint } = require('./package-smoke-guards.cjs');
+const { requirePredicates, assertArtifacts, assertNoRetiredLoginBridge, ownedEndpoint } = require('./package-smoke-guards.cjs');
 const alive = () => ({ pid: 123, exitCode: null, signalCode: null });
 const data = 'C:\\isolated-test', nonce = 'this-run';
 const record = '54321\n/devtools/browser/unique-run\n';
@@ -15,6 +15,14 @@ test('stale/duplicate/wrong-architecture artifact pairs are rejected', () => {
   assert.throws(() => assertArtifacts(['Buildingdreams-0.0.1-x64-portable.exe', 'Buildingdreams-0.0.2-x64-portable.exe'], { version: '0.1.0' }));
   assert.throws(() => assertArtifacts(['Buildingdreams-0.1.0-arm64-portable.exe', 'Buildingdreams-0.1.0-x64-nsis.exe'], { version: '0.1.0' }));
   assert.equal(assertArtifacts(['Buildingdreams-0.1.0-x64-portable.exe', 'Buildingdreams-0.1.0-x64-nsis.exe'], { version: '0.1.0' }).length, 2);
+});
+test('obsolete login workers and stale compiled services are excluded without blocking PCL data', () => {
+  for (const path of [
+    'pcl-bridge', 'notices/pcl-bridge/PROVENANCE.md', 'vendor/0Harmony.dll', 'PclBridge.exe',
+    'dist/main/services/pcl-bridge.js', 'dist/main/services/pcl-product.js',
+    'dist/main/services/pcl-registry.js', 'dist\\main\\services\\pcl-protocol.js.map',
+  ]) assert.throws(() => assertNoRetiredLoginBridge([path]), /Retired login bridge/);
+  assertNoRetiredLoginBridge(['dist/renderer/data/pcl-moddata.zip', 'notices/supplemental/PCL-LICENCE', 'dist/main/services/accounts.js']);
 });
 test('early child exit fails before any endpoint access', async () => {
   let accessed = false;

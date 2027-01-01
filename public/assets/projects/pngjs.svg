@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
+  <rect width="48" height="48" rx="11" fill="#443993"/>
+  <path fill="#b3e4ff" d="M7 26V8h34v18z"/>
+  <path fill="#42937e" d="M7 26l11-12 9 9 6-6 8 9z"/>
+  <circle cx="32" cy="13" r="3" fill="#ffe287"/>
+  <text x="24" y="40" text-anchor="middle" fill="white" font-family="Arial,sans-serif" font-size="13" font-weight="bold">PNG</text>
+</svg>

@@ -5,7 +5,7 @@ export interface TaskContext {
   /** Present for TaskService executions; optional for compatible standalone contexts. */
   readonly taskId?: string;
   signal: AbortSignal;
-  report(progress: number, bytesPerSecond?: number): void;
+  report(progress: number, bytesPerSecond?: number, transfer?: TaskSnapshot['transfer']): void;
 }
 export type TaskJob<T = unknown> = (context: TaskContext) => Promise<T>;
 interface Entry {
@@ -53,7 +53,9 @@ export class TaskService {
         const result = await job({
           taskId: id,
           signal: controller.signal,
-          report: (progress, rate = 0) => {
+          report: (progress, rate = 0, transfer) => {
+            if (snapshot.status !== 'running' || controller.signal.aborted) return;
+            if (transfer) snapshot.transfer = transfer;
             snapshot.progress = Math.max(0, Math.min(1, progress));
             snapshot.bytesPerSecond = Math.max(0, rate);
             this.emit(entry);

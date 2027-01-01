@@ -1,4 +1,6 @@
+import { openWorlds } from '../worlds';
 import { launchControls } from "../components/launch-controls";
+import { bedrockPanel } from "../components/bedrock";
 import {
   api,
   state,
@@ -28,7 +30,9 @@ export function library() {
   search.setAttribute("aria-label", "搜索游戏");
   const showHidden=input();showHidden.type='checkbox';showHidden.checked=localStorage.getItem('library-show-hidden')==='true';showHidden.setAttribute('aria-label','显示隐藏版本');
   const grid = e("div", "library-grid");
+  const bedrock = bedrockPanel(true);
   const render = () => {
+    const bedrockCount = bedrock.applySearch(search.value);
     grid.replaceChildren();
     for (const item of state.instances
       .filter((x) =>
@@ -115,7 +119,7 @@ export function library() {
       secondary.append(favorite);
       secondary.append(button("目录", () => api('instances.openFolder',{id:item.id,folder:'root'}).catch(error=>notify(`打开目录失败：${String(error)}`)), "quiet"));
       const management=e('div','game-card-management');
-      management.append(button('版本设置', () => {
+      management.append(button('存档管理',()=>openWorlds(item.id,'library'),'quiet world-entry'),button('版本设置', () => {
         state.instanceId=item.id;localStorage.setItem('instance',item.id);go('instanceManage');
       }, 'quiet version-settings-entry'),button('切换加载器',()=>{
         state.instanceId=item.id;localStorage.setItem('instance',item.id);
@@ -126,12 +130,12 @@ export function library() {
       card.append(actions);
       grid.append(card);
     }
-    if (state.instances.length && !grid.childElementCount) {
+    if (state.instances.length && !grid.childElementCount && !bedrockCount) {
       const empty = e('section', 'glass empty');
       empty.append(e('h2', '', '没有匹配的游戏'), e('p', 'muted', `没有找到“${search.value}”。试试其他名称或版本。`), button('清空搜索', () => { search.value = ''; render(); search.focus(); }, 'quiet'));
       grid.append(empty);
     }
-    if (!state.instances.length) {
+    if (!state.instances.length && !bedrockCount) {
       const empty = e("section", "glass empty");
       empty.append(
         e("div", "empty-mark", "◇"),
@@ -162,7 +166,9 @@ export function library() {
       "quiet",
     ),
   );
-  node.append(tools, grid);
+  node.append(tools, bedrock.root, grid);
+  bedrock.root.addEventListener('bedrock-change',()=>{ if (!grid.querySelector('.game-card')) render(); });
+  void bedrock.scan();
   render();
   return node;
 }

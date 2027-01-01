@@ -1,0 +1,71 @@
+.home-page .launch-panel > .home-edition { width:min(254px,100%); margin:0; overflow:visible; }
+.home-edition .choice-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
+.home-edition .choice-card { min-height:34px; padding:6px 10px; justify-content:center; text-align:center; }
+.bedrock-targets { display:grid; gap:8px; max-height:clamp(110px,23vh,256px); overflow:auto; margin:14px 0; }
+.bedrock-targets button { display:grid; text-align:left; gap:4px; white-space:normal; }
+.bedrock-targets button[aria-pressed=true] { border-color:var(--accent);background:color-mix(in srgb,var(--accent) 20%,transparent); box-shadow:inset 3px 0 var(--accent); }
+.bedrock-targets span {font-size:12px;}
+.download-page .download-edition {
+  width: min(100%, 304px);
+  margin-bottom: 16px;
+}
+.download-page .download-edition .choice-grid {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+}
+.download-page .download-edition .choice-card { text-align: center; justify-content: center; }
+.download-java[hidden], .bedrock-panel[hidden], .bedrock-game[hidden] { display: none !important; }
+.bedrock-panel { margin: 12px 0 18px; color: var(--ink); container-type: inline-size; }
+.bedrock-panel .bedrock-card {
+  padding: 0 22px;
+  background-color: rgba(var(--surface),clamp(.64,var(--glass-opacity),.92));
+}
+.bedrock-heading, .bedrock-game, .bedrock-name, .bedrock-actions, .bedrock-tools, .bedrock-file {
+  display: flex; align-items: center; gap: 12px;
+}
+.bedrock-heading { padding: 15px 0; flex-wrap: wrap; }
+.bedrock-heading h2 { font-size: 17px; margin: 0 auto 0 0; }
+.bedrock-heading .muted, .bedrock-panel .muted { font-size: 13px; line-height: 1.6; }
+.bedrock-heading .muted:empty { display: none; }
+.bedrock-heading .quiet, .bedrock-file .quiet { min-height: 32px; padding: 6px 13px; }
+.bedrock-game { padding: 18px 0; border-top: 1px solid var(--line); gap: 16px; }
+.bedrock-game img { width: 46px; height: 46px; image-rendering: pixelated; flex: none; }
+.bedrock-copy { min-width: 0; display: grid; gap: 4px; overflow-wrap: anywhere; }
+.bedrock-name { flex-wrap: wrap; gap: 8px; font-size: 16px; }
+.bedrock-label {
+  font-size: 12px; border-radius: 7px; padding: 3px 8px;
+  color: var(--ink); background: color-mix(in srgb,var(--accent) 24%,transparent);
+}
+.bedrock-actions { margin-left: auto; flex: none; gap: 8px; flex-wrap: wrap; }
+.bedrock-actions button { min-width: 106px; padding: 10px 16px; }
+.bedrock-note { border-top: 1px solid var(--line); padding: 14px 0 17px; margin: 0; }
+.bedrock-picker { margin-bottom: 16px; }
+.bedrock-picker-body { padding-bottom: 16px; }
+.bedrock-picker-body p { margin: 0 0 14px; }
+.bedrock-tools { justify-content: space-between; flex-wrap: wrap; margin-bottom: 10px; }
+.bedrock-tools input { width: min(260px, 100%); }
+.bedrock-tools .choice-card[aria-checked="true"] {
+  background: color-mix(in srgb,var(--accent) 26%,transparent);
+  border-color: color-mix(in srgb,var(--accent) 74%,transparent);
+}
+.bedrock-history { max-height: clamp(236px, 38vh, 450px); overflow: auto; }
+.bedrock-file { padding: 7px 12px; border-radius: 10px; font-size: 14px; font-variant-numeric: tabular-nums; }
+.bedrock-file:nth-child(odd) { background: color-mix(in srgb,var(--ink) 6%,transparent); }
+.bedrock-file button { margin-left: auto; min-width: 105px; }
+.bedrock-file img { width: 32px; height: 32px; image-rendering: pixelated; }
+.bedrock-file .bedrock-copy { gap: 0; }
+.bedrock-file .muted { font-size: 12px; }
+.bedrock-history > button { width: 100%; margin-top: 6px; }
+.bedrock-heading button[hidden] { display: none !important; }
+.bedrock-file:hover { background: color-mix(in srgb,var(--accent) 18%,transparent); }
+@container (max-width: 650px) {
+  .bedrock-game { flex-wrap: wrap; gap: 12px; }
+  .bedrock-actions { width: 100%; padding-left: 58px; }
+  .bedrock-copy { flex: 1; }
+  .bedrock-panel .bedrock-card { padding-inline: 14px; }
+}
+@container (max-width: 420px) {
+  .bedrock-actions { padding-left: 0; }
+  .bedrock-actions button { flex: 1; min-width: 0; padding-inline: 6px; }
+  .bedrock-file .muted { display: none; }
+}

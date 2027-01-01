@@ -11,6 +11,16 @@ import type {
 import { projectRow, type ProjectIdentity } from "./content-project-row";
 import { projectDetail } from "./content-project-detail";
 import { isModFavorite, modFavoriteCount, openModFavorites, quickInstallMod, toggleModFavorite } from "./mod-download-actions";
+import searchIcon from "lucide-static/icons/search.svg?raw";
+import starIcon from "lucide-static/icons/star.svg?raw";
+import installIcon from "lucide-static/icons/download.svg?raw";
+import resetIcon from "lucide-static/icons/rotate-ccw.svg?raw";
+function catalogIcon(source: string) {
+  const icon = e("span", "catalog-icon");
+  icon.setAttribute("aria-hidden", "true");
+  icon.innerHTML = source;
+  return icon;
+}
 interface SearchFilters {
   query: string;
   mc: string;
@@ -35,7 +45,7 @@ const sameFilters = (a: SearchFilters, b?: SearchFilters) =>
   );
 const memories = new Map<string, SearchState>();
 const activeProviders = new Map<ContentKind, SearchState["provider"]>();
-export function contentSearch(type: ContentKind) {
+export function contentSearch(type: ContentKind, categories?: HTMLElement) {
   const label = {
     mod: "Mod",
     modpack: "整合包",
@@ -61,7 +71,7 @@ export function contentSearch(type: ContentKind) {
   let saved = memory;
   ++saved.generation;
   const host = e("div", "content-browser");
-  const searchPanel = panel(
+  const searchPanel = categories ? e("section", "catalog-page") : panel(
     type === "modpack"
       ? "在线整合包"
       : type === "mod"
@@ -69,7 +79,7 @@ export function contentSearch(type: ContentKind) {
         : `发现${label}`,
     "点击项目查看介绍、前置资源与版本文件",
   );
-  const query = input(saved.draft.query, "搜索项目");
+  const query = input(saved.draft.query, categories ? `搜索${label}，支持中文和英文名称` : "搜索项目");
   query.setAttribute(
     "aria-label",
     type === "mod" ? "搜索 Mod" : `搜索${label}`,
@@ -87,22 +97,17 @@ export function contentSearch(type: ContentKind) {
   );
   const toolbar = e("div", "content-search-toolbar");
   const results = e("div", "content-search-results");
-  let favoritesButton: HTMLButtonElement | undefined;
-  results.addEventListener("mod-favorites-changed", () => {
-    if (favoritesButton) favoritesButton.textContent = `★ 我的收藏（${modFavoriteCount()}）`;
-    for (const item of Array.from(results.querySelectorAll<HTMLElement>(".mod-download-item"))) {
-      const row = item.querySelector<HTMLButtonElement>(".content-project-row");
-      const title = row?.querySelector("h3")?.textContent;
-      const hit = saved.response?.hits.find((candidate) => (candidate.chineseTitle || candidate.title) === title);
-      const star = item.querySelector<HTMLButtonElement>(".mod-favorite-star");
-      if (hit && star) {
-        const active = isModFavorite(hit);
-        star.textContent = active ? "★" : "☆";
-        star.title = active ? "取消收藏" : "收藏 Mod";
-        star.setAttribute("aria-pressed", String(active));
-      }
+  const favoriteCount = e("span", "catalog-favorite-count", String(modFavoriteCount()));
+  const stars = new Map<HTMLButtonElement, ProjectIdentity>();
+  const refreshStars = () => {
+    favoriteCount.textContent = String(modFavoriteCount());
+    for (const [star, hit] of stars) {
+      const active = isModFavorite(hit);
+      star.title = active ? "取消收藏" : "收藏 Mod";
+      star.setAttribute("aria-label", star.title);
+      star.setAttribute("aria-pressed", String(active));
     }
-  });
+  };
   const context = e("p", "muted content-search-context");
   context.setAttribute("role", "status");
   const draftFilters = (): SearchFilters => ({
@@ -111,6 +116,7 @@ export function contentSearch(type: ContentKind) {
   });
   const renderContext = () => {
     const filters = saved.request?.filters;
+    context.hidden = !!categories && (!filters || sameFilters(draftFilters(), filters));
     if (!filters) {
       context.textContent = "";
       return;
@@ -185,49 +191,44 @@ export function contentSearch(type: ContentKind) {
   };
   const render = () => {
     results.replaceChildren();
+    stars.clear();
     const response = saved.response;
     const request = saved.request;
     renderContext();
     if (!response || !request) return;
-    results.append(
-      e(
-        "p",
-        "muted content-result-count",
-        `${response.total_hits.toLocaleString()} 个项目 · 第 ${request.page + 1} 页`,
-      ),
-    );
+    const count = e("p", "muted content-result-count",
+      `${response.total_hits.toLocaleString()} 个项目 · 第 ${request.page + 1} 页`);
+    if (categories) {
+      const heading = e("div", "catalog-results-heading");
+      heading.append(e("strong", "", "搜索结果"), count,
+        e("span", "muted catalog-hint", type === "mod" ? "点击项目查看详情，快速安装可选择游戏实例" : "点击项目查看详情和可用版本"));
+      results.append(heading);
+    } else results.append(count);
     for (const source of response.sources ?? [])
       results.append(e("p", "muted content-source-status", `${source.provider === "modrinth" ? "Modrinth" : "CurseForge"}：${source.status === "available" ? `${source.total?.toLocaleString()} 个项目` : source.message ?? "不可用"}`));
     if (response.mappingNotice)
       results.append(e("p", "muted", response.mappingNotice));
-    if (type === "mod") {
-      favoritesButton = button(`★ 我的收藏（${modFavoriteCount()}）`, () => openModFavorites((project) => open(project, request.filters), () => results.dispatchEvent(new Event("mod-favorites-changed"))), "quiet mod-favorites-open");
-      results.append(favoritesButton);
-    }
     for (const hit of response.hits) {
       if (type !== "mod") {
-        results.append(projectRow(hit, () => open(hit, request.filters)));
+        results.append(projectRow(hit, () => open(hit, request.filters), !!categories));
         continue;
       }
       const item = e("div", "mod-download-item");
-      item.append(projectRow(hit, () => open(hit, request.filters)));
+      item.append(projectRow(hit, () => open(hit, request.filters), true));
       const actions = e("div", "mod-download-actions");
-      const favorite = button(isModFavorite(hit) ? "★" : "☆", () => {
-        const saved = toggleModFavorite(hit);
-        favorite.textContent = saved ? "★" : "☆";
-        favorite.title = saved ? "取消收藏" : "收藏 Mod";
-        favorite.setAttribute("aria-pressed", String(saved));
-        favorite.setAttribute("aria-label", favorite.title);
-        if (favoritesButton) favoritesButton.textContent = `★ 我的收藏（${modFavoriteCount()}）`;
-        results.dispatchEvent(new Event("mod-favorites-changed"));
+      const favorite = button("", () => {
+        toggleModFavorite(hit);
+        refreshStars();
       }, "quiet mod-favorite-star");
-      favorite.title = isModFavorite(hit) ? "取消收藏" : "收藏 Mod";
-      favorite.setAttribute("aria-label", favorite.title);
-      favorite.setAttribute("aria-pressed", String(isModFavorite(hit)));
-      actions.append(favorite, button("快速安装", () => quickInstallMod(hit), "primary"));
+      favorite.append(catalogIcon(starIcon));
+      stars.set(favorite, hit);
+      const install = button("快速安装", () => quickInstallMod(hit), "primary");
+      install.prepend(catalogIcon(installIcon));
+      actions.append(favorite, install);
       item.append(actions);
       results.append(item);
     }
+    refreshStars();
     if (!response.hits.length)
       results.append(
         e(
@@ -430,8 +431,8 @@ export function contentSearch(type: ContentKind) {
     saved.draft.loader = loader.value;
     renderContext();
   };
-  query.onkeydown = (event) => {
-    if (event.key === "Enter") void search();
+  query.onkeydown = mc.onkeydown = (event) => {
+    if (event.key === "Enter" && !event.isComposing) void search();
   };
   const provider = choice(
     [
@@ -472,7 +473,34 @@ export function contentSearch(type: ContentKind) {
     field("兼容版本", mc),
     button("搜索", () => search(), "primary"),
   );
-  searchPanel.append(
+  if (categories) {
+    const filters = e("div", "glass catalog-filters");
+    const nav = e("div", "catalog-nav");
+    nav.append(categories);
+    if (type === "mod") {
+      const favorites = button("我的收藏", () => openModFavorites(
+        project => open(project, saved.request?.filters ?? draftFilters()), refreshStars,
+      ), "quiet mod-favorites-open");
+      favorites.prepend(catalogIcon(starIcon));
+      favorites.append(favoriteCount);
+      nav.append(favorites);
+    }
+    const reset = button("清空筛选", () => {
+      query.value = mc.value = loader.value = "";
+      saved.draft = { query: "", mc: "", loader: "" };
+      renderTags();
+      void search(0);
+    }, "catalog-reset");
+    reset.prepend(catalogIcon(resetIcon));
+    toolbar.firstElementChild!.prepend(catalogIcon(searchIcon));
+    toolbar.append(reset);
+    const choices = e("div", "catalog-choices");
+    choices.append(field("内容来源", provider));
+    if (usesLoader) choices.append(field("兼容加载器", loader));
+    filters.append(nav, toolbar, choices, tagsHost, context);
+    results.classList.add("glass", "catalog-results");
+    searchPanel.append(filters, results);
+  } else searchPanel.append(
     toolbar,
     field("内容来源", provider),
     ...(usesLoader ? [field("兼容加载器", loader)] : []),

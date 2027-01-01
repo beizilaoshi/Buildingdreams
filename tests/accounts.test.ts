@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createCipheriv, createDecipheriv } from "node:crypto";
 import { AccountService } from "../src/main/services/accounts";
+import { authFailure, compareMicrosoftClient, deviceVerificationUri, resolveMicrosoftClientId } from "../src/main/services/microsoft-auth";
 import { PNG } from "pngjs";
 let dir: string, now: number, replies: any[], requests: any[];
 const key = Buffer.alloc(32, 7),
@@ -221,7 +222,7 @@ test("without entitlement cannot produce launch identity", async () => {
   });
   expect(await s.list()).toEqual([]);
 });
-test("refresh failure expires account and never returns stale credentials or remote error", async () => {
+test("temporary refresh failure preserves credentials for a later retry without leaking secrets", async () => {
   const s = service();
   replies = [device, ...success()];
   const d = await s.beginMicrosoftLogin();
@@ -230,8 +231,171 @@ test("refresh failure expires account and never returns stale credentials or rem
   const id = (await s.list())[0].id;
   now += 3600000;
   replies = [new Error("SECRET_REFRESH")];
-  await expect(s.getLaunchIdentity(id)).rejects.toThrow("过期");
+  await expect(s.getLaunchIdentity(id)).rejects.toThrow("请检查网络");
   expect(await s.list()).toMatchObject([{ status: "expired" }]);
+  replies = success();
+  expect((await service().getLaunchIdentity(id)).accessToken).toBe("SECRET_GAME");
+});
+test("a revoked refresh token expires the account and is not submitted again", async () => {
+  const s = service();
+  replies = [device, ...success()];
+  const d = await s.beginMicrosoftLogin();
+  now += 5000;
+  await s.pollMicrosoftLogin(d.loginId);
+  const id = (await s.list())[0].id;
+  now += 3600000;
+  replies = [{error: "invalid_grant", error_description: "SECRET"}];
+  await expect(s.getLaunchIdentity(id)).rejects.toThrow("过期");
+  const count = requests.length;
+  await expect(service().getLaunchIdentity(id)).rejects.toThrow("过期");
+  expect(requests).toHaveLength(count);
+});
+test("legacy bridge accounts require fresh consent without submitting their tokens or duplicating profiles", async () => {
+  const uuid = "0123456789abcdef0123456789abcdef";
+  const id = "microsoft:" + uuid;
+  const file = join(dir, "accounts.vault");
+  await writeFile(file, protector.encryptString(JSON.stringify([{
+    provider: "pcl", summary: { id, uuid, name: "Steve", kind: "microsoft", status: "ready" },
+    accessToken: "OLD_ACCESS", refreshToken: "OLD_REFRESH", expiresAt: now + 3600000,
+  }])));
+  const s = service();
+  const local = await s.addLocal("Alex");
+  expect(await s.list()).toMatchObject([{id, status:"expired"}, local]);
+  await expect(s.getLaunchIdentity(id)).rejects.toThrow("重新登录");
+  expect(requests).toHaveLength(0);
+  replies = [device, ...success()];
+  const d = await s.beginMicrosoftLogin();
+  now += 5000;
+  expect(await s.pollMicrosoftLogin(d.loginId)).toMatchObject({status:"completed", account:{id}});
+  expect(await service().list()).toMatchObject([local, {id, status:"ready"}]);
+  expect(protector.decryptString(await readFile(file))).not.toMatch(/OLD_|"provider"/);
+  expect(JSON.stringify(requests)).not.toContain("OLD_");
+});
+test("device flow uses the chosen public application and accepts only Microsoft device pages", async () => {
+  const custom = "abcdefff-1234-1234-1234-123456789abc";
+  expect(resolveMicrosoftClientId("  " + custom + "  ")).toBe(custom);
+  for (const url of ["http://microsoft.com/link", "https://www.microsoft.com/redirect", "https://microsoft.com/link?url=evil", "https://microsoft.com@evil.invalid/link"])
+    expect(() => deviceVerificationUri(url)).toThrow();
+  const uri = "https://microsoft.com/devicelogin";
+  replies = [{...device, verification_uri:uri}, ...success([{name:"product_minecraft"}])];
+  const s = service(custom);
+  const d = await s.beginMicrosoftLogin();
+  expect(d.verificationUri).toBe(uri);
+  now += 5000;
+  expect(await s.pollMicrosoftLogin(d.loginId)).toMatchObject({status:"completed"});
+  for (const request of requests.slice(0,2)) {
+    const body = new URLSearchParams(request.init.body);
+    expect(body.get("client_id")).toBe(custom);
+    expect(body.get("scope")).toBe("XboxLive.signin offline_access");
+    expect(body.has("client_secret")).toBe(false);
+  }
+  expect(requests[0].url).toBe("https://login.microsoftonline.com/consumers/oauth2/v2.0/devicecode");
+  for (const {url, init} of requests) {
+    expect(init.headers["x-xbl-contract-version"]).toBe(new URL(url).hostname.endsWith(".xboxlive.com") ? "1" : undefined);
+  }
+});
+test.each(["SECRET_MS", "d=SECRET_MS"])("device flow uses exactly one Xbox ticket prefix and the XSTS user hash (%s)", async access_token => {
+  const s = service();
+  replies = [device, { access_token, refresh_token: "SECRET_REFRESH" },
+    { Token: "SECRET_XBL", DisplayClaims: { xui: [{ uhs: "xbl-hash" }] } },
+    { Token: "SECRET_XSTS", DisplayClaims: { xui: [{ uhs: "xsts-hash" }] } },
+    ...success().slice(3)];
+  const d = await s.beginMicrosoftLogin();
+  now += 5000;
+  expect(await s.pollMicrosoftLogin(d.loginId)).toMatchObject({ status: "completed" });
+  expect(JSON.parse(requests[2].init.body).Properties.RpsTicket).toBe("d=SECRET_MS");
+  expect(JSON.parse(requests[3].init.body)).toEqual({
+    Properties: { SandboxId: "RETAIL", UserTokens: ["SECRET_XBL"] },
+    RelyingParty: "rp://api.minecraftservices.com/",
+    TokenType: "JWT",
+  });
+  expect(JSON.parse(requests[4].init.body)).toEqual({ identityToken: "XBL3.0 x=xsts-hash;SECRET_XSTS" });
+});
+test("network block pages, registration rejection and account errors are distinct and redacted", () => {
+  const url = "https://api.minecraftservices.com/authentication/login_with_xbox";
+  const cases = [
+    authFailure(url,403,null,true),
+    authFailure(url,403,{errorMessage:"Invalid app registration, SECRET"}),
+    authFailure(url,403,{message:"SECRET"}),
+    authFailure("https://login.microsoftonline.com/consumers/oauth2/v2.0/token",400,{error:"invalid_client",error_codes:[7000218],error_description:"SECRET"}),
+    authFailure("https://xsts.auth.xboxlive.com/xsts/authorize",401,{XErr:2148916234,Message:"SECRET"}),
+  ];
+  expect(cases.map(e=>e.code)).toEqual(["unexpected_page","app_registration","access_restricted","invalid_client","xbox_terms"]);
+  expect(cases[0].diagnostic).toContain("HTTP 403 · HTML");
+  expect(cases[3].diagnostic).toContain("AADSTS7000218");
+  expect(JSON.stringify(cases)).not.toContain("SECRET");
+});
+test("registration advice compares the actual app, including repeated custom IDs and unbundled builds", () => {
+  const id = "abcdefff-1234-1234-1234-123456789abc";
+  expect(compareMicrosoftClient(" " + id.toUpperCase() + " ", () => id)).toBe("same");
+  expect(compareMicrosoftClient(id, () => id.replace("abc", "123"))).toBe("different");
+  expect(compareMicrosoftClient(id, () => "")).toBe("unavailable");
+  expect(compareMicrosoftClient(id, () => { throw Error("missing bundle"); })).toBe("unavailable");
+});
+test("registration report is tied to the failed login and never copies the client ID, device code or server body", async () => {
+  const s=service();
+  const router = new CommandRouter();
+  let copied = "";
+  registerAccountCommands(router, s, async text => { copied=text; });
+  replies=[device,...success().slice(0,3),Response.json({errorMessage:"Invalid app registration, SECRET_TOKEN",message:"PRIVATE"}, {status:403})];
+  const d=await s.beginMicrosoftLogin();
+  await expect(router.invoke("accounts.copyRegistrationReport",d.loginId)).rejects.toThrow();
+  now+=5000;
+  const result = await s.pollMicrosoftLogin(d.loginId);
+  expect(result).toMatchObject({status:"failed",code:"app_registration",clientMatch:"unavailable"});
+  expect(JSON.stringify(result)).not.toMatch(/PRIVATE|SECRET|ABCD|12345678-1234/);
+  expect(requests).toHaveLength(5);
+  expect(JSON.parse(requests[3].init.body).RelyingParty).toBe("rp://api.minecraftservices.com/");
+  expect(requests[4].url).toBe("https://api.minecraftservices.com/authentication/login_with_xbox");
+  expect(JSON.parse(requests[4].init.body)).toEqual({identityToken:"XBL3.0 x=hash;SECRET_XSTS"});
+  expect(await s.list()).toEqual([]);
+  await router.invoke("accounts.copyRegistrationReport",d.loginId);
+  expect(copied).toContain("HTTP 403 · Invalid app registration");
+  expect(copied).toContain("login_with_xbox");
+  expect(copied).toContain("Entitlements and profile not requested");
+  expect(copied).not.toMatch(/PRIVATE|SECRET|ABCD|12345678-1234/);
+  now+=300001;
+  await expect(router.invoke("accounts.copyRegistrationReport",d.loginId)).rejects.toThrow();
+});
+test("pending device consent is not a Minecraft rejection", async () => {
+  const s=service();
+  replies=[device, Response.json({error:"authorization_pending"},{status:401}), ...success()];
+  const d=await s.beginMicrosoftLogin();
+  now+=5000;
+  expect(await s.pollMicrosoftLogin(d.loginId)).toMatchObject({status:"pending"});
+  now+=5000;
+  expect(await s.pollMicrosoftLogin(d.loginId)).toMatchObject({status:"completed"});
+});
+test.each([[2148916233, "xbox_profile"], [2148916235, "xbox_region"], [2148916238, "xbox_family"]])(
+  "Xbox service error %i reports only the safe reason", async (XErr, code) => {
+    const s = service();
+    replies = [device, ...success().slice(0,2), Response.json({XErr, Message:"SECRET"}, {status:401})];
+    const d = await s.beginMicrosoftLogin();
+    now += 5000;
+    expect(await s.pollMicrosoftLogin(d.loginId)).toEqual({status:"failed",code,diagnostic:"Xbox XSTS 授权 · HTTP 401 · XErr " + XErr});
+    expect(await s.list()).toEqual([]);
+  },
+);
+test("cancelled refresh does not disable the account or resurrect a removed account", async () => {
+  const s = service();
+  replies = [device, ...success()];
+  const d = await s.beginMicrosoftLogin();
+  now += 5000;
+  await s.pollMicrosoftLogin(d.loginId);
+  const id = (await s.list())[0].id;
+  now += 3600000;
+  const controller = new AbortController();
+  controller.abort();
+  await expect(s.getLaunchIdentity(id,controller.signal)).rejects.toThrow("已取消");
+  let release!: () => void;
+  const stream = new ReadableStream({start(c) { release=()=>{c.enqueue(new TextEncoder().encode(JSON.stringify(success()[0]))); c.close();}; }});
+  replies = [new Response(stream), ...success().slice(1)];
+  const refresh = s.getLaunchIdentity(id);
+  await vi.waitFor(()=>expect(replies).toHaveLength(5));
+  await s.remove(id);
+  release();
+  await expect(refresh).rejects.toThrow("账户已更改");
+  expect(await service().list()).toHaveLength(0);
 });
 test("local identity has vanilla offline UUID and no encryption fallback", async () => {
   const s = service();
@@ -490,6 +654,27 @@ test('official profile completing after removal cannot resurrect account',async(
  // Response body may remain pending while account switching/removal proceeds.
  let finish!:()=>void;const stream=new ReadableStream({start(controller){finish=()=>{controller.enqueue(new TextEncoder().encode(JSON.stringify({id:id.slice(10),skins:[],capes:[]})));controller.close();};}});
  replies.push(new Response(stream));const pending=s.skinProfile(id);await new Promise(r=>setTimeout(r,5));await s.remove(id);finish();await expect(pending).rejects.toThrow('账户已更改');expect(await s.list()).toEqual([]);
+});
+test('wardrobe upgrades official URLs and shares active cape with the home model',async()=>{
+ const s=service();replies.push(device,...success());const login=await s.beginMicrosoftLogin();now+=5000;await s.pollMicrosoftLogin(login.loginId);
+ const id='microsoft:0123456789abcdef0123456789abcdef';
+ const url='http://textures.minecraft.net/texture/';
+ const profile={id:id.slice(10),skins:[{state:'ACTIVE',variant:'SLIM',url:url+'a'.repeat(64)}],
+   capes:[{id:'b'.repeat(32),alias:'Test',state:'ACTIVE',url:url+'b'.repeat(64)},
+          {id:'c'.repeat(32),alias:'Other',state:'INACTIVE',url:'https://evil.invalid/cape'}]};
+ const png=(height:number)=>new Response(new Uint8Array(PNG.sync.write(new PNG({width:64,height}))));
+ replies.push(profile,png(32),png(64));
+ const start=requests.length;
+ const result=await s.skinProfile(id);
+ expect(result.capes[0].png).toMatch(/^data:image\/png/);
+ expect(result.capes[1].png).toBeUndefined();
+ expect(await s.appearance(id)).toMatchObject({source:'official',model:'slim',capePng:result.capes[0].png});
+ expect(requests.slice(start+1).map(r=>r.url)).toEqual(['b','a'].map(x=>url.replace('http:', 'https:')+x.repeat(64)));
+ expect(requests.slice(start+1).every(r=>!r.init.headers)).toBe(true);
+ replies.push(profile,new Response(null,{status:204}),{...profile,capes:profile.capes.map(c=>({...c,state:'INACTIVE'}))});
+ const after=await s.changeCape({id,capeId:null});
+ expect(after.capes.every(c=>!c.active)).toBe(true);
+ expect(requests.at(-2).init.method).toBe('DELETE');
 });
 test('unowned cape is rejected without mutation request',async()=>{
  const s=service();replies.push(device,...success());const login=await s.beginMicrosoftLogin();now+=5000;await s.pollMicrosoftLogin(login.loginId);

@@ -3,6 +3,8 @@ import { homeAccount, addHomeAccount } from "../components/home-account";
 import { launchControls } from "../components/launch-controls";
 import { api, state, selected, e, button, go } from "../ui";
 import { dialog } from "../components/dialog";
+import { choice } from '../components/choice';
+import { homeBedrock } from '../components/bedrock';
 
 function chooseGame() {
   const cards = e("div", "home-game-choices");
@@ -26,7 +28,21 @@ export function home() {
   const workspace = e("div", "home-lower");
   const launch = e("section", "glass launch-panel");
   const item = selected();
-  launch.append(e("p", "eyebrow", "A WORLD OF POSSIBILITIES"), e("h2", "", item?.name ?? "为梦想，创建第一个世界"), e("p", "muted", item ? `Minecraft ${item.minecraft} · ${item.loader?.kind ?? "原版"} · ${item.memoryMb} MB` : "安装喜爱的版本，或带上已有的游戏目录。"));
+  const edition=choice([['java','Java 版'],['bedrock','基岩版']],localStorage.getItem('home-edition')==='bedrock'?'bedrock':'java');
+  edition.classList.add('home-edition');
+  edition.setAttribute('aria-label','启动游戏类型');
+  edition.onchange=()=>{
+    if (edition.value===(localStorage.getItem('home-edition')??'java')) return;
+    localStorage.setItem('home-edition',edition.value);
+    go('home');
+  };
+  launch.append(edition);
+  if(edition.value==='bedrock'){
+    workspace.append(launch,homeBedrock(launch));
+    node.append(workspace);
+    return node;
+  }
+  launch.append(e("h2", "", item?.name ?? "为梦想，创建第一个世界"), e("p", "muted", item ? `Minecraft ${item.minecraft} · ${item.loader?.kind ?? "原版"} · ${item.memoryMb} MB` : "安装喜爱的版本，或带上已有的游戏目录。"));
   if (item) launch.append(e("p", "launch-status", item.status === "ready" ? "● 游戏文件已就绪" : "● 需要检查游戏文件"));
   const actions = e("div", "row");
   if (item) actions.append(launchControls(item.id, 'primary launch-button', undefined, () => addHomeAccount()));

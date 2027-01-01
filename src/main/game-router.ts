@@ -184,7 +184,7 @@ export function registerGameCommands(
               item.loader = loader;
             }
           : undefined,
-        { root: data.root, loaderFingerprint: data.loader ? `${data.loader.kind}:${data.loader.version}` : undefined },
+        { root: data.root ?? await install.resolveRoot(), loaderFingerprint: data.loader ? `${data.loader.kind}:${data.loader.version}` : undefined },
       ),
   );
   router.register(

@@ -1,7 +1,31 @@
+import pin from 'lucide-static/icons/pin.svg?raw';
+import globe from 'lucide-static/icons/globe.svg?raw';
 import {api,e,button,heading,panel,notify,input} from '../ui';
 import {choice} from '../components/choice';
 import {dialog} from '../components/dialog';
 import {minecraftSites,type DailyLotState} from '../../shared/toolbox';
+function chooseSite(site:typeof minecraftSites[number]){
+  const body=e('div','site-open-options');
+  const modal=dialog('打开方式',body);
+  modal.classList.add('site-open-dialog');
+  const intro=e('div','site-open-intro');
+  const logo=document.createElement('img');logo.src='./assets/sites/'+site.logo;logo.alt='';
+  const info=e('div');info.append(e('strong','',site.name),e('span','muted',new URL(site.url).hostname));
+  intro.append(logo,info);body.append(intro);
+  for(const [mode,title,description,icon] of [
+    ['floating','置顶悬浮窗','拖动标题栏移动，拖动窗口边缘调整大小',pin],
+    ['browser','浏览器打开','使用系统默认浏览器访问网站',globe]
+  ] as const){
+    const option=button('',async()=>{
+      option.disabled=true;
+      try{await api('toolbox.openSite',{id:site.id,mode});modal.close();}
+      finally{option.disabled=false;}
+    },'site-open-option');
+    const mark=e('span','site-open-mark');mark.innerHTML=icon;
+    const copy=e('div');copy.append(e('strong','',title),e('span','muted',description));
+    option.append(mark,copy);body.append(option);
+  }
+}
 export function toolbox(){
   const page=e('div','toolbox-page');page.append(heading('综合','查资料、找灵感，也给今天留一点小惊喜。'));
   const daily=panel('每日一签','每天一次，签文会留在这里。');daily.classList.add('daily-lot-card');
@@ -20,7 +44,7 @@ export function toolbox(){
     };
   };
   void api('toolbox.dailyLot',undefined).then(paint).catch(error=>{status.textContent=String(error).replace(/^Error:\s*/,'');action.textContent='重试';action.disabled=false;action.onclick=()=>{action.disabled=true;void api('toolbox.dailyLot',undefined).then(paint).catch(notify).finally(()=>{action.disabled=false;});};});
-  const sites=panel('Minecraft 网站导航','按用途查找，点击卡片会在系统浏览器中打开。');
+  const sites=panel('Minecraft 网站导航','点击网站，选择置顶悬浮窗或系统浏览器。');
   const tools=e('div','toolbox-site-tools'),search=input('','搜索网站、用途或名称');search.type='search';search.setAttribute('aria-label','搜索 Minecraft 网站');
   const categories=choice([['all','全部网站'],...Array.from(new Set(minecraftSites.map(site=>site.category))).map(category=>[category,category] as [string,string])],'all');categories.setAttribute('aria-label','网站分类');
   const grid=e('div','toolbox-sites'),count=e('p','muted toolbox-site-count');count.setAttribute('role','status');
@@ -29,7 +53,7 @@ export function toolbox(){
     const visible=minecraftSites.filter(site=>(categories.value==='all'||site.category===categories.value)&&`${site.name} ${site.description} ${site.url} ${site.category}`.toLowerCase().includes(query));
     grid.replaceChildren();count.textContent=`${visible.length} 个网站 · 共 ${minecraftSites.length} 个`;
     for(const site of visible){
-      const card=button('',()=>api('toolbox.openSite',site.id),'toolbox-site');card.setAttribute('aria-label',`打开 ${site.name}`);
+      const card=button('',()=>chooseSite(site),'toolbox-site');card.setAttribute('aria-label',`打开 ${site.name}`);
       const text=e('div','toolbox-site-copy');text.append(e('strong','',site.name),e('p','muted',site.description),e('span','toolbox-site-url',new URL(site.url).hostname));
       const mark=e('span','toolbox-site-mark'),image=document.createElement('img');image.src=`./assets/sites/${site.logo}`;image.alt=`${site.name} Logo`;image.width=40;image.height=40;mark.append(image);
       card.append(mark,text,e('span','toolbox-site-arrow','↗'));grid.append(card);

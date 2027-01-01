@@ -10,5 +10,6 @@ export interface SkinProfile {
         id: string;
         name: string;
         active: boolean;
+        png?: string;
     }[];
 }

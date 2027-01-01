@@ -6,6 +6,13 @@ import { taskCards, updateTaskCards } from "./task-list";
 export function installFeedback(titlebar: HTMLElement, windowControls: HTMLElement) {
   const disposeToasts = installToasts();
   const controls = e("div", "feedback-controls"); controls.setAttribute("aria-label", "任务与通知");
+  const meter=e("div","task-overall");
+  const summaryText=e("strong");
+  const bar=document.createElement("progress");
+  bar.max=1;
+  bar.setAttribute("aria-label","任务总进度");
+  meter.append(summaryText,bar);
+  const batch=new Set<string>();
   let open: "task" | "notice" | undefined;
   const panels = new Map<string, HTMLElement>(), triggers = new Map<string, HTMLButtonElement>();
   const close = (restore = true) => {
@@ -31,7 +38,7 @@ export function installFeedback(titlebar: HTMLElement, windowControls: HTMLEleme
     const header = e("header", "feedback-header"), copy = e("div");
     copy.append(e("h2", "", label), e("p", "muted", kind === "task" ? "安装与配置 · 实时任务" : "本次启动的操作反馈 · 最近 30 条"));
     const dismiss = button("×", () => close(), "quiet feedback-close"); dismiss.setAttribute("aria-label", `关闭${label}`); header.append(copy, dismiss); panel.append(header);
-    if (kind === "task") panel.append(taskCards());
+    if (kind === "task") panel.append(meter,taskCards());
     else { const list = e("div", "notice-list"); list.id = "notice-list"; panel.append(list); const footer = e("footer"); footer.append(button("清除通知记录", () => feedback.clear(), "quiet")); panel.append(footer); }
     panels.set(kind, panel); document.body.append(panel);
   }
@@ -48,6 +55,18 @@ export function installFeedback(titlebar: HTMLElement, windowControls: HTMLEleme
   };
   const update = () => {
     const active = state.tasks.filter(task => task.status === "running" || task.status === "queued");
+    meter.hidden=!active.length;
+    if(!active.length)batch.clear();
+    else {
+      for(const task of active)batch.add(task.id);
+      const members=state.tasks.filter(t=>batch.has(t.id)&&t.status!=="cancelled"&&t.status!=="failed");
+      const progress=members.reduce((sum,t)=>sum+t.progress,0)/members.length;
+      const unknown=active.some(t=>t.transfer&&!t.transfer.total&&t.progress===0);
+      if(unknown)bar.removeAttribute("value");
+      else bar.value=progress;
+      const rate=active.reduce((sum,t)=>sum+t.bytesPerSecond,0);
+      summaryText.textContent=["总进度",unknown?"进行中":(progress*100).toFixed(1)+"%",active.length+" 项",rate>0?(rate/1048576).toFixed(2)+" MB/s":""].filter(Boolean).join(" · ");
+    }
     document.querySelector("#task-count")!.textContent = active.length ? String(active.length) : "";
     document.querySelector("#task-summary")!.textContent = active.some(task => task.status === "running") ? "运行中" : active.length ? "等待中" : "空闲";
     triggers.get("task")!.setAttribute("aria-label", `任务，${active.length} 项进行中`); updateTaskCards();

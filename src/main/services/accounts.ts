@@ -1,9 +1,8 @@
-import type { PclProvider, PclAttempt } from "./pcl-bridge";
-import type { PclCredential } from "./pcl-protocol";
+import { MicrosoftAuthError, authFailure, compareMicrosoftClient, deviceVerificationUri } from "./microsoft-auth";
 import { createHash, randomUUID } from "node:crypto";
 import { readFile, writeFile, rename, mkdir } from "node:fs/promises";
 import { dirname, basename, join } from "node:path";
-import { AppearanceService, activeTexture } from "./appearance";
+import { AppearanceService, activeTexture, textureUrl } from "./appearance";
 import type {
   AccountSummary,
   DeviceLogin,
@@ -25,12 +24,16 @@ interface StoredAccount {
   expiresAt?: number;
   clientId?: string;
   texture?: string | null;
+  cape?: string | null;
+  model?: 'slim'|'classic';
+}
+function outfit(profile: any) {
+  const skin = profile.skins?.find?.((s:any)=>s?.state==='ACTIVE');
+  const cape = profile.capes?.find?.((c:any)=>c?.state==='ACTIVE');
+  return {texture:activeTexture(profile),cape:textureUrl(cape?.url),model:skin?.variant==='SLIM'?'slim' as const:'classic' as const};
 }
 interface Pending {
-  bridge?: PclAttempt;
-  cancellation?: Promise<void>;
-  credential?: PclCredential;
-  bridgeFailed?: boolean;
+  controller: AbortController;
   public: DeviceLogin;
   code: string;
   clientId: string;
@@ -58,15 +61,15 @@ export class AccountService {
   private loaded = false;
   private pending = new Map<string, Pending>();
   private queue: Promise<unknown> = Promise.resolve();
-  private transition: Promise<unknown> = Promise.resolve();
-  private interactive?: Pending;
+  private refreshes = new Map<StoredAccount, Promise<StoredAccount>>();
+  private closing = new AbortController();
   constructor(
     private file: string,
     private protector: TokenProtector,
     private clientId: () => Promise<string>,
     private fetcher: typeof fetch = fetch,
     private now = Date.now,
-    private bridge?: PclProvider,
+    private reportFailure?: (failure: MicrosoftAuthError) => void,
   ) {}
   private serialized<T>(work: () => Promise<T>): Promise<T> {
     const next = this.queue.then(work);
@@ -149,7 +152,7 @@ export class AccountService {
       status:
         s.kind === "microsoft" &&
         s.status === "ready" &&
-        (account.expiresAt ?? 0) <= this.now()
+        (account.provider === "pcl" || (account.expiresAt ?? 0) <= this.now())
           ? "expired"
           : s.status,
     };
@@ -160,6 +163,8 @@ export class AccountService {
       return this.accounts.map((a) => this.summary(a));
     });
   }
+  private textures?: AppearanceService;
+  private get images() { return this.textures ??= new AppearanceService(this.fetcher); }
   async appearance(id: string) {
     // Snapshot under the vault queue; a slow CDN must not block switching/removing accounts.
     const a = await this.serialized(async () => {
@@ -171,16 +176,17 @@ export class AccountService {
         uuid: value.summary.uuid,
         kind: value.summary.kind,
         texture: value.texture,
+        cape: value.cape, model: value.model,
         customSkin: value.customSkin,
       };
     });
     if(a.kind==='local' && a.customSkin) return {accountId:id,source:'custom' as const,...a.customSkin};
       if(a.kind==='external')throw Error('请使用外置认证账户服务');
-    return new AppearanceService(this.fetcher).get(
+    return this.images.get(
       a.id,
       a.uuid,
       a.kind,
-      a.texture,
+      a.texture ?? undefined, a.cape, a.model,
     );
   }
   setLocalSkin(value: SkinSelection & {id:string}) {
@@ -229,12 +235,21 @@ export class AccountService {
     })};
     await this.serialized(async()=>{
       if(!this.accounts.includes(snapshot))throw Error('账户已更改');
-      await this.save(this.accounts.map(a=>a===snapshot?{...a,texture:activeTexture(profile)}:a));
+      const look=outfit(profile);
+      if(snapshot.texture!==look.texture || snapshot.cape!==look.cape || snapshot.model!==look.model)
+        await this.save(this.accounts.map(a=>a===snapshot?{...a,...look}:a));
     });return result;
   }
   async skinProfile(id:string):Promise<SkinProfile>{
     const {identity,snapshot}=await this.skinIdentity(id);
-    return this.skinCommit(id,snapshot,await this.skinRequest(identity.accessToken,''));
+    const profile=await this.skinRequest(identity.accessToken,'');
+    const result=await this.skinCommit(id,snapshot,profile);
+    for(let i=0;i<result.capes.length;i+=5) {
+      await Promise.all(result.capes.slice(i,i+5).map(async (cape,j)=>{
+        cape.png=await this.images.texture(profile.capes[i+j].url);
+      }));
+    }
+    return result;
   }
   async refreshSkin(id:string){await this.skinProfile(id);return this.appearance(id);}
   async uploadSkin(value:SkinSelection & {id:string}):Promise<SkinProfile>{
@@ -322,79 +337,56 @@ export class AccountService {
     url: string,
     body?: unknown,
     bearer?: string,
+    signal?: AbortSignal,
   ): Promise<any> {
     try {
       const form = body instanceof URLSearchParams;
+      const xbox = url === "https://user.auth.xboxlive.com/user/authenticate" ||
+        url === "https://xsts.auth.xboxlive.com/xsts/authorize";
+      const timeout = AbortSignal.timeout(30000);
       const response = await this.fetcher(url, {
         method: body ? "POST" : "GET",
         redirect: "error",
-        signal: AbortSignal.timeout(30000),
+        signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
         headers: {
-          ...(body
-            ? {
-                "Content-Type": form
-                  ? "application/x-www-form-urlencoded"
-                  : "application/json",
-              }
-            : {}),
+          Accept: "application/json",
+          ...(xbox ? { "x-xbl-contract-version": "1" } : {}),
+          ...(body ? { "Content-Type": form ? "application/x-www-form-urlencoded" : "application/json" } : {}),
           ...(bearer ? { Authorization: "Bearer " + bearer } : {}),
         },
-        body: body
-          ? form
-            ? body.toString()
-            : JSON.stringify(body)
-          : undefined,
+        body: body ? form ? body.toString() : JSON.stringify(body) : undefined,
       });
-      const data = await response.json();
-      if (
-        !response.ok &&
-        ![
-          "authorization_pending",
-          "slow_down",
-          "expired_token",
-          "authorization_declined",
-          "access_denied",
-        ].includes(data.error)
-      )
-        throw new Error();
+      const html = response.headers.get("content-type")?.toLowerCase().includes("text/html") ?? false;
+      const data = await response.json().catch(() => null);
+      if (!response.ok) {
+        if (url === authority + "token" && [400, 401].includes(response.status) &&
+            ["authorization_pending", "slow_down", "expired_token", "authorization_declined", "access_denied"].includes(data?.error))
+          return data;
+        throw authFailure(url, response.status, data, html && !data);
+      }
+      if (!data || typeof data !== "object" || response.redirected)
+        throw authFailure(url, response.status, null, html);
       return data;
-    } catch {
-      throw new Error("身份服务请求失败，请重试或重新登录");
+    } catch (err) {
+      const failure = err instanceof MicrosoftAuthError ? err : authFailure(url, 0, null);
+      if (!signal?.aborted) this.reportFailure?.(failure);
+      throw failure;
     }
   }
   private pruneSessions(): void {
     for (const [id, p] of this.pending) {
       const end = p.terminalAt ?? p.public.expiresAt;
-      if (!p.busy && (!p.bridge || p.state) && this.now() - end > 300000) this.pending.delete(id);
+      if (!p.busy && this.now() - end > 300000) this.pending.delete(id);
     }
   }
   private finish(p: Pending, state: DevicePoll): DevicePoll {
     p.code = "";
-    p.credential = undefined;
+    p.controller.abort();
     p.state = state;
     p.terminalAt = this.now();
     return state;
   }
   async beginMicrosoftLogin(): Promise<DeviceLogin> {
-    if (this.bridge) {
-      const next = this.transition.then(async () => {
-        if (this.interactive) {
-          if (this.interactive.committing) await this.serialized(async () => {});
-          await this.cancelOwned(this.interactive);
-        }
-        this.pruneSessions();
-        if (this.pending.size >= 128) throw new Error("登录会话过多，请稍后重试");
-        this.encryption();
-        const attempt = this.bridge!.begin();
-        const pending: Pending = { public: attempt.login, code: "", clientId: "", nextPoll: 0, bridge: attempt };
-        this.interactive = pending;
-        this.pending.set(attempt.login.loginId, pending);
-        void attempt.result.then(credential => { if (!pending.state) pending.credential = credential; }, () => { pending.bridgeFailed = true; });
-        return { ...attempt.login };
-      });
-      this.transition = next.catch(() => {});
-      return next;
-    }
     this.pruneSessions();
     if (this.pending.size >= 128) throw new Error("登录会话过多，请稍后重试");
     this.encryption();
@@ -403,16 +395,21 @@ export class AccountService {
     const data = await this.request(
       authority + "devicecode",
       new URLSearchParams({ client_id: id, scope }),
+      undefined,
+      this.closing.signal,
     );
+    if (this.closing.signal.aborted) throw new Error("登录已取消");
+    if (!/^[A-Z0-9-]{4,32}$/.test(required(data.user_code))) throw new Error("身份响应无效");
     const login: DeviceLogin = {
       loginId: randomUUID(),
       userCode: required(data.user_code),
-      verificationUri: "https://www.microsoft.com/link",
+      verificationUri: deviceVerificationUri(data.verification_uri ?? "https://www.microsoft.com/link"),
       expiresAt: this.now() + duration(data.expires_in),
-      interval: Math.max(5, data.interval ?? 5),
+      interval: Number.isSafeInteger(data.interval) ? Math.max(5, data.interval) : 5,
     };
     if (this.pending.size >= 128) throw new Error("登录会话过多，请稍后重试");
     this.pending.set(login.loginId, {
+      controller: new AbortController(),
       public: login,
       code: required(data.device_code),
       clientId: id,
@@ -420,47 +417,41 @@ export class AccountService {
     });
     return { ...login };
   }
-  private cancelOwned(p: Pending): Promise<void> {
-    if (p.committing) return Promise.reject(new Error("登录正在保存，无法取消"));
-    if (!p.state) this.finish(p, { status: "cancelled" });
-    return p.cancellation ??= p.bridge?.cancel() ?? Promise.resolve();
-  }
   async cancelMicrosoftLogin(id: string): Promise<void> {
     this.pruneSessions();
     const p = this.pending.get(id);
     if (!p) throw new Error("登录不存在");
-    await this.cancelOwned(p);
+    if (p.committing) throw new Error("登录正在保存，无法取消");
+    if (!p.state) this.finish(p, { status: "cancelled" });
+  }
+  registrationReport(id: string): string {
+    this.pruneSessions();
+    const attempt = this.pending.get(id);
+    const result = attempt?.state;
+    if (result?.status !== "failed" || result.code !== "app_registration" || attempt?.terminalAt === undefined)
+      throw new Error("没有可复制的应用注册错误，请使用本次登录的错误提示");
+    // Build from the actual failed attempt. Never copy third-party response text or the client ID.
+    return [
+      "筑梦启动器 · Microsoft 登录",
+      new Date(attempt.terminalAt).toISOString(),
+      "OAuth device flow · Client ID compared with bundled app: " + (result.clientMatch ?? "unavailable"),
+      "Microsoft OAuth → Xbox Live → XSTS OK",
+      "POST https://api.minecraftservices.com/authentication/login_with_xbox",
+      result.diagnostic ?? "Invalid app registration",
+      "Entitlements and profile not requested. Please verify the Minecraft API allowlist entry for this application.",
+    ].join("\n");
   }
   async pollMicrosoftLogin(id: string): Promise<DevicePoll> {
     this.pruneSessions();
     const p = this.pending.get(id);
     if (!p) throw new Error("登录不存在");
     if (p.state) return p.state;
-    if (p.bridge) {
-      if (!p.credential) {
-        const state = p.bridge.poll();
-        if (p.bridgeFailed || state.status !== "pending") return this.finish(p, state.status === "pending" ? { status: "failed", code: "worker_error" } : state);
-        return state;
-      }
-      const credential = p.credential;
-      return this.serialized(async () => {
-        if (p.state) return p.state;
-        await this.load();
-        if (p.state) return p.state;
-        const account = this.pclAccount(credential);
-        p.committing = true;
-        try {
-          await this.save([...this.accounts.filter(a => a.summary.id !== account.summary.id), account]);
-          p.credential = undefined;
-          return this.finish(p, { status: "completed", account: this.summary(account) });
-        } finally { p.committing = false; }
-      });
-    }
+    if (p.busy) return { status: "pending", interval: p.public.interval };
     if (this.now() >= p.public.expiresAt) {
       p.code = "";
       return this.finish(p, { status: "expired" });
     }
-    if (p.busy || this.now() < p.nextPoll)
+    if (this.now() < p.nextPoll)
       return { status: "pending", interval: p.public.interval };
     p.busy = true;
     p.nextPoll = this.now() + p.public.interval * 1000;
@@ -471,7 +462,10 @@ export class AccountService {
           client_id: p.clientId,
           grant_type: "urn:ietf:params:oauth:grant-type:device_code",
           device_code: p.code,
+          scope,
         }),
+        undefined,
+        p.controller.signal,
       );
       if (p.state) return p.state;
       if (token.error === "authorization_pending")
@@ -487,7 +481,7 @@ export class AccountService {
           status: token.error === "expired_token" ? "expired" : "declined",
         });
       }
-      const account = await this.authenticate(token, p.clientId);
+      const account = await this.authenticate(token, p.clientId, p.controller.signal);
       if (p.state) return p.state;
       if (!account) {
         p.code = "";
@@ -512,21 +506,29 @@ export class AccountService {
           p.committing = false;
         }
       });
+    } catch (error) {
+      if (p.state) return p.state;
+      if (error instanceof MicrosoftAuthError)
+        return this.finish(p, {
+          status: "failed", code: error.code, diagnostic: error.diagnostic,
+          ...(error.code === "app_registration" ? { clientMatch: compareMicrosoftClient(p.clientId) } : {}),
+        });
+      throw error;
     } finally {
       p.busy = false;
     }
   }
-  choosePcl(): Promise<boolean> { return this.bridge?.choose?.() ?? Promise.resolve(false); }
-  async dispose(): Promise<void> {
-    for (const p of this.pending.values()) if (p.bridge && !p.state && !p.committing) this.finish(p, { status: "cancelled" });
-    await this.bridge?.dispose?.();
+  dispose(): void {
+    this.closing.abort();
+    for (const p of this.pending.values()) {
+      if (!p.state && !p.committing) this.finish(p, { status: "cancelled" });
+    }
   }
-  private pclAccount(c: PclCredential): StoredAccount {
-    return { provider: "pcl", summary: { id: "microsoft:" + c.uuid, uuid: c.uuid, name: c.name, kind: "microsoft", status: "ready" }, accessToken: c.accessToken, refreshToken: c.refreshToken, expiresAt: c.expiresAt, texture: activeTexture(c.profile) };
-  }
+
   private async authenticate(
     token: any,
     clientId: string,
+    signal: AbortSignal | undefined,
   ): Promise<StoredAccount | undefined> {
     const ms = required(token.access_token),
       refresh = required(token.refresh_token);
@@ -536,13 +538,14 @@ export class AccountService {
         Properties: {
           AuthMethod: "RPS",
           SiteName: "user.auth.xboxlive.com",
-          RpsTicket: "d=" + ms,
+          RpsTicket: ms.startsWith("d=") ? ms : "d=" + ms,
         },
         RelyingParty: "http://auth.xboxlive.com",
         TokenType: "JWT",
       },
+      undefined,
+      signal,
     );
-    const hash = required(xbox.DisplayClaims?.xui?.[0]?.uhs);
     const xsts = await this.request(
       "https://xsts.auth.xboxlive.com/xsts/authorize",
       {
@@ -550,10 +553,15 @@ export class AccountService {
         RelyingParty: "rp://api.minecraftservices.com/",
         TokenType: "JWT",
       },
+      undefined,
+      signal,
     );
+    const hash = required(xsts.DisplayClaims?.xui?.[0]?.uhs ?? xbox.DisplayClaims?.xui?.[0]?.uhs);
     const mc = await this.request(
       "https://api.minecraftservices.com/authentication/login_with_xbox",
       { identityToken: "XBL3.0 x=" + hash + ";" + required(xsts.Token) },
+      undefined,
+      signal,
     );
     const accessToken = required(mc.access_token),
       expiresAt = this.now() + duration(mc.expires_in);
@@ -561,16 +569,18 @@ export class AccountService {
       "https://api.minecraftservices.com/entitlements/mcstore",
       undefined,
       accessToken,
+      signal,
     );
     if (
       !Array.isArray(ownership.items) ||
-      !ownership.items.some((x: any) => x.name === "game_minecraft")
+      !ownership.items.some((x: any) => x?.name === "game_minecraft" || x?.name === "product_minecraft")
     )
       return undefined;
     const profile = await this.request(
       "https://api.minecraftservices.com/minecraft/profile",
       undefined,
       accessToken,
+      signal,
     );
     if (
       !/^[a-f0-9]{32}$/i.test(profile.id) ||
@@ -589,7 +599,7 @@ export class AccountService {
       refreshToken: refresh,
       expiresAt,
       clientId,
-      texture: activeTexture(profile),
+      ...outfit(profile),
     };
   }
   getLaunchIdentity(
@@ -599,87 +609,79 @@ export class AccountService {
     return this.getIdentity(id, signal);
   }
   private async getIdentity(id: string, signal?: AbortSignal): Promise<{ name: string; uuid: string; accessToken: string }> {
-    const snapshot = await this.serialized(async () => { await this.load(); return this.accounts.find(a => a.summary.id === id); });
-    if (snapshot?.provider === "pcl") {
+    const checkCancelled = () => {
       if (signal?.aborted) throw new Error("启动已取消");
-      if (snapshot.summary.status === "ready" && (snapshot.expiresAt ?? 0) > this.now() + 60000) {
-        return this.serialized(async () => {
-          if (signal?.aborted) throw new Error("启动已取消");
-          if (!this.accounts.includes(snapshot)) throw new Error("账户已更改");
-          return { name: snapshot.summary.name, uuid: snapshot.summary.uuid, accessToken: required(snapshot.accessToken) };
-        });
-      }
-      if (!this.bridge) throw new Error("账户已过期，请重新登录");
-      const attempt = this.bridge.begin(required(snapshot.refreshToken));
-      let cancel: Promise<void> | undefined;
-      let rejectAbort!: (error: Error) => void;
-      const aborted = new Promise<never>((_, reject) => { rejectAbort = reject; });
-      const abort = () => {
-        cancel ??= attempt.cancel();
-        void cancel.then(() => rejectAbort(new Error("启动已取消")), rejectAbort);
-      };
-      signal?.addEventListener("abort", abort, { once: true });
-      if (signal?.aborted) abort();
-      try {
-        const credential = await Promise.race([attempt.result, aborted]);
-        if (signal?.aborted) throw new Error("启动已取消");
-        const refreshed = this.pclAccount(credential);
-        if (refreshed.summary.id !== id) throw new Error("身份不匹配");
-        return await this.serialized(async () => {
-          if (signal?.aborted) throw new Error("启动已取消");
-          if (!this.accounts.includes(snapshot)) throw new Error("账户已更改");
-          await this.save(this.accounts.map(a => a === snapshot ? refreshed : a));
-          return { name: refreshed.summary.name, uuid: refreshed.summary.uuid, accessToken: required(refreshed.accessToken) };
-        });
-      } finally { signal?.removeEventListener("abort", abort); }
-    }
-    return this.serialized(async () => {
+    };
+    checkCancelled();
+    const account = await this.serialized(async () => {
       await this.load();
-      let account = this.accounts.find((a) => a.summary.id === id);
-      if (!account) throw new Error("账户不存在");
-      if (account !== snapshot) throw new Error("账户已更改");
-      if (account.summary.kind === "local")
-        return {
-          name: account.summary.name,
-          uuid: account.summary.uuid,
-          accessToken: "local-test-identity",
-        };
-      if (
-        account.summary.status !== "ready" ||
-        (account.expiresAt ?? 0) <= this.now() + 60000
-      ) {
-        try {
-          const token = await this.request(
-            authority + "token",
-            new URLSearchParams({
-              client_id: required(account.clientId),
-              grant_type: "refresh_token",
-              refresh_token: required(account.refreshToken),
-              scope,
-            }),
-          );
-          token.refresh_token ??= account.refreshToken;
-          const refreshed = await this.authenticate(
-            token,
-            required(account.clientId),
-          );
-          if (!refreshed || refreshed.summary.id !== id) throw new Error();
-          await this.save(
-            this.accounts.map((a) => (a === account ? refreshed : a)),
-          );
-          account = refreshed;
-        } catch {
-          account.summary.status = "expired";
-          delete account.accessToken;
-          await this.save();
-          throw new Error("账户已过期，请重新登录");
-        }
-      }
-      return {
-        name: account.summary.name,
-        uuid: account.summary.uuid,
-        accessToken: required(account.accessToken),
-      };
+      return this.accounts.find(a => a.summary.id === id);
+    });
+    checkCancelled();
+    if (!account) throw new Error("账户不存在");
+    const { name, uuid, kind } = account.summary;
+    if (kind === "local") return { name, uuid, accessToken: "local-test-identity" };
+    // Refresh tokens are bound to the issuing application. Never reuse a
+    // legacy bridge credential with this launcher's Microsoft application.
+    if (account.provider === "pcl") throw new Error("正版登录方式已升级，请用原 Microsoft 账号重新登录一次");
+    if (account.summary.status === "ready" && (account.expiresAt ?? 0) > this.now() + 60000)
+      return { name, uuid, accessToken: required(account.accessToken) };
+    if (!account.clientId || !account.refreshToken) throw new Error("账户已过期，请重新登录");
+
+    // Queue refreshes per account, leaving the vault available to other accounts.
+    const pending = this.refreshes.get(account);
+    if (pending) {
+      await pending.catch(() => {});
+      checkCancelled();
+      return this.getIdentity(id, signal);
+    }
+    const update = this.refreshAccount(account, signal);
+    this.refreshes.set(account, update);
+    try {
+      const refreshed = await update;
+      checkCancelled();
+      return { name: refreshed.summary.name, uuid: refreshed.summary.uuid, accessToken: required(refreshed.accessToken) };
+    } finally {
+      this.refreshes.delete(account);
+    }
+  }
+
+  private async refreshAccount(account: StoredAccount, signal?: AbortSignal): Promise<StoredAccount> {
+    const clientId = required(account.clientId);
+    let refreshed: StoredAccount | undefined;
+    try {
+      const token = await this.request(
+        authority + "token",
+        new URLSearchParams({
+          client_id: clientId,
+          grant_type: "refresh_token",
+          refresh_token: required(account.refreshToken),
+          scope,
+        }),
+        undefined,
+        signal,
+      );
+      token.refresh_token ??= account.refreshToken;
+      refreshed = await this.authenticate(token, clientId, signal);
+      if (!refreshed || refreshed.summary.id !== account.summary.id)
+        throw new MicrosoftAuthError("session_error", "Minecraft 账号匹配");
+    } catch (err) {
+      if (signal?.aborted) throw new Error("启动已取消");
+      // Transient service/network errors must not invalidate a usable refresh token.
+      if (!(err instanceof MicrosoftAuthError) || err.code !== "session_error") throw err;
+      await this.serialized(async () => {
+        if (!this.accounts.includes(account)) throw new Error("账户已更改");
+        const expired: StoredAccount = { summary: { ...account.summary, status: "expired" }, texture: account.texture };
+        await this.save(this.accounts.map(a => a === account ? expired : a));
+      });
+      throw err;
+    }
+    const current = refreshed;
+    return this.serialized(async () => {
+      if (signal?.aborted) throw new Error("启动已取消");
+      if (!this.accounts.includes(account)) throw new Error("账户已更改");
+      await this.save(this.accounts.map(a => a === account ? current : a));
+      return current;
     });
   }
 }

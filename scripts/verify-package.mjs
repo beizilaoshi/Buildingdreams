@@ -4,12 +4,25 @@ import { createHash } from 'node:crypto';
 import { join, resolve, normalize } from 'node:path';
 const require = createRequire(import.meta.url);
 const asar = require('@electron/asar');
-const { assertArtifacts } = require('./package-smoke-guards.cjs');
+const { assertArtifacts, assertNoRetiredLoginBridge } = require('./package-smoke-guards.cjs');
 const packageDir = resolve(process.env.ZHUMENG_PACKAGE_DIR || 'release');
 const root = join(packageDir, 'win-unpacked'), archive = join(root, 'resources/app.asar');
 const files = asar.listPackage(archive).map(p => p.replaceAll('\\', '/').replace(/^\//, ''));
 const has = path => { if (!files.includes(path)) throw new Error('Missing packaged file: ' + path); };
 const extract = path => asar.extractFile(archive, normalize(path));
+const clientPath = 'dist/main/services/microsoft-client.bin';
+const builtClient = await readFile(clientPath).catch(error => {
+  if (error.code !== 'ENOENT') throw error;
+});
+if (builtClient) {
+  has(clientPath);
+  if (builtClient.length !== 16 || !extract(clientPath).equals(builtClient) || asar.statFile(archive, normalize(clientPath)).unpacked) {
+    throw new Error('Microsoft client ID was not bundled correctly in app.asar');
+  }
+} else if (files.includes(clientPath)) {
+  throw new Error('Unexpected Microsoft client ID in unconfigured build');
+}
+if (files.some(file => /\.dpapi$/i.test(file))) throw new Error('Local build configuration must not be packaged');
 has('dist/renderer/data/pcl-moddata.zip');
 if (createHash('sha256').update(extract('dist/renderer/data/pcl-moddata.zip')).digest('hex') !== '12cd763062f0cc361f38db5f370e2725257a2a8d59f301a1fd1c5b59b63fb644') throw new Error('Packaged PCL snapshot differs');
 for (const file of ['PCL-LICENCE', 'pcl-content-data.txt'])
@@ -49,15 +62,8 @@ for (const file of ['LICENSE.electron.txt', 'LICENSES.chromium.html', 'icudtl.da
 if ((await stat(join(root, 'LICENSES.chromium.html'))).size < 1000000) throw new Error('Chromium notices incomplete');
 if (!(await readFile(join(root, 'LICENSES.chromium.html'))).equals(await readFile('node_modules/electron/dist/LICENSES.chromium.html'))) throw new Error('Chromium notices differ from runtime');
 if (!(await readFile(join(root, 'resources/notices/licenses.txt'))).equals(await readFile('public/licenses.txt'))) throw new Error('Runtime notices differ from generated licenses');
-const workerDir = join(root, 'resources/pcl-bridge');
-const workerFiles = (await readdir(workerDir)).sort();
-if (JSON.stringify(workerFiles) !== JSON.stringify(['0Harmony.dll', 'PclBridge.exe'])) throw new Error('Unexpected native bridge resources');
-for (const file of workerFiles) {
-  if (!(await readFile(join(workerDir, file))).equals(await readFile(join('tools/pcl-bridge/bin/Release', file)))) throw new Error('Native bridge differs: ' + file);
-}
-for (const file of ['Lib.Harmony.LICENSE', 'PROVENANCE.md']) {
-  if (!(await readFile(join(root, 'resources/notices/pcl-bridge', file))).equals(await readFile(join('tools/pcl-bridge/third-party', file)))) throw new Error('Native bridge notice differs: ' + file);
-}
+assertNoRetiredLoginBridge(files);
+assertNoRetiredLoginBridge(await readdir(join(root, 'resources'), { recursive: true }));
 const artifacts = assertArtifacts(await readdir(packageDir), pkg);
 const hashes = [];
 for (const file of artifacts) {

@@ -1,6 +1,10 @@
+import { registerTray } from './tray';
+import {registerMcp} from './mcp-router';
+import {collectDiagnostics} from './services/diagnostics';
 import { LocalTranslator } from './services/local-translation';
 import { registerTranslation } from './translation-router';
 import { NetworkService } from './services/network';
+import { registerBedrock } from './bedrock-router';
 import { UpdateService } from './services/updates';
 import { registerUpdateCommands } from './update-router';
 import { DifferentialUpdater } from './services/differential-update';
@@ -24,7 +28,7 @@ import { HomeContentService } from './services/home-content';
 import { LinkService } from './services/link';
 import { registerLinkCommands } from './link-router';
 import { registerAppearanceFileCommands } from "./appearance-files";
-import { productPclBridge } from "./services/pcl-product";
+import { resolveMicrosoftClientId } from "./services/microsoft-auth";
 import { registerUiCommands, installWallpaperProtocol } from "./ui-router";
 import { AccountService } from "./services/accounts";
 import { registerAccountCommands } from "./account-router";
@@ -54,6 +58,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import { SettingsStore } from "./services/settings";
 import { chooseDefaultInstallRoot } from "./services/install-root";
+import { watchWorlds } from "./services/world-cover";
 import { assertTrustedSender, CommandRouter, noPayload } from "./ipc";
 import { validateSettingsPatch } from "../shared/settings";
 
@@ -172,6 +177,8 @@ async function createWindow(): Promise<void> {
   });
   window.on("closed", () => { window = null; });
   const router = new CommandRouter();
+  const hideToTray = registerTray(window, join(__dirname, "../renderer/assets/logos/zhumeng-taskbar.png"));
+  router.register("window.tray", noPayload, async () => hideToTray());
   const localTranslator=new LocalTranslator(app.isPackaged?join(process.resourcesPath,'translation-xs'):join(app.getAppPath(),'vendor','translation-xs'));
   registerTranslation(router,text=>localTranslator.translate(text));
   const contents = window.webContents;
@@ -206,15 +213,19 @@ async function createWindow(): Promise<void> {
     applyingUpdate=true;try{await scheduleUpdateApply(dirname(process.execPath),process.execPath,prepared);app.quit();}catch(error){applyingUpdate=false;throw error;}
   }});
   // Keep release API traffic outside the first interactive frame.
-  if (startupSettings.checkUpdatesOnStartup) setTimeout(()=>void updates.check().catch(()=>undefined),3000).unref();
   const accounts = new AccountService(
     join(app.getPath("userData"), "accounts.vault"),
     safeStorage,
-    async () => (await store.read()).microsoftClientId,
-    undefined,
-    undefined,
-    productPclBridge(),
+    async () => resolveMicrosoftClientId((await store.read()).microsoftClientId),
+    (url, init) => net.fetch(url instanceof URL ? url.href : url, { ...init, credentials: "omit" }),
+    Date.now,
+    ({ code, diagnostic }) => {
+      const status = { time: new Date().toISOString(), code, diagnostic };
+      void writeFile(join(app.getPath("userData"), "last-microsoft-error.json"),
+        JSON.stringify(status), { mode: 0o600 }).catch(() => {});
+    },
   );
+  window.once("closed", () => accounts.dispose());
   registerAppearanceFileCommands(router, store, () => window);
   const external=new ExternalAccountService(join(app.getPath('userData'),'external-accounts.vault'),join(app.getPath('userData'),'authlib-injector'),safeStorage);
   registerExternalAuthCommands(router,external,url=>shell.openExternal(url));
@@ -260,8 +271,9 @@ async function createWindow(): Promise<void> {
       break;
     }
   }
-  const defaultInstallRoot = await chooseDefaultInstallRoot(app.getPath("userData"));
-  game.install.root = (await store.read()).gameDirectory || defaultInstallRoot;
+  const defaultInstallRoot = () => chooseDefaultInstallRoot(app.getPath("userData"));
+  game.install.resolveRoot = async () => (await store.read()).gameDirectory || defaultInstallRoot();
+  game.install.root = await game.install.resolveRoot();
   registerInstallComponentCommands(router,new InstallComponentService(game.install,game.java,async()=>{const s=await store.read();return {javaPath:s.javaPath,autoDownloadJava:s.autoDownloadJava};}),async query=>{
     if(!window||window.isDestroyed())return null;
     const prefix=query.kind==='server'?'minecraft-server':`${query.kind}-installer`;
@@ -272,6 +284,8 @@ async function createWindow(): Promise<void> {
   const content = registerModCommands(router, game, providerSecrets);
   registerPackCommands(router, game, content.modrinth, content.curseforge);
   registerUiCommands(router, game.instances, () => window, game.launch);
+  window.once('closed',watchWorlds(game.launch,game.instances,join(app.getPath('userData'),'world-backups','covers')));
+  registerBedrock(router, game.tasks, () => window, () => game.install.root);
   registerMusicCommands(router,musicService,()=>window);
   registerLinkCommands(router,linkService!,{
     chooseBinary:async()=>{if(!window)return null;const r=await dialog.showOpenDialog(window,{title:'选择官方 EasyTier 组件',properties:['openFile'],filters:[{name:'EasyTier 可执行组件',extensions:['exe']}]});return r.canceled?null:r.filePaths[0]??null;},
@@ -280,6 +294,8 @@ async function createWindow(): Promise<void> {
   registerHomeContentCommands(router,new HomeContentService(join(app.getPath('userData'),'home-content.json')),()=>window);
   registerWallpaperCommands(router,()=>window);
   registerSettingsFileCommands(router, {read:()=>store.read(),restorePortable:async patch=>{const settings=await store.restorePortable(patch);configureDownloadPolicy(settings);configureDownloadSource(settings.downloadSource);return settings;}}, () => window);
+  registerMcp(router,window,async id=>collectDiagnostics((await game.instances.get(id)).gameDir,
+    game.launch.logs(id).map(x=>x.text??'').join('\n')));
   registerDiagnosticsCommands(router, {
     gameDirectory: async id => (await game.instances.get(id)).gameDir,
     sessionLog: id => game.launch.logs(id).map(x => x.text ?? (x.type === 'exit' ? `退出码 ${x.code}` : x.type)).join('\n'),
@@ -295,7 +311,8 @@ async function createWindow(): Promise<void> {
       const settings = await store.patch(patch);
       configureDownloadPolicy(settings);
       configureDownloadSource(settings.downloadSource);
-      game.install.root = settings.gameDirectory || defaultInstallRoot;
+      if (patch.gameDirectory !== undefined)
+        game.install.root = settings.gameDirectory || await defaultInstallRoot();
       return settings;
     },
   );
@@ -303,7 +320,7 @@ async function createWindow(): Promise<void> {
     const settings = await store.reset();
     configureDownloadPolicy(settings);
     configureDownloadSource(settings.downloadSource);
-    game.install.root = defaultInstallRoot;
+    game.install.root = await defaultInstallRoot();
     return settings;
   });
   router.register("app.openDeveloper", noPayload, () =>
@@ -393,7 +410,8 @@ async function createWindow(): Promise<void> {
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
   app.on("second-instance", () => {
-    window?.restore();
+    if (window?.isMinimized()) window.restore();
+    window?.show();
     window?.focus();
   });
   app

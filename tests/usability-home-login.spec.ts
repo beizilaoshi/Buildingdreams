@@ -23,8 +23,22 @@ test('home modes retain matching identities across reload without remounting lau
     await page.reload();
     await expect(page.getByRole('radio', { name: '微软正版', exact: true })).toHaveAttribute('aria-checked', 'true');
     await expect(page.locator('.player-summary')).not.toContainText('HomeSteve');
+    // Do not open the user's browser or touch the clipboard with a real device code.
+    await app.evaluate((_e, cwd) => {
+      const req = (process as any).mainModule.require.bind((process as any).mainModule);
+      const Router = req(req('node:path').join(cwd, 'dist/main/ipc.js')).CommandRouter;
+      const original = Router.prototype.invoke;
+      Router.prototype.invoke = async function(command: string, payload: unknown) {
+        if (command === 'accounts.beginMicrosoftLogin') return {
+          loginId: 'fixture-home', userCode: 'HOME-CODE', interval: 60, expiresAt: Date.now() + 900000,
+          verificationUri: 'https://www.microsoft.com/devicelogin',
+        };
+        if (['accounts.cancelMicrosoftLogin', 'accounts.copyUserCode', 'app.openVerification'].includes(command)) return;
+        return original.call(this, command, payload);
+      };
+    }, process.cwd());
     await page.getByRole('button', { name: '登录 Microsoft', exact: true }).click();
-    await expect(page.getByRole('dialog', { name: '登录 Microsoft', exact: true })).toBeVisible();
+    await expect(page.getByRole('dialog', { name: '登录 Microsoft', exact: true })).toContainText('HOME-CODE');
     await page.keyboard.press('Escape');
     await page.getByRole('radio', { name: '离线游戏', exact: true }).click();
     await expect(page.locator('.player-summary')).toContainText('HomeSteve');
@@ -59,7 +73,13 @@ test('matching launch IDs, same-kind removal, expired login and empty home start
         if (command === 'accounts.appearance') return { accountId: payload, source: 'default', reason: 'unavailable' };
         if (command === 'instances.list') return [{ id: 'world', name: 'Home World', minecraft: '1.21', memoryMb: 2048, javaArgs: [], status: 'ready' }];
         if (command === 'launch.status') return { instanceId: payload, phase: 'idle', time: Date.now() };
-        if (command === 'launch.start') return;
+        if (command === 'launch.start') {
+          // The real launch overlay waits for a lifecycle event, not the IPC return.
+          for (const win of _e.BrowserWindow.getAllWindows()) {
+            win.webContents.send('launcher:launch', {instanceId: payload.instanceId, phase: 'exited', time: Date.now()});
+          }
+          return;
+        }
         if (command === 'accounts.beginMicrosoftLogin') return { loginId: 'home-session', userCode: 'HOME-CODE', verificationUri: 'https://www.microsoft.com/link', expiresAt: Date.now()+900000, interval: 100 };
         if (['accounts.cancelMicrosoftLogin', 'accounts.copyUserCode', 'app.openVerification'].includes(command)) return;
         return original.call(this, command, payload);

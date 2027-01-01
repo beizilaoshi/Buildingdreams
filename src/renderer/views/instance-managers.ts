@@ -1,5 +1,5 @@
 import { localMods } from '../components/local-mods';
-import { worldBackupsView } from '../components/world-backups';
+export { instanceSaves } from '../worlds';
 import { api, button, e, heading, instancePicker, selected, state, go } from '../ui';
 import { instanceWorkspace } from '../components/instance-workspace';
 import { showDiagnostics } from '../components/diagnostics';
@@ -30,13 +30,6 @@ export function instanceMods() {
   return managerPage('Mod 管理', '只管理当前实例内已安装的模组。', content);
 }
 
-export function instanceSaves() {
-  const item = selected();
-  const content = e('section', 'glass manager-content');
-  content.append(e('h2', '', '存档与备份'), e('p', 'muted', '浏览这个游戏目录中的世界，创建备份并在需要时恢复。恢复前会自动保护当前进度。'));
-  if (item) content.append(worldBackupsView(item.id));
-  return managerPage('存档管理', '世界列表、备份和恢复都在这个独立页面中完成。', content);
-}
 
 export function instanceManage() {
   const item = selected();

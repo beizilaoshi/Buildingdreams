@@ -66,6 +66,7 @@ export function generalSettingsCard() {
   grid.append(field("启动时打开", startup));
   for (const [key, label] of [
     ["startMaximized", "启动时最大化窗口"],
+    ["closeToTray", "点击关闭按钮时隐藏到托盘"],
     ["notifyTaskCompletion", "任务完成通知"],
     ["notifyTaskFailure", "任务失败通知"],
   ] as const) {

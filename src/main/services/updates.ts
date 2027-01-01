@@ -72,6 +72,7 @@ export class UpdateService {
         try {
             const releases = await Promise.race([this.load(controller.signal), new Promise<never>((_, reject) => { timer = setTimeout(() => { controller.abort(); reject(Error('更新检查超时')); }, this.deadline); })]);
             let latest: UpdateStatus['latest'];
+            let announcement: UpdateStatus['announcement'];
             for (const raw of releases) {
                 if (!raw || typeof raw !== 'object')
                     continue;
@@ -79,18 +80,25 @@ export class UpdateService {
                 if (r.draft !== false || typeof r.tag_name !== 'string' || typeof r.prerelease !== 'boolean')
                     continue;
                 const v = r.tag_name.replace(/^v/, '');
-                if (!version(v) || (channel === 'stable' && (r.prerelease || version(v)!.pre.length)) || compareVersions(v, this.currentVersion) !== 1)
-                    continue;
                 const releaseUrl = safeReleaseUrl(r.html_url, 'release');
                 if (!releaseUrl || !releaseUrl.endsWith('/' + r.tag_name))
                     continue;
+                if (channel === 'stable' && (r.prerelease || version(v)?.pre.length)) continue;
+                const body = typeof r.body === 'string' ? r.body.slice(0, 12000).trim() : '';
+                if (r.tag_name === 'announcement' && body) {
+                    announcement = { title: (typeof r.name === 'string' && r.name.trim().slice(0, 80)) || '筑梦公告', body };
+                    continue;
+                }
+                const order = compareVersions(v, this.currentVersion);
+                if (order === 0 && body && !announcement) announcement = { title: 'v' + v + ' 更新公告', body };
+                if (order !== 1) continue;
                 if (latest && compareVersions(v, latest.version) !== 1)
                     continue;
                 const urls = Array.isArray(r.assets) ? r.assets.map(a => safeReleaseUrl(a?.browser_download_url, 'download')).filter((u): u is string => !!u && u.includes('/download/' + r.tag_name + '/')) : [];
                 const deltaUrl=Array.isArray(r.assets)?r.assets.map(a=>safeReleaseUrl(a?.browser_download_url,'manifest')).find(u=>u?.includes('/download/'+r.tag_name+'/')):undefined;
                 latest = { version: v, notes: typeof r.body === 'string' ? r.body.slice(0, 12000) : undefined, releaseUrl, downloadUrl: urls.find(u => u.endsWith('-portable.exe')) ?? urls[0], ...(deltaUrl?{deltaUrl}:{}) };
             }
-            this.status = { currentVersion: this.currentVersion, channel, state: latest ? 'available' : 'current', latest, checkedAt: Date.now() };
+            this.status = { currentVersion: this.currentVersion, channel, state: latest ? 'available' : 'current', latest, ...(announcement ? { announcement } : {}), checkedAt: Date.now() };
         }
         catch (error) {
             this.status = { currentVersion: this.currentVersion, channel, state: 'error', checkedAt: Date.now(), error: error instanceof Error && error.message.startsWith('GitHub') ? error.message : '无法检查更新，请检查系统代理是否可用后重试' };

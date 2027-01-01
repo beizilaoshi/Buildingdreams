@@ -15,6 +15,11 @@ const launcher: LauncherBridge = {
     ipcRenderer.on('launcher:task', listener);
     return () => ipcRenderer.removeListener('launcher:task', listener);
   },
+  onMcpPage: callback=>{
+    const listener=(_event:Electron.IpcRendererEvent,page:import('../shared/mcp').McpPage)=>callback(page);
+    ipcRenderer.on('launcher:mcp-page',listener);
+    return ()=>ipcRenderer.removeListener('launcher:mcp-page',listener);
+  },
   onNotice: callback => {
     if (typeof callback !== 'function') throw new TypeError('必须提供通知回调');
     const listener = (_event: Electron.IpcRendererEvent, notice: import("../shared/types").LauncherNotice) => callback(notice);

@@ -23,7 +23,8 @@ function service(replies: (Response | Error)[]) {
 }
 test("only ACTIVE official textures are persisted, rejecting arbitrary destinations", () => {
   expect(activeTexture({ skins: [{ state: "INACTIVE", url: "https://evil.invalid/a" }, { state: "ACTIVE", url }] })).toBe(url);
-  for (const bad of ["http://textures.minecraft.net/texture/" + "a".repeat(64), "https://textures.minecraft.net.evil/texture/" + "a".repeat(64), url + "?token=SECRET", "https://user@textures.minecraft.net/texture/" + "a".repeat(64)])
+  expect(activeTexture({skins:[{state:'ACTIVE',url:url.replace('https:', 'http:')}]})).toBe(url);
+  for (const bad of ["http://textures.minecraft.net/texture/" + "a".repeat(64)+"?x", "https://textures.minecraft.net.evil/texture/" + "a".repeat(64), url + "?token=SECRET", "https://user@textures.minecraft.net/texture/" + "a".repeat(64)])
     expect(activeTexture({ skins: [{ state: "ACTIVE", url: bad }] })).toBeNull();
 });
 test.each([32, 64])("official %i pixel skin is decoded and returned as bounded PNG without credentials", async (height) => {

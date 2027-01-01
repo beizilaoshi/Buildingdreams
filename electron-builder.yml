@@ -4,12 +4,16 @@ directories:
   output: release
 files:
   - dist/**/*
+  # tsc leaves obsolete outputs in existing development workspaces.
+  - '!dist/main/services/pcl-{bridge,product,protocol,registry}.*'
   - package.json
   - '!node_modules/onnxruntime-web/dist/!(ort.wasm.min.js)'
   - '!node_modules/onnxruntime-web/lib/**/*'
   - '!node_modules/onnxruntime-web/docs/**/*'
 asar: true
 extraResources:
+  - from: tools/bedrock-login
+    to: bedrock-login
   - from: vendor/translation-xs
     to: translation-xs
   - from: LICENSE
@@ -18,16 +22,6 @@ extraResources:
     to: notices/LICENSE-SCOPE.md
   - from: vendor/aria2
     to: aria2
-  - from: tools/pcl-bridge/bin/Release
-    to: pcl-bridge
-    filter:
-      - PclBridge.exe
-      - 0Harmony.dll
-  - from: tools/pcl-bridge/third-party
-    to: notices/pcl-bridge
-    filter:
-      - Lib.Harmony.LICENSE
-      - PROVENANCE.md
   - from: THIRD-PARTY-NOTICES.md
     to: notices/THIRD-PARTY-NOTICES.md
   - from: ASSET-SOURCES.md

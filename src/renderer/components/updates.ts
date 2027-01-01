@@ -1,3 +1,4 @@
+import { showAnnouncement } from './announcement';
 import { api, state, e, button, panel, field, notify } from '../ui';
 import { choice } from './choice';
 import type { UpdateStatus,DifferentialUpdateStatus } from '../../shared/types';
@@ -37,8 +38,19 @@ export function updateCard() {
     const apply=button('重启并完成更新',async()=>{apply.disabled=true;try{await api('updates.apply',undefined);}catch(error){apply.disabled=false;notify(error);}},'primary');apply.hidden=true;
     const cancel=button('取消更新',()=>api('updates.cancel',undefined),'quiet');cancel.hidden=true;
     const actions=e('div','update-actions');
-    actions.append(check,release,prepare,apply,cancel,download);
-    card.append(field('启动时自动检查更新', automatic), field('更新渠道', channel), status,deltaStatus,actions);
+    const news = button('查看 GitHub 公告', async () => {
+      news.disabled = true;
+      try {
+        const result = await api('updates.check', undefined);
+        draw(result);
+        if (result.state === 'error') return notify(result.error || '公告同步失败');
+        if (result.announcement) showAnnouncement(result.announcement, true);
+        else if (result.latest?.notes) showAnnouncement({ title: 'v' + result.latest.version + ' 更新公告', body: result.latest.notes }, true);
+        else notify('当前暂无公告');
+      } finally { news.disabled = false; }
+    }, 'quiet');
+    actions.append(check,news,release,prepare,apply,cancel,download);
+    card.append(field('启动时检查更新和 GitHub 公告', automatic), field('更新渠道', channel), status,deltaStatus,actions);
     void api('updates.differentialStatus',undefined).then(s=>{diff=s;drawDiff();}).catch(()=>{});
     void api('updates.status', undefined).then(draw).catch(() => { status.textContent = '暂时无法读取更新状态'; });
     const timer = setInterval(() => { if (!card.isConnected) {

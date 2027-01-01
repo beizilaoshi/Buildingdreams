@@ -17,6 +17,7 @@ test("startup preferences, stable settings search and task notification switches
     const memory = page.getByLabel("最大内存（MB）", { exact: true });
     await memory.fill("3072");
     await search.fill("Microsoft");
+    await page.locator("details.account-advanced > summary").click();
     await expect(page.getByLabel("Microsoft 客户端 ID", { exact: true })).toBeVisible();
     await expect(memory).toBeHidden();
     await search.fill("不存在的设置xyz");

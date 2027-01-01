@@ -799,34 +799,32 @@ test("terminal device-login states dismiss through Close and Escape", async () =
       }),
     );
     await app.evaluate(
-      ({ shell, clipboard }, modulePath) => {
+      ({ shell, clipboard }, cwd) => {
         shell.openExternal = async () => {};
         clipboard.writeText = async () => {};
-        const { MockAgent, setGlobalDispatcher } = (
-          process as any
-        ).mainModule.require(modulePath);
-        const agent = new MockAgent();
-        agent.disableNetConnect();
-        const authority = agent.get("https://login.microsoftonline.com");
-        authority
-          .intercept({
-            path: "/consumers/oauth2/v2.0/devicecode",
-            method: "POST",
-          })
-          .reply(200, {
-            user_code: "FIXTURE-CODE",
-            device_code: "fixture-device",
-            expires_in: 120,
-            interval: 5,
-          })
-          .persist();
-        authority
-          .intercept({ path: "/consumers/oauth2/v2.0/token", method: "POST" })
-          .reply(400, { error: "authorization_declined" })
-          .persist();
-        setGlobalDispatcher(agent);
+        // AccountService may use Electron's proxy-aware fetch rather than Node's dispatcher.
+        const req = (process as any).mainModule.require.bind((process as any).mainModule);
+        const Service = req(req("node:path").join(cwd, "dist/main/services/accounts.js")).AccountService;
+        const begin = Service.prototype.beginMicrosoftLogin;
+        Service.prototype.beginMicrosoftLogin = function () {
+          this.fetcher = async (url: string, init: RequestInit) => {
+            const authority = "https://login.microsoftonline.com/consumers/oauth2/v2.0/";
+            const form = new URLSearchParams(String(init.body));
+            if (init.method !== "POST" || form.get("client_id") !== "11111111-2222-3333-4444-555555555555")
+              throw Error("unexpected login request");
+            if (url === authority + "devicecode") return Response.json({
+              user_code: "FIXTURE-CODE", device_code: "fixture-device",
+              verification_uri: "https://www.microsoft.com/devicelogin",
+              expires_in: 120, interval: 5,
+            });
+            if (url === authority + "token" && form.get("device_code") === "fixture-device")
+              return Response.json({ error: "authorization_declined" }, { status: 400 });
+            throw Error("unexpected login endpoint");
+          };
+          return begin.call(this);
+        };
       },
-      join(process.cwd(), "node_modules", "undici", "index.js"),
+      process.cwd(),
     );
     await page.getByRole("button", { name: "设置", exact: true }).click();
     for (const action of ["close", "escape"]) {

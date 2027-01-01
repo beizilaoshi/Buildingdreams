@@ -3,11 +3,11 @@ import type { AccountAppearance } from "../../shared/types";
 
 const limit = 65536;
 const signature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
-function textureUrl(value: unknown, legacy = false): string | null {
+export function textureUrl(value: unknown): string | null {
   if (typeof value !== "string" || value.length > 256) return null;
   let url = value;
-  // Old Mojang session payloads use HTTP; upgrade only this exact official URL.
-  if (legacy && /^http:\/\/textures\.minecraft\.net\/texture\/[a-f0-9]{64}$/i.test(url))
+  // Both authenticated profiles and public sessions can return HTTP references.
+  if (/^http:\/\/textures\.minecraft\.net\/texture\/[a-f0-9]{64}$/i.test(url))
     url = "https:" + url.slice(5);
   return /^https:\/\/textures\.minecraft\.net\/texture\/[a-f0-9]{64}$/i.test(url)
     ? url : null;
@@ -35,6 +35,24 @@ export function validateSkinContainer(data: Buffer): void {
 }
 export class AppearanceService {
   constructor(private fetcher: typeof fetch = fetch) {}
+  private cache = new Map<string, Promise<string>>();
+  async texture(value: unknown): Promise<string | undefined> {
+    const url = textureUrl(value);
+    if (!url) return;
+    let pending = this.cache.get(url);
+    if (!pending) {
+      pending = this.read(url).then(data => {
+        validateSkinContainer(data);
+        const png = PNG.sync.write(PNG.sync.read(data, { checkCRC: true }));
+        if (png.length > limit) throw new Error();
+        return 'data:image/png;base64,' + png.toString('base64');
+      });
+      if (this.cache.size >= 64) this.cache.delete(this.cache.keys().next().value!);
+      this.cache.set(url,pending);
+    }
+    try { return await pending; }
+    catch { if (this.cache.get(url) === pending) this.cache.delete(url); }
+  }
   private async read(url: string): Promise<Buffer> {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 10000);
@@ -61,7 +79,7 @@ export class AppearanceService {
       if (reader) await reader.cancel().catch(() => {});
     }
   }
-  async get(accountId: string, uuid: string, kind: "microsoft" | "local", texture: string | null | undefined): Promise<AccountAppearance> {
+  async get(accountId: string, uuid: string, kind: "microsoft" | "local", texture: string | null | undefined, cape?: string | null, model?: 'slim'|'classic'): Promise<AccountAppearance> {
     const fallback = (reason: "local" | "missing" | "unavailable"): AccountAppearance => ({ accountId, source: "default", reason });
     if (kind === "local") return fallback("local");
     try {
@@ -76,19 +94,17 @@ export class AppearanceService {
         const decoded = JSON.parse(Buffer.from(value, "base64").toString("utf8"));
         if (decoded.profileId?.toLowerCase() !== uuid.toLowerCase()) throw new Error();
         if (!decoded.textures?.SKIN) return fallback("missing");
-        url = textureUrl(decoded.textures.SKIN.url, true);
+        url = textureUrl(decoded.textures.SKIN.url);
+        cape = textureUrl(decoded.textures.CAPE?.url);
+        model = decoded.textures.SKIN.metadata?.model === 'slim' ? 'slim' : 'classic';
         if (!url) throw new Error();
       }
       if (url === null) return fallback("missing");
       url = textureUrl(url);
       if (!url) throw new Error();
-      const data = await this.read(url);
-      // Bound allocation before invoking the PNG decoder, then validate CRCs/decompression.
-      validateSkinContainer(data);
-      const image = PNG.sync.read(data, { checkCRC: true });
-      const png = PNG.sync.write(image);
-      if (png.length > limit) throw new Error();
-      return { accountId, source: "official", png: "data:image/png;base64," + png.toString("base64") };
+      const [png,capePng] = await Promise.all([this.texture(url),this.texture(cape)]);
+      if (!png) return fallback('unavailable');
+      return { accountId, source: "official", png, capePng, model };
     } catch {
       return fallback("unavailable");
     }

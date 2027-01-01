@@ -145,7 +145,7 @@ test("content browser shows actual identities, nested dependencies, back state a
     await page.getByRole("button", { name: "搜索", exact: true }).click();
     await page.locator(".content-project-row").click();
     await expect(page.locator(".content-back")).toBeFocused();
-    await expect(page.locator(".content-detail h2")).toHaveText("钠 (Sodium)");
+    await expect(page.locator(".content-project-header h2")).toHaveText("钠 (Sodium)");
     await expect(page.locator(".content-project-header .content-original-title")).toHaveText("Sodium");
     await expect(page.locator(".content-detail")).toContainText("jellysquid3");
     await expect
@@ -192,9 +192,9 @@ test("content browser shows actual identities, nested dependencies, back state a
     ).toHaveAttribute("aria-expanded", "true");
     await page.locator(".content-dependencies .content-project-row").focus();
     await page.keyboard.press("Enter");
-    await expect(page.locator(".content-detail h2")).toHaveText("Fabric API");
+    await expect(page.locator(".content-project-header h2")).toHaveText("Fabric API");
     await page.getByRole("button", { name: "返回上一级", exact: true }).click();
-    await expect(page.locator(".content-detail h2")).toHaveText("钠 (Sodium)");
+    await expect(page.locator(".content-project-header h2")).toHaveText("钠 (Sodium)");
     await expect(
       page.locator(".content-dependencies .content-project-row"),
     ).toBeFocused();
@@ -213,7 +213,7 @@ test("content browser shows actual identities, nested dependencies, back state a
       });
     }
     await page.locator(".content-project-row").click();
-    await expect(page.locator(".content-detail h2")).toHaveText("钠 (Sodium)");
+    await expect(page.locator(".content-project-header h2")).toHaveText("钠 (Sodium)");
     await page.screenshot({ path: "validation/content-mod-detail-light.png" });
     await app.evaluate(({ BrowserWindow }) =>
       BrowserWindow.getAllWindows()[0].setSize(960, 640),
@@ -236,7 +236,7 @@ test("content browser shows actual identities, nested dependencies, back state a
       path: "validation/content-pack-results-light.png",
     });
     await page.locator(".content-project-row").click();
-    await expect(page.locator(".content-detail h2")).toHaveText(
+    await expect(page.locator(".content-project-header h2")).toHaveText(
       "Fabulously Optimized",
     );
     await expect
@@ -560,10 +560,11 @@ test("explicit mod install uses its captured instance and real dependency task d
       .getByRole("button", { name: "安装到 1.21.1", exact: true })
       .click();
     await expect(page.getByRole("dialog")).toContainText("1.21.1");
-    await page
-      .getByRole("radiogroup", { name: "当前实例", exact: true })
-      .getByRole("radio", { name: "1.20.1", exact: true })
-      .evaluate((n: HTMLElement) => n.click());
+    // Simulate a background selection change while the confirmation remains open.
+    const other = imported.find(i => i.versionId === "1.20.1")!;
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent("navigate", { detail: "library" })));
+    await page.locator(`[data-select-instance="${other.id}"]`).evaluate((n: HTMLElement) => n.click());
+    expect(await page.evaluate(() => localStorage.getItem("instance"))).toBe(other.id);
     await page
       .getByRole("button", { name: "确认安装到此实例", exact: true })
       .click();

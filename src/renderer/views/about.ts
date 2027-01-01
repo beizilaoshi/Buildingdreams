@@ -1,6 +1,7 @@
 import { showLink } from '../components/link-room';
 import { updateCard } from '../components/updates';
 import { showHelp } from '../components/help-center';
+import { errorReports } from '../components/error-reports';
 import { api, e, button, heading, panel, notify } from "../ui";
 import {projectCredits} from '../../shared/project-credits';
 const COMMUNITY_GROUP = "638500178";
@@ -70,7 +71,7 @@ export function about() {
   node.append(thanks);
   const copyright=e('section','about-copyright');
   copyright.append(e('h2','','梦喵版权声明'),e('p','','© 2026 龚震宇。梦喵角色相关作品的权利与授权范围，以梦喵作品归档仓库的 NOTICE 与 LICENSE 为准。'),e('p','','仓库公开展示不等于授予使用许可。除法定合理使用外，使用、转载、展示或商业用途均须事先取得书面授权；不得擅自修改、去除署名或用于 AI 训练。'),button('查看梦喵作品与授权声明 ↗',()=>api('app.openProject','mengmiao-copyright'),'text-button'));
-  node.append(copyright);
+  node.append(copyright,errorReports());
   return node;
 }
 
